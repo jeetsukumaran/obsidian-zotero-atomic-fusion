@@ -453,9 +453,9 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await binding.getByRole('button', { name: 'New profile', exact: true }).click();
     await profile.getByLabel('Profile name', { exact: true }).fill('Settings tags');
     await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings tags.md');
-    await profile.getByLabel('Base directory', { exact: true }).fill('Classifiers');
-    await profile.getByLabel('Path template', { exact: true }).fill('{{ tag.name | replace: "::", "/" }}');
-    await profile.getByLabel('Forward link display title', { exact: true }).fill('{{ tag.name }}');
+    await profile.getByLabel('Linked note folder', { exact: true }).fill('Classifiers');
+    await profile.getByLabel('Linked note path', { exact: true }).fill('{{ tag.name | replace: "::", "/" }}');
+    await profile.getByLabel('Link text in the originating note', { exact: true }).fill('{{ tag.name }}');
     await saveShared();
     const originalProfiles = (await saved()).annotationNoteLinks;
     await edit(links, 0, 'binding');
@@ -494,9 +494,9 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await binding.getByRole('button', { name: 'New profile', exact: true }).click();
     await profile.getByLabel('Profile name', { exact: true }).fill('Settings collections');
     await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings collections.md');
-    await profile.getByLabel('Base directory', { exact: true }).fill('');
-    await profile.getByLabel('Path template', { exact: true }).fill('{{ collection.fullPathName }}');
-    await profile.getByLabel('Forward link display title', { exact: true }).fill('{{ collection.name }}');
+    await profile.getByLabel('Linked note folder', { exact: true }).fill('');
+    await profile.getByLabel('Linked note path', { exact: true }).fill('{{ collection.fullPathName }}');
+    await profile.getByLabel('Link text in the originating note', { exact: true }).fill('{{ collection.name }}');
     await saveShared();
     await navigate('Tag metadata');
     // Keep the same annotation after exclusion tests remove its identifying tag.
@@ -609,11 +609,21 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.screenshot({ path: join(artifacts, 'settings-properties.png') });
     await settingsPage.setViewportSize({ width: 780, height: 720 });
     await openShared();
-    await profile.getByLabel('Forward link display title').scrollIntoViewIfNeeded();
+    await profile.getByLabel('Link text in the originating note').scrollIntoViewIfNeeded();
     const profileSaveBox = await profile.getByRole('button', { name: 'Save and use' }).boundingBox();
     expect(profileSaveBox.y + profileSaveBox.height).toBeLessThan(720);
     expect(await profile.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-profile-narrow.png') });
+    await expect(profile.locator('[data-preview-field="forward"] pre')).toContainText('[[');
+    const themeClasses = await settingsPage.evaluate(() => {
+      const classes = document.body.className;
+      document.body.classList.remove('theme-light'); document.body.classList.add('theme-dark');
+      return classes;
+    });
+    await settingsPage.screenshot({ path: join(artifacts, 'settings-profile-links-dark.png') });
+    await profile.getByLabel('Linked note path', { exact: true }).scrollIntoViewIfNeeded();
+    await settingsPage.screenshot({ path: join(artifacts, 'settings-profile-path-dark.png') });
+    await settingsPage.evaluate(classes => { document.body.className = classes; }, themeClasses);
     await cancelShared();
     await settingsPage.setViewportSize({ width: 1300, height: 1000 });
     await settingsPage.getByRole('button', { name: 'Remove mappings', exact: true }).click();
@@ -631,7 +641,8 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await binding.getByRole('button', { name: 'New profile', exact: true }).click();
     await profile.getByLabel('Profile name', { exact: true }).fill('Settings linked topics');
     await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings linked topics.md');
-    await profile.getByLabel('Base directory', { exact: true }).fill('Linked topics');
+    await profile.getByLabel('Linked note folder', { exact: true }).fill('Linked topics');
+    await profile.getByText('Matching rules and captures', { exact: true }).click();
     await profile.getByLabel('Exclusion patterns', { exact: true }).fill('[');
     await expect(profile.getByRole('button', { name: 'Save and use' })).toBeDisabled();
     await profile.getByLabel('Exclusion patterns', { exact: true }).fill('^private/');
@@ -642,6 +653,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(profile.getByLabel('Add backlink to the originating note', { exact: true })).not.toHaveClass(/is-enabled/);
     await profile.getByLabel('Add backlink to the originating note', { exact: true }).click();
     await profile.getByLabel('Backlink property name').fill('reference-annotations-{{ tag.name | upcase }}');
+    await profile.getByText('Use a vault template or assign a note type', { exact: true }).click();
     await profile.getByLabel('Body template source', { exact: true }).selectOption('file');
     await expect(profile.getByRole('button', { name: 'Save and use' })).toBeDisabled();
     await expect(binding.getByLabel('Outgoing link property')).toHaveValue('topic-links');
@@ -649,7 +661,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await profile.getByLabel('Body template path', { exact: true }).fill('Templates/topic.md');
     await profile.getByLabel('Body template source', { exact: true }).selectOption('inline');
     await profile.getByLabel('Initial body', { exact: true }).fill('# {{ targetTitle }}\n{{ targetPath }}\n{{ annotation.vaultNotePath }}\n{{ reference.title }}\n{{ annotation.highlight }}');
-    await expect(profile.getByText('Target properties', { exact: true })).toBeVisible();
+    await expect(profile.getByRole('heading', { name: 'Linked note properties', exact: true })).toBeVisible();
     await profile.getByRole('button', { name: 'Add property', exact: true }).click();
     await editor.getByLabel('Property name').fill('status');
     await expect(editor.getByLabel('Property type')).toHaveValue('list');
@@ -720,7 +732,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       };
     });
     await openShared();
-    await expect(profile.getByText('Target properties', { exact: true })).toBeVisible();
+    await expect(profile.getByRole('heading', { name: 'Linked note properties', exact: true })).toBeVisible();
     await profile.getByRole('button', { name: 'Add property', exact: true }).click();
     await editor.getByLabel('Property name').fill('discarded');
     await editor.getByLabel('Value', { exact: true }).fill('Discarded nested draft');
@@ -743,6 +755,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await page.evaluate(() => { window.app.fileManager.processFrontMatter = window.zafOriginalMetadata; delete window.zafOriginalMetadata; delete window.zafMetadataCalls; });
     expect(updatedLinked).not.toContain('Must not replace');
     await openShared();
+    await profile.getByText('Matching rules and captures', { exact: true }).click();
     await profile.getByLabel('Exclusion patterns', { exact: true }).fill('^theory$');
     await saveShared();
     await generateLinked();

@@ -47,7 +47,7 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await expect(profile.getByLabel('Assign note type', { exact: true })).toHaveValue('');
   await profile.getByLabel('Profile name', { exact: true }).fill('Native typed topics');
   await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Profiles/Native typed topics.md');
-  await profile.getByLabel('Base directory', { exact: true }).fill('Topics');
+  await profile.getByLabel('Linked note folder', { exact: true }).fill('Topics');
   await typed.click();
   const noteType = profile.getByLabel('Note type', { exact: true });
   await expect(noteType.locator('option')).toHaveText(['Choose a note type', 'concept', 'topic']);
@@ -55,7 +55,7 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await profile.getByLabel('Note title template', { exact: true }).fill('{{ name }}');
   await profile.getByLabel('Backlink property name', { exact: true }).fill('{{ "EVIDENCE" | downcase }}');
   await protocol.click();
-  await expect(profile.getByLabel('Base directory', { exact: true })).toHaveValue('Topics');
+  await expect(profile.getByLabel('Linked note folder', { exact: true })).toHaveValue('Topics');
   await protocol.press('ArrowRight');
   await expect(typed).toBeFocused();
   await expect(typed).toHaveAttribute('aria-selected', 'true');

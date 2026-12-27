@@ -193,11 +193,26 @@ describe('profile expressions and presets', () => {
     expect(result.targets.map(target => target.path)).toEqual(['Collections/One/Leaf.md', 'Collections/Two/Leaf.md']);
   });
 
+  it('stores an edited preset target title in the title, aliases, and initial body while preserving the forward display', async () => {
+    const { vault, profile, binding, context } = example('~Method > Event-study analysis : tests parallel trends');
+    profile.linkedNote.titleTemplate = 'Event studies for policy evaluation';
+    const templates = new Templates(vault), linked = new LinkedNotes(vault, templates);
+    const links = await resolveNoteLinks([resolveLinkProfileDefinition(profile, binding)], context,
+      (text, scope) => templates.renderText(text, scope), undefined, stop());
+    const plans = await linked.prepare(links.targets, context.origin!.vaultNotePath, new Set(), undefined, stop());
+    await linked.writeAll(plans, context.origin!, [binding.id]);
+    const target = parseNote(await vault.read('Classifiers/Method/Event-study analysis.md'));
+    expect(target.document.toJS()).toMatchObject({ title: 'Event studies for policy evaluation', aliases: ['Event studies for policy evaluation'] });
+    expect(target.body.trim()).toBe('# Event studies for policy evaluation');
+    expect(links.properties.get('classifiers')).toEqual(['[[Classifiers/Method/Event-study analysis|Event-study analysis]]']);
+  });
+
   it('keeps target title and forward display independent in Template and Typed Note modes', async () => {
     const { vault, profile, binding, context } = example();
     profile.titleTemplate = 'Forward label'; profile.linkedNote.titleTemplate = 'Target title';
     const template = await previewLinkProfile(vault, profile, binding, context);
     expect(template.targets[0]!.title).toBe('Target title');
+    expect(template.targets[0]!.properties).toMatchObject({ title: 'Target title', aliases: ['Target title'] });
     expect(template.targets[0]!.forwardLinks).toEqual(['[[Classifiers/Concept/foo bar|Forward label]]']);
     profile.linkedNote.creationMode = 'typed-note-workflows'; profile.linkedNote.noteType = 'Concept';
     const create = vi.fn(async () => ({ path: 'Native/Target title.md' }));
@@ -205,7 +220,24 @@ describe('profile expressions and presets', () => {
       client: () => ({ getNoteTypes: () => ['Concept'], getNoteTypePropertyName: () => 'type', prepareNote: async () => ({ path: 'Native/Target title.md', create }) }),
       chooseUnmatched: async () => undefined,
     });
-    expect(typed.targets[0]).toMatchObject({ path: 'Native/Target title.md', title: 'Target title', forwardLinks: ['[[Native/Target title|Forward label]]'] });
+    expect(typed.targets[0]).toMatchObject({ path: 'Native/Target title.md', title: 'Target title', forwardLinks: ['[[Native/Target title|Forward label]]'],
+      properties: { title: 'Target title', aliases: ['Target title'] } });
+    expect(create).not.toHaveBeenCalled(); expect(vault.writes).toBe(0);
+  });
+
+  it('uses the native mapping title for preset title and aliases when a rule replaces the title template', async () => {
+    const { vault, profile, binding, context } = example();
+    profile.linkedNote.creationMode = 'typed-note-workflows'; profile.linkedNote.typeSource = 'inline';
+    profile.linkedNote.titleTemplate = 'Unused title';
+    profile.linkedNote.typeMappings = "- pattern: '^~Concept > (.+) : predicate$'\n  type: Concept\n  title: 'Mapped $1'";
+    const create = vi.fn(async () => ({ path: 'Native/Mapped foo bar.md' }));
+    const result = await previewLinkProfile(vault, profile, binding, context, {
+      client: () => ({ getNoteTypes: () => ['Concept'], getNoteTypePropertyName: () => 'type',
+        prepareNote: async () => ({ path: 'Native/Mapped foo bar.md', create }) }),
+      chooseUnmatched: async () => undefined,
+    });
+    expect(result.targets[0]).toMatchObject({ title: 'Mapped foo bar', properties: { title: 'Mapped foo bar', aliases: ['Mapped foo bar'] },
+      forwardLinks: ['[[Native/Mapped foo bar|foo bar]]'] });
     expect(create).not.toHaveBeenCalled(); expect(vault.writes).toBe(0);
   });
 

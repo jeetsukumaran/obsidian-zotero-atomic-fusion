@@ -42,8 +42,8 @@ export function linkProfilePreset(kind: 'classifier' | 'plain-tag' | 'hierarchic
   }
   profile.titleTemplate = title;
   profile.linkedNote.titleTemplate = title;
-  profile.linkedNote.properties = [{ name: 'title', type: 'text', template: title, ifExists: 'overwrite' },
-    { name: 'aliases', type: 'list', template: title, ifExists: 'append' }];
+  profile.linkedNote.properties = [{ name: 'title', type: 'text', template: '{{ targetTitle }}', ifExists: 'overwrite' },
+    { name: 'aliases', type: 'list', template: '{{ targetTitle }}', ifExists: 'append' }];
   return profile;
 }
 

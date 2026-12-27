@@ -226,3 +226,19 @@ Final verification:
 - `npm run docs:html` passed using `XDG_CACHE_HOME=/tmp/zaf-quarto-cache` for the sandbox-writable Quarto cache.
 
 Two full-suite attempts encountered unrelated five-second test timeouts while parallel application tests were running. The final complete check passed after those workloads finished, with no timeout changes. No source edits remain pending. Installation into a personal vault, release, and git operations were not part of this run.
+
+## Editor usability revision
+
+The user subsequently requested clearer starting instructions, Quick start next to the settings it fills, individual field previews, and meaningful examples. The editor now starts with an editable example and shows a preset's input and resulting path before applying it. Quick start sits directly above the linked-note settings. Matching rules and optional Template integrations are expandable; storage metadata follows the complete preview. Shared usage remains visible when editing an existing profile.
+
+Folder, path, title, body, link, backlink, property, and matching previews use one production evaluation. Pending, invalid, and unmatched examples replace previous results. The complete preview remains available, including existing-note changes, and its expanded sections remain open across edits. Compilation examples use the document title. Presets use `targetTitle` for the stored title and aliases, allowing a single title edit while preserving independent link text.
+
+Examples use island biogeography, a `supports` relationship, and `macarthur1967`. The layout has been inspected in wide and narrow isolated Obsidian windows; the narrow-window check requires Quick start and Apply preset to be visible above the footer on opening.
+
+Verification for this revision:
+
+- `npm run check`: passed lint, lint regression tests, type checking, all 958 unit tests in 63 files, two query-engine tests, and the production build. Log: `/tmp/zaf-profile-usability-check.log`.
+- Shared-profile Obsidian smoke: 13 checks passed, including local/full preview agreement, invalid/no-match/pending states, all presets, compilation titles, and disclosure state across form rebuilds. Artifacts: `/tmp/zaf-obsidian-smoke-Fjq8lZ/artifacts/`.
+- Settings and corresponding-Citation-note smoke: 31 checks passed. Light and dark screenshots inspected. Artifacts: `/tmp/zaf-obsidian-smoke-lVd54X/artifacts/`.
+- Native Typed Note Workflows smoke: 10 checks passed. Artifacts: `/tmp/zaf-obsidian-smoke-bY1tM3/artifacts/`.
+- `npm run docs:html`, smoke-script syntax checks, and diff whitespace checks passed.

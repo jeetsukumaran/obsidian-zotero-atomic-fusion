@@ -379,6 +379,26 @@
 .zaf-shared-link-profile-dialog .zaf-profile-path { flex-direction: column; align-items: stretch; }
 .zaf-profile-path .setting-item-control, .zaf-profile-path input { width: 100%; }
 .zaf-shared-link-profile-dialog .zaf-note-link-panels > [hidden] { display: none; }
+.zaf-profile-introduction { margin-block: 0 12px; }
+.zaf-profile-examples { padding: 0 14px 12px; margin-block: 12px 20px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
+.zaf-profile-examples h3 { margin-block: 14px 8px; }
+.zaf-profile-examples .setting-item { flex-wrap: nowrap; }
+.zaf-profile-examples .setting-item-info { min-width: 0; }
+.zaf-profile-examples .zaf-profile-example-text { flex-direction: column; align-items: stretch; }
+.zaf-profile-examples .zaf-profile-example-text .setting-item-control, .zaf-profile-examples input { width: 100%; }
+.zaf-profile-preset-example { padding: 10px 14px; border-left: 3px solid var(--interactive-accent); background: var(--background-secondary); border-radius: var(--radius-s); }
+.zaf-profile-preset-example p { margin-block: 0 6px; font-size: var(--font-ui-small); color: var(--text-muted); }
+.zaf-profile-preset-example code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.zaf-profile-starter-output { margin-top: 6px; }
+.zaf-profile-field-preview { flex: 0 0 100%; min-width: 0; box-sizing: border-box; margin-block: 4px 10px; padding: 8px 12px; border-left: 2px solid var(--background-modifier-border); background: var(--background-secondary); border-radius: var(--radius-s); }
+.zaf-profile-field-label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.zaf-profile-field-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; margin: 4px 0 0; padding: 0; background: transparent; font-size: var(--font-ui-small); }
+.zaf-profile-options { margin-block: 12px 20px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
+.zaf-profile-options > summary, .zaf-link-profile-example-options > summary { cursor: pointer; color: var(--text-muted); }
+.zaf-profile-options[open] > summary { margin-bottom: 12px; color: var(--text-normal); }
+.zaf-profile-match-summary { margin-top: 24px; }
+.zaf-profile-match-summary p { margin-block: 6px; }
+.zaf-shared-link-profile-dialog .zaf-link-profile-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .zaf-shared-profile-setting { flex-direction: column; align-items: stretch; }
 .zaf-shared-profile-browser { width: 100%; min-width: 0; }
 .zaf-shared-profile-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }

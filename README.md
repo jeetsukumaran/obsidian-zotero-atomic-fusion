@@ -205,24 +205,42 @@ separate action for metadata that should not become note links.
 2. Choose **Select existing** or **New profile**. Selecting an ordinary Markdown
    template opens a new profile that refers to its body, leaving the original
    template unchanged.
-3. Edit the profile or apply a quick start: **Classifier tag**, **Plain tag**,
-   **Hierarchical tag**, or **Collection hierarchy**.
-4. Inspect the preview, then choose **Save and use** and **Save binding**. Other
-   note types can select that same profile file.
+3. Start at **Try an example**. Choose the originating note kind and an example
+   tag or collection path. Change the citation key or originating path to see
+   how they affect links.
+4. Choose a **Quick start** and apply it to fill the **Linked note** and link
+   settings immediately below. Applying a preset replaces the draft settings;
+   each result remains editable.
+5. Adjust the linked note's folder, path, title, properties, and link text. The
+   result beside each field uses the current example. Expand **Matching rules
+   and captures** when you need filters, regex extraction, or replacements.
+6. Inspect the full preview for new-note content and existing-note property
+   changes. Under **Save this profile**, choose a name and vault file, then
+   **Save and use** and **Save binding**. Other note types can select that file.
 
-The full editor includes Liquid and regex modes, a variable browser, input
-examples, new-target content, and an existing-target property comparison.
-Preview Citation, Annotation, Comment, and both compilation outputs, including
-an originating-path override. Preview reads files without creating targets.
-**Edit** changes the shared definition; **Duplicate** creates an independent
-profile identity. **Open Markdown file** exposes the saved configuration and
-body for ordinary vault editing.
+Quick starts illustrate different ways to organize notes:
+
+| Quick start | Example input | Linked note |
+| --- | --- | --- |
+| Classified tags: ~Class > topic : relationship | `~Method > Difference-in-differences : identifies policy effects` | `Classifiers/Method/Difference-in-differences.md`, with the predicate in its backlink text |
+| One note per tag | `sleep-dependent memory consolidation` | `Topics/sleep-dependent memory consolidation.md` |
+| Nested tags: field/topic | `Ecology/Islands/Colonization` | `Topics/Ecology/Islands/Colonization.md`, titled `Colonization` |
+| Zotero collection folders | `Dissertation/Chapter 3/Field experiments` | `Collections/Dissertation/Chapter 3/Field experiments.md`, titled `Field experiments` |
+
+The previews use the same evaluator as generation. Results beside fields show
+individual values; the full preview combines properties, content, and both link
+directions. Switch among Citation, Annotation, Comment, and both compilation
+examples, and browse their template variables. Previews read files without
+creating targets. **Used by** identifies the note types sharing the profile.
+**Edit** changes that shared definition; **Duplicate** creates an independent
+profile identity. **Open Markdown file** opens its saved configuration and body.
 
 New profiles select **Template**, with no assigned note type, even when Typed
-Note Workflows is installed. **Typed note** remains available: Typed Note
-Workflows supplies its native destination and initial content, then the shared
-profile applies target properties and backlinks. Ordered tag-to-type rules are
-available in that mode.
+Note Workflows is installed. Template uses the configured folder, path, and
+initial body. Expand **Use a vault template or assign a note type** for those
+optional settings. **Typed note** uses Typed Note Workflows' native destination
+and initial content, then applies the shared target properties and backlinks.
+Ordered tag-to-type rules are available in that mode.
 
 Profiles retain their identity when moved or renamed within the vault. Duplicate
 identifiers, deleted profiles, and invalid configuration produce diagnostics.
@@ -232,31 +250,33 @@ the next operation.
 
 ### Classifier tags
 
-The **Classifier tag** preset recognizes `~<class> > <name> : <predicate>`.
+The **Classified tags: ~Class > topic : relationship** preset recognizes
+`~<class> > <name> : <predicate>`.
 The ` : <predicate>` suffix is optional. Components are trimmed, and the first
 ` : ` delimiter separates the name from the predicate; later colons remain in
 the predicate. The class and name are sanitized as individual filename
-components. Use **Hierarchical tag** when slashes should create nested folders.
+components. Use **Nested tags: field/topic** when slashes should create nested
+folders.
 
-For `~Concept > foo bar : predicate`, the preset creates
-`Classifiers/Concept/foo bar.md`. If an Annotation note is generated at
-`References/Annotations/Example.md` for citation key `author1821foobar`, the
-target contains:
+For `~Concept > island biogeography : supports`, the preset creates
+`Classifiers/Concept/island biogeography.md`. If an Annotation note is generated
+at `References/Annotations/Island area and species richness.md` for citation key
+`macarthur1967`, the target contains:
 
 ```yaml
 ---
-title: foo bar
+title: island biogeography
 aliases:
-  - foo bar
+  - island biogeography
 reference-annotations:
-  - "[[References/Annotations/Example|predicate (author1821foobar)]]"
+  - "[[References/Annotations/Island area and species richness|supports (macarthur1967)]]"
 ---
 ```
 
-Its initial body is `# foo bar`. Without a predicate, the backlink label is
-`(author1821foobar)`. Without a citation key, it uses the Reference's Zotero item
-key. The actual generated note path, including a dialog override, determines
-the backlink destination.
+Its initial body is `# island biogeography`. Without a predicate, the backlink
+label is `(macarthur1967)`. Without a citation key, it uses the Reference's
+Zotero item key. The actual generated note path, including a dialog override,
+determines the backlink destination.
 
 ### Expressions and backlink labels
 
@@ -280,9 +300,13 @@ linked target:
 | Comment note | `reference-comments` |
 | Either compilation | `reference-compilations` |
 
-Forward-link display text, target title and aliases, and backlink display text
-are separate controls. Set `title` and `aliases` through typed property rows;
-aliases are serialized as a YAML list. A blank backlink display produces
+**Link text in the originating note** labels its link to the linked note.
+**Link text back to the originating note** labels the return link stored on the
+linked note. These are independent of **Linked note title**. Presets use
+`{{ targetTitle }}` for their `title` and `aliases` property rows, so changing the
+linked note title also changes those values and Template's default initial
+heading. Property rows remain editable; aliases are serialized as a YAML list.
+A blank backlink display produces
 `[[path]]`, while a blank backlink property omits that relationship. Backlink
 property and display controls also appear in Annotation generation's
 corresponding-Citation-note options and the Comment-to-Citation settings. Those

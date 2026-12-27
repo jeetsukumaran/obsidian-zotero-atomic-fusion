@@ -10,9 +10,12 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     window.profilePreviewCreates = 0;
     window.app.plugins.plugins['typed-note-workflows'] = { manifest: { id: 'typed-note-workflows', name: 'Typed Note Workflows fixture', version: '1.0.0', minAppVersion: '1.0.0', author: 'Fixture' }, api: {
       version: 1, getNoteTypes: () => ['Concept'], getNoteTypePropertyName: () => 'type',
-      prepareNote: async ({ noteType, title }) => ({ path: `Typed/${noteType}/${title}.md`, create: async () => {
-        window.profilePreviewCreates++; throw new Error('A preview attempted native creation.');
-      } }),
+      prepareNote: async ({ noteType, title }) => {
+        if (window.profilePreviewHold) await window.profilePreviewHold;
+        return { path: `Typed/${noteType}/${title}.md`, create: async () => {
+          window.profilePreviewCreates++; throw new Error('A preview attempted native creation.');
+        } };
+      },
     } };
     plugin.settingsTab.update(); window.app.setting.open(); window.app.setting.openTabById(id);
   }, pluginID);
@@ -52,18 +55,110 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     await picker.locator('.suggestion-item').getByText(path, { exact: true }).click();
   };
   const expectPreview = text => expect(editor().getByLabel('Profile preview', { exact: true })).toContainText(text);
+  const matching = () => editor().locator('details').filter({ has: ui.locator('summary').getByText('Matching rules and captures', { exact: true }) });
+  const templateOptions = () => editor().locator('details').filter({ has: ui.locator('summary').getByText('Use a vault template or assign a note type', { exact: true }) });
+  const openMatching = async () => {
+    if (!await matching().evaluate(element => element.open)) await matching().locator('summary').click();
+  };
+  const exampleOptions = () => editor().locator('.zaf-link-profile-example-options');
+  const configureClassifierExample = async () => {
+    await editor().getByLabel('Example input', { exact: true }).fill('~Concept > foo bar : predicate');
+    if (!await exampleOptions().evaluate(element => element.open)) await exampleOptions().locator('summary').click();
+    await editor().getByLabel('Example citation key', { exact: true }).fill('author1821foobar');
+  };
+  const field = key => editor().locator(`.zaf-profile-field-preview[data-preview-field="${key}"]`).filter({ visible: true });
+  const fieldValue = key => field(key).locator('pre').first();
+  const fullValue = label => editor().getByLabel('Profile preview', { exact: true }).locator('dt').getByText(label, { exact: true }).locator('xpath=following-sibling::dd[1]').locator('pre');
+  const equalField = async (key, label) => {
+    await expect.poll(async () => ({ local: await fieldValue(key).textContent(), full: await fullValue(label).textContent() }))
+      .toEqual({ local: await fullValue(label).textContent(), full: await fullValue(label).textContent() });
+  };
+  const screenshotFields = async (name, label, narrow = false) => {
+    if (narrow) await ui.setViewportSize({ width: 780, height: 720 });
+    await editor().getByLabel(label, { exact: true }).scrollIntoViewIfNeeded();
+    expect(await editor().evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    const save = await editor().getByRole('button', { name: /Save (profile|and use)/ }).boundingBox();
+    expect(save.y + save.height).toBeLessThanOrEqual(narrow ? 720 : 1100);
+    if (label === 'Example input') {
+      for (const control of [editor().getByLabel('Quick start', { exact: true }), editor().getByRole('button', { name: 'Apply preset', exact: true })]) {
+        const box = await control.boundingBox();
+        expect(box.y).toBeGreaterThan(0);
+        expect(box.y + box.height).toBeLessThan(save.y);
+      }
+    }
+    await ui.screenshot({ path: join(artifacts, name) });
+    if (narrow) await ui.setViewportSize({ width: 1400, height: 1100 });
+  };
   try {
     await shared();
     await ui.getByRole('button', { name: 'New profile', exact: true }).click();
     await expect(editor().getByRole('tab', { name: 'Template', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(editor().getByLabel('Assign note type', { exact: true })).toHaveValue('');
     await expect(editor().getByLabel('Matching mode', { exact: true })).toHaveValue('template');
+    await expect(matching()).toHaveJSProperty('open', false);
+    await expect(templateOptions()).toHaveJSProperty('open', false);
+    const sectionOrder = await editor().evaluate(element => [...element.querySelectorAll('h3, summary')].map(node => node.textContent));
+    expect(sectionOrder).toEqual(expect.arrayContaining(['Try an example', 'Linked note', 'Linked note properties', 'Matching rules and captures', 'Save this profile']));
+    expect(sectionOrder.indexOf('Try an example')).toBeLessThan(sectionOrder.indexOf('Linked note'));
+    expect(sectionOrder.indexOf('Linked note')).toBeLessThan(sectionOrder.indexOf('Linked note properties'));
+    expect(sectionOrder.indexOf('Linked note properties')).toBeLessThan(sectionOrder.indexOf('Matching rules and captures'));
+    expect(sectionOrder.indexOf('Matching rules and captures')).toBeLessThan(sectionOrder.indexOf('Save this profile'));
+    expect(await editor().getByLabel('Quick start', { exact: true }).evaluate(element => {
+      const nextHeading = [...element.closest('.zaf-note-link-editor').querySelectorAll('h3')].find(heading => element.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return nextHeading?.textContent;
+    })).toBe('Linked note');
+    await editor().getByLabel('Example input', { exact: true }).fill('islands');
+    await expectPreview('islands.md');
+    await screenshotFields('shared-profile-start-wide.png', 'Example input');
+    await screenshotFields('shared-profile-start-narrow.png', 'Example input', true);
     await expect(editor().getByText('Update linked note properties below', { exact: true })).toHaveCount(0);
+    await templateOptions().locator('summary').click();
     await editor().getByLabel('Assign note type', { exact: true }).scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, 'shared-profile-template-default.png') });
+    await editor().getByLabel('Linked note folder', { exact: true }).fill('Topics');
+    await editor().getByLabel('Linked note title', { exact: true }).fill('{{ tag.name | capitalize }}');
+    await editor().getByLabel('Link text in the originating note', { exact: true }).fill('{{ tag.name }} topic');
+    await editor().getByLabel('Link text back to the originating note', { exact: true }).fill('{{ reference.citationKey }}');
+    await expectPreview('Topics/islands.md');
+    for (const [key, label] of [['path', 'Destination path'], ['title', 'Target title'], ['forward', 'Forward link'], ['backlinkProperty', 'Backlink property'], ['backlinkDisplay', 'Backlink display']]) await equalField(key, label);
+    await expect(fieldValue('folder')).toHaveText('Topics');
+    await expect(fieldValue('body')).toContainText('# Islands');
+    await editor().getByLabel('Example input', { exact: true }).fill('colonization');
+    await expectPreview('Topics/colonization.md');
+    await expect(fieldValue('title')).toHaveText('Colonization');
+    await expect(fieldValue('forward')).toHaveText('[[Topics/colonization|colonization topic]]');
+    await expect(fieldValue('body')).toContainText('# Colonization');
+    await editor().getByLabel('Create missing notes', { exact: true }).click();
+    await expect(fieldValue('creation')).toContainText('Create missing notes is disabled');
+    await expect(fieldValue('forward')).toHaveText('[[Topics/colonization|colonization topic]]');
+    await expect(fieldValue('body')).toContainText('Existing note bodies are preserved');
+    await editor().getByLabel('Create missing notes', { exact: true }).click();
+    await expect(fieldValue('body')).toContainText('# Colonization');
+    await screenshotFields('shared-profile-fields-wide.png', 'Linked note path');
+    await screenshotFields('shared-profile-fields-narrow.png', 'Linked note path', true);
+    for (const [preset, input, path] of [
+      ['plain-tag', 'island biogeography', 'Topics/island biogeography.md'],
+      ['hierarchical-tag', 'Ecology/Island biogeography', 'Topics/Ecology/Island biogeography.md'],
+      ['collection', 'Ecology/Island biogeography', 'Collections/Ecology/Island biogeography.md'],
+      ['classifier', '~Concept > island biogeography : supports', 'Classifiers/Concept/island biogeography.md'],
+      ['blank', 'island biogeography', 'island biogeography.md'],
+    ]) {
+      const previousPath = await fieldValue('path').textContent();
+      await editor().getByLabel('Quick start', { exact: true }).selectOption(preset);
+      await expect(editor().locator('.zaf-profile-preset-example')).toContainText(input);
+      await expect(editor().locator('.zaf-profile-preset-example')).toContainText(`→ ${path}`);
+      await expect(fieldValue('path')).toHaveText(previousPath);
+      await editor().getByRole('button', { name: 'Apply preset', exact: true }).click();
+      await expect(editor().getByLabel('Example input', { exact: true })).toHaveValue(input);
+      await expect(fieldValue('path')).toHaveText(path);
+      await expectPreview(path);
+      if (preset === 'classifier') await screenshotFields('shared-profile-preset-classifier.png', 'Quick start');
+    }
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Templates/')).length)).toBe(0);
-    checks.push('A new shared profile selects Template and no note type even with the Typed Note Workflows API available; Cancel leaves no saved file.');
+    checks.push('A new profile opens with an example, Quick start immediately before Linked note, collapsed matching and optional Template controls, and save metadata last; Template and no assigned type remain the defaults. Wide and narrow views keep Save visible.');
+    checks.push('Local folder, path, title, body, forward-link and backlink previews match the full preview and refresh after template edits and example changes; Cancel leaves no saved file.');
+    checks.push('Each Quick start choice explains a concrete input and output before Apply, then installs its matching tag or collection example and the predicted destination.');
 
     await navigateLinks('Annotation');
     await ui.locator('.zaf-settings-note-links:visible').getByLabel('Add binding', { exact: true }).click();
@@ -72,9 +167,38 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     await editor().getByLabel('Quick start', { exact: true }).selectOption('classifier');
     await editor().getByRole('button', { name: 'Apply preset', exact: true }).click();
     await expect(editor().getByLabel('Matching mode', { exact: true })).toHaveValue('regex');
+    await expect(matching()).toHaveJSProperty('open', false);
+    await expect(fieldValue('path')).toHaveText('Classifiers/Concept/island biogeography.md');
+    await expect(fieldValue('backlinkDisplay')).toHaveText('supports (macarthur1967)');
+    await configureClassifierExample();
     await expectPreview('Classifiers/Concept/foo bar.md');
     await expectPreview('predicate (author1821foobar)');
     await expectPreview('- foo bar');
+    await expect(fieldValue('path')).toHaveText('Classifiers/Concept/foo bar.md');
+    await expect(fieldValue('properties')).toContainText('aliases:');
+    await expect(fieldValue('properties')).toContainText('- foo bar');
+    const classifierTitle = await editor().getByLabel('Linked note title', { exact: true }).inputValue();
+    await editor().getByLabel('Linked note title', { exact: true }).fill('{{ match.groups.name | upcase }}');
+    await expect(fieldValue('title')).toHaveText('FOO BAR');
+    await expect(fieldValue('properties')).toContainText('- FOO BAR');
+    await expect(fieldValue('forward')).toHaveText('[[Classifiers/Concept/foo bar|foo bar]]');
+    await editor().getByLabel('Linked note title', { exact: true }).fill(classifierTitle);
+    await expect(fieldValue('properties')).toContainText('- foo bar');
+    await openMatching();
+    const classifierPattern = await editor().getByLabel('Matching expression', { exact: true }).inputValue();
+    await editor().getByLabel('Matching expression', { exact: true }).fill('[');
+    await expect(editor().locator('.zaf-link-profile-preview .zaf-error')).toContainText('Preview unavailable');
+    await expect(field('path')).not.toContainText('Classifiers/Concept/foo bar.md');
+    await expect(field('forward')).not.toContainText('[[Classifiers/Concept/foo bar');
+    await editor().getByLabel('Matching expression', { exact: true }).fill(classifierPattern);
+    await expectPreview('Classifiers/Concept/foo bar.md');
+    await editor().getByLabel('Example input', { exact: true }).fill('not a classifier tag');
+    await expectPreview('produces no target');
+    await expect(field('path')).not.toContainText('Classifiers/Concept/foo bar.md');
+    await expect(field('properties')).not.toContainText('- foo bar');
+    await editor().getByLabel('Example input', { exact: true }).fill('~Concept > foo bar : predicate');
+    await expectPreview('Classifiers/Concept/foo bar.md');
+    await matching().locator('summary').click();
     await editor().getByLabel('Example input', { exact: true }).fill('~Concept > foo bar');
     await expectPreview('[[Sources/Notes/author1821foobar/');
     await expectPreview('(author1821foobar)');
@@ -85,7 +209,18 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     await editor().getByLabel('Example input', { exact: true }).fill('~Concept > foo bar : predicate');
     for (const [kind, property] of [['citation', 'reference-citations'], ['comment', 'reference-comments'], ['compilation-annotation', 'reference-compilations'], ['compilation-comment', 'reference-compilations'], ['annotation', 'reference-annotations']]) {
       await editor().getByLabel('Example note kind', { exact: true }).selectOption(kind); await expectPreview(property);
+      await expect(fieldValue('backlinkProperty')).toHaveText(property);
     }
+    const backlinkTemplate = await editor().getByLabel('Link text back to the originating note', { exact: true }).inputValue();
+    await editor().getByLabel('Link text back to the originating note', { exact: true }).fill('{{ origin.title }}');
+    await editor().getByLabel('Example note kind', { exact: true }).selectOption('compilation-annotation');
+    await editor().getByLabel('Example originating path', { exact: true }).fill('Compilations/Island synthesis.md');
+    await expect(fieldValue('backlinkDisplay')).toHaveText('Island synthesis');
+    await expectPreview('[[Compilations/Island synthesis|Island synthesis]]');
+    await editor().getByLabel('Example originating path', { exact: true }).fill('');
+    await editor().getByLabel('Example note kind', { exact: true }).selectOption('annotation');
+    await editor().getByLabel('Link text back to the originating note', { exact: true }).fill(backlinkTemplate);
+    await expect(fieldValue('backlinkDisplay')).toHaveText('predicate (author1821foobar)');
     await editor().getByLabel('Profile preview', { exact: true }).scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, 'shared-profile-classifier-preview.png') });
     await editor().getByRole('button', { name: 'Save and use', exact: true }).click();
@@ -97,6 +232,7 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     expect(classifier.profile.linkedNote).not.toHaveProperty('update');
     expect((await saved()).annotationNoteLinks[0]).toMatchObject({ profileId: classifier.profile.id, profilePath: classifierPath, propertyName: 'classifiers' });
     checks.push('The Classifier preset previews the exact target, YAML aliases, optional predicate and item-key fallback across five example contexts, then Save and use creates the file and binding.');
+    checks.push('Invalid regex and nonmatching examples clear the previous local outputs; fixing the rule or example restores evaluated fields without changing collapsed matching by default.');
 
     for (const [kind, key, compilation] of [['Citation', 'citationNoteLinks', false], ['Comment', 'commentNoteLinks', false], ['Annotation', 'compilationAnnotationNoteLinks', true], ['Comment', 'compilationCommentNoteLinks', true]]) {
       await navigateLinks(kind, compilation);
@@ -108,7 +244,7 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     }
     await shared(); await expect(ui.locator('.zaf-shared-profile-browser')).toContainText('Citation notes, Annotation notes, Comment notes, Annotation compilations, Comment compilations');
     await row('Classifier').getByRole('button', { name: 'Edit', exact: true }).click();
-    await editor().getByLabel('Backlink display title', { exact: true }).fill('Discarded edit');
+    await editor().getByLabel('Link text back to the originating note', { exact: true }).fill('Discarded edit');
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
     expect((await fileProfile(classifierPath)).text).toBe(classifier.text);
     await row('Classifier').getByRole('button', { name: 'Duplicate', exact: true }).click();
@@ -148,14 +284,28 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
       await window.app.vault.create('Classifiers/Concept/foo bar.md', '---\ntitle: Existing title\naliases:\n  - manual alias\nmanual: retained\n---\nExisting body stays.\n');
     });
     await row('Classifier').getByRole('button', { name: 'Edit', exact: true }).click();
+    await configureClassifierExample();
     await expectPreview('manual alias');
+    const originalTarget = await readFile(join(vault, 'Classifiers/Concept/foo bar.md'), 'utf8');
     await editor().getByText('Existing target property changes', { exact: true }).click();
+    await editor().getByText('New target preview', { exact: true }).click();
     await expectPreview('Existing title');
+    await editor().getByLabel('Link text back to the originating note', { exact: true }).fill('Edited preview backlink');
+    const propertyChanges = editor().locator('details').filter({ has: ui.locator('summary').getByText('Existing target property changes', { exact: true }) });
+    await expect(propertyChanges).toHaveJSProperty('open', true);
+    await expect(editor().locator('details').filter({ has: ui.locator('summary').getByText('New target preview', { exact: true }) })).toHaveJSProperty('open', false);
+    await expect(propertyChanges).toContainText('Edited preview backlink');
+    await templateOptions().locator('summary').click();
+    await editor().getByLabel('Body template source', { exact: true }).selectOption('inline');
+    await expectPreview('Edited preview backlink');
+    await expect(propertyChanges).toHaveJSProperty('open', true);
+    await expect(editor().locator('details').filter({ has: ui.locator('summary').getByText('New target preview', { exact: true }) })).toHaveJSProperty('open', false);
+    await expect(editor().getByLabel('Example input', { exact: true })).toHaveValue('~Concept > foo bar : predicate');
     await editor().getByLabel('Profile preview', { exact: true }).scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, 'shared-profile-existing-target-preview.png') });
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect(await readFile(join(vault, 'Classifiers/Concept/foo bar.md'), 'utf8')).toContain('Existing body stays.');
-    checks.push('Existing-target preview displays property changes and retained aliases while leaving the target body and file unchanged.');
+    expect(await readFile(join(vault, 'Classifiers/Concept/foo bar.md'), 'utf8')).toBe(originalTarget);
+    checks.push('Existing-target details stay expanded while edited fields refresh their property changes; the target body and file remain unchanged.');
 
     const retiredFixture = await page.evaluate(async id => {
       const app = window.app, binding = app.plugins.plugins[id].settings.annotationNoteLinks[0];
@@ -186,27 +336,48 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     checks.push('A no-match draft previews retirement of the saved binding\'s generated backlink, retains the manual backlink, and leaves the target and relationship records unchanged.');
 
     await row('Classifier').getByRole('button', { name: 'Edit', exact: true }).click();
+    await configureClassifierExample();
     await editor().getByRole('tab', { name: 'Typed note', exact: true }).click();
     await editor().getByLabel('Note type', { exact: true }).selectOption('Concept');
     await expectPreview('Typed/Concept/foo bar.md');
-    await expect(editor().getByLabel('Backlink display title', { exact: true })).toBeVisible();
-    await editor().getByLabel('Backlink display title', { exact: true }).fill('Typed label');
+    await equalField('path', 'Destination path');
+    await expect(editor().getByLabel('Link text back to the originating note', { exact: true })).toBeVisible();
+    await editor().getByLabel('Link text back to the originating note', { exact: true }).fill('Typed label');
     await expectPreview('Typed label');
+    await expect(fieldValue('backlinkDisplay')).toHaveText('Typed label');
+    await editor().getByRole('tab', { name: 'Template', exact: true }).click();
+    await expectPreview('Classifiers/Concept/foo bar.md');
+    await expect(fieldValue('backlinkDisplay')).toHaveText('Typed label');
+    await editor().getByRole('tab', { name: 'Typed note', exact: true }).click();
+    await expectPreview('Typed/Concept/foo bar.md');
+    await expect(editor().getByLabel('Note type', { exact: true })).toHaveValue('Concept');
+    await equalField('path', 'Destination path');
+    await page.evaluate(() => { window.profilePreviewHold = new Promise(resolve => { window.releaseProfilePreview = resolve; }); });
+    await editor().getByLabel('Example input', { exact: true }).fill('~Concept > pending example : predicate');
+    await expect(fieldValue('path')).toHaveText('Updating example…');
+    await expect(field('forward')).not.toContainText('Typed/Concept/foo bar');
+    await page.evaluate(() => { window.releaseProfilePreview(); window.profilePreviewHold = undefined; });
+    await expectPreview('Typed/Concept/pending example.md');
+    await equalField('path', 'Destination path');
+    await editor().getByLabel('Example input', { exact: true }).fill('~Concept > foo bar : predicate');
+    await expectPreview('Typed/Concept/foo bar.md');
     await editor().getByLabel('Profile preview', { exact: true }).scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, 'shared-profile-typed-preview.png') });
     expect(await page.evaluate(() => window.profilePreviewCreates)).toBe(0);
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
-    checks.push('Typed Note preview uses the native prepared destination, retains shared label controls, and never invokes native creation.');
+    checks.push('Template and Typed Note switches preserve draft values, local fields follow the native prepared destination, pending work clears old outputs, and preview never invokes native creation.');
 
     await ui.getByRole('button', { name: 'New profile', exact: true }).click();
     await editor().getByLabel('Profile name', { exact: true }).fill('Regex example');
     await editor().getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Zotero/Link profiles/Regex example.md');
+    await openMatching();
     await editor().getByLabel('Matching mode', { exact: true }).selectOption('regex');
+    await expect(matching()).toHaveJSProperty('open', true);
     await editor().getByLabel('Matching expression', { exact: true }).fill('^(?<topic>.+)$');
     await editor().getByRole('button', { name: 'Add replacement', exact: true }).click();
     await editor().getByLabel('Replacement 1 name', { exact: true }).fill('title');
     await editor().getByLabel('Replacement 1 value', { exact: true }).fill('$<topic>');
-    await editor().getByLabel('Path template', { exact: true }).fill('Regex/{{ match.values.title }}');
+    await editor().getByLabel('Linked note path', { exact: true }).fill('Regex/{{ match.values.title }}');
     await editor().getByLabel('Example input', { exact: true }).fill('literal {{ untouched }}');
     await expectPreview('Regex/literal {{ untouched }}.md');
     await editor().getByText('Browse template variables', { exact: true }).click();
@@ -214,6 +385,7 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     await expect(editor().locator('.zaf-field-browser')).toContainText('match.values.title');
     await editor().getByRole('button', { name: 'Save profile', exact: true }).click();
     await row('Regex example').getByRole('button', { name: 'Edit', exact: true }).click();
+    await openMatching();
     await expect(editor().getByLabel('Replacement 1 value', { exact: true })).toHaveValue('$<topic>');
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
     checks.push('Regex authoring persists named replacements, exposes them in the variable browser, and keeps Liquid-looking input literal.');
@@ -232,6 +404,6 @@ export async function verifySharedLinkProfiles({ page, context, pluginID, vault,
     expect(await readFile(join(vault, 'Plain body.md'), 'utf8')).toBe('# Existing body template\n{{ targetTitle }}\n');
     checks.push('Selecting an ordinary Markdown body opens a new Liquid profile that references the original file and preserves its contents.');
   } finally {
-    await page.evaluate(() => { window.restoreProfileRead?.(); delete window.app.plugins.plugins['typed-note-workflows']; });
+    await page.evaluate(() => { window.restoreProfileRead?.(); window.releaseProfilePreview?.(); delete window.app.plugins.plugins['typed-note-workflows']; });
   }
 }
