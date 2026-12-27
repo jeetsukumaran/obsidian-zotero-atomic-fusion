@@ -7,7 +7,7 @@ import { defaultCorrespondingCitationNotes, CitationNoteExporter } from '../src/
 import type { CorrespondingCitationNoteOptions } from '../src/citation-notes';
 import { fixture, MemoryVault } from './fixtures';
 
-const propertyOrder = ['content-type', 'date-added', 'date-modified', 'reference-citation-key', 'reference-citation', 'reference-authors', 'reference-year', 'reference-title',
+const propertyOrder = ['_content-type', 'date-added', 'date-modified', 'reference-citation-key', 'reference-citation', 'reference-authors', 'reference-year', 'reference-title',
   'reference-citation-note', 'title', 'annotation-key', 'annotation-color', 'annotation-page-label', 'keywords'];
 const properties = (text: string) => parseNote(text).document.toJS();
 const referencePath = 'Sources/Notes/lovelace2024/@lovelace2024.md';
@@ -46,7 +46,7 @@ describe('corresponding citation notes', () => {
     const result = await exporter().export(contexts);
     const annotationNoteProperties = properties(await vault.read(result.notes[0]!.path));
     expect(Object.keys(annotationNoteProperties)).toEqual(propertyOrder.filter(name => !['date-added', 'date-modified'].includes(name)));
-    expect(annotationNoteProperties).toMatchObject({ 'content-type': 'Reference--Annotation', 'reference-citation-note': `[[${referencePath}]]` });
+    expect(annotationNoteProperties).toMatchObject({ '_content-type': 'Reference--Annotation', 'reference-citation-note': `[[${referencePath}]]` });
     expect(vault.exists(referencePath)).toBe(false);
     expect(result.citationNotes).toBeUndefined();
   });
@@ -306,7 +306,7 @@ describe('corresponding citation notes', () => {
     expect(result.created).toBe(2);
     expect(result.citationNotes).toMatchObject({ created: 0, errors: [expect.stringContaining('collides')] });
     expect(vault.exists(referencePath)).toBe(false);
-    if (output === 'annotation') expect(properties(await vault.read(protectedPath))['content-type']).toBe('Reference--Annotation');
+    if (output === 'annotation') expect(properties(await vault.read(protectedPath))['_content-type']).toBe('Reference--Annotation');
     else expect(await vault.readBinary(protectedPath)).toEqual(bytes);
   });
 

@@ -172,6 +172,18 @@ Comment filenames use the child note's creation timestamp in the device's local 
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property.
 
+The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
+
+```liquid
+{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading }}
+```
+
+Filename and asset-path editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering; `/` remains a folder separator, including slashes supplied by template values. With sanitization disabled, invalid names report an error. Paths cannot escape the vault or write into hidden folders in either mode. Use `sanitizeFilepath` explicitly when a value containing slashes must become a single filename component.
+
+Every template editor shows a live **Example preview** using fixed example records, without a Zotero connection or file writes. Path previews include the configured base folder, extension, sanitization, and maximum filename length. The expandable raw result shows the text before path processing. File templates and their includes are read from the vault; unavailable files or invalid templates show an error. The example illustrates template behavior and does not check for existing destination files or collisions.
+
+Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter still defaults to an 80-byte limit. **Restore defaults** loads the simplified templates and enabled sanitizer into the editor; **Save** applies the draft.
+
 ## License
 
 Copyright © 2026 Jeet Sukumaran. Licensed under [AGPL-3.0-or-later](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components.

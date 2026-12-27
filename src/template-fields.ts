@@ -3,6 +3,7 @@ import { isObject, type NoteLinkContext } from './types';
 export interface TemplateField { name: string; type: string; description: string; }
 
 const descriptions: Record<string, string> = {
+  sourceKey: 'Reference citation key, falling back to its Zotero item key. Available in all Reference, Annotation, and Comment templates.',
   annotation: 'The annotation, including native Zotero fields and computed text and tag views.',
   reference: 'The top-level Zotero item. A standalone attachment or note is itself a reference.',
   citationNote: 'The Obsidian metadata page for the reference, with its rendered title and configured destination.',

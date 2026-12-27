@@ -1,7 +1,6 @@
 import type { AssetLoader } from './assets';
 import { LinkedNotes } from './linked-notes';
 import { renderNote } from './note';
-import { resolveVaultPath } from './paths';
 import { PropertyProcessing, PropertyProcessingStopped, type PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
 import { correspondingCitationNoteOptions, CitationNoteExporter, citationNotePropertyNames, type CorrespondingCitationNoteOptions, type CitationNotePlan, type CitationNoteDestination } from './citation-notes';
@@ -52,7 +51,7 @@ export class AnnotationExporter {
     const files = new Map<string, Uint8Array>();
     for (const asset of assets) {
       const details = { key: asset.key, kind: asset.kind, extension: asset.extension };
-      const path = resolveVaultPath(await this.templates.renderTextTemplate('assetPath', this.settings, { ...scope, asset: details }), base, asset.extension, this.settings.maxFilenameLength);
+      const path = await this.templates.assetDestination(scope, this.settings, details, base);
       if (files.has(path) && !Buffer.from(files.get(path)!).equals(asset.bytes)) throw new Error(`Different assets render to ${path}.`);
       files.set(path, asset.bytes); scope.assets.push({ ...details, path });
       if (asset.kind === 'image') scope.annotation.image = { path };

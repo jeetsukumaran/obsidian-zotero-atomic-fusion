@@ -18,8 +18,6 @@ export const DEFAULT_HEADING = `{%- assign title = annotation.highlight | strip_
 {%- if page != blank -%}Page {{ page }} · {% endif -%}Annotation {{ annotation.annotationSortIndex }}
 {%- endif -%}`;
 
-const SOURCE_KEY = '{% assign sourceKey = reference.citationKey | default: reference.key %}';
-
 export const DEFAULT_BODY = `> [!annotation] @{{ reference.citationKey }}: {{ annotation.annotationPageLabel }}
 > {% if zt.referenceURI != blank %}[Reference]({{ zt.referenceURI }}) · {% endif %}[Attachment]({{ zt.attachmentURI }}) · [Annotation]({{ zt.annotationURI }})
 > {{ reference.title | single_line }}{% if annotation.annotationPageLabel != blank %}{% if reference.title != blank %} · {% endif %}p. {{ annotation.annotationPageLabel }}{% endif %}
@@ -51,8 +49,9 @@ export function defaultSettings(): Settings {
     commentMetadataProperties: [],
     commentsBase: 'Sources/Notes',
     commentFilenameSource: 'inline',
-    commentFilenameTemplate: SOURCE_KEY + '{{ sourceKey | sanitizeFilepath }}/{{ sourceKey | sanitizeFilepath }}--{{ comment.dateAdded | date: "%Y%m%d%H%M%S" }}{% assign title = comment.title | strip %}{% if title != blank %}__{{ title | sanitizeFilepath }}{% endif %}',
+    commentFilenameTemplate: '{{ sourceKey }}/{{ sourceKey }}--{{ comment.dateAdded | date: "%Y%m%d%H%M%S" }}{% if comment.title != blank %}__{{ comment.title }}{% endif %}',
     commentFilenameTemplatePath: '',
+    commentFilenameAutoSanitize: true,
     commentTitleSource: 'inline',
     commentTitleTemplate: '{{ comment.note | strip_html | single_line | clip: 120 }}',
     commentTitleTemplatePath: '',
@@ -60,7 +59,7 @@ export function defaultSettings(): Settings {
     commentBodyTemplate: '# {{ comment.title }}\n\n[Comment in Zotero]({{ zt.itemURI }}) · [Reference]({{ zt.referenceURI }})\n\n{{ comment.note }}',
     commentBodyTemplatePath: '',
     commentProperties: [
-      { name: 'content-type', template: 'Reference--Comment', type: 'text' },
+      { name: '_content-type', template: 'Reference--Comment', type: 'text' },
       { name: 'title', template: '{{ comment.title }}', type: 'text' },
       { name: 'comment-key', template: '{{ comment.key }}', type: 'text' },
       { name: 'date-added', template: '{{ comment.dateAdded }}', type: 'datetime' },
@@ -165,8 +164,9 @@ export function defaultSettings(): Settings {
     compilationsBase: 'Sources/Compilations',
     citationNotesBase: 'Sources/Notes',
     citationNoteFilenameSource: 'inline',
-    citationNoteFilenameTemplate: SOURCE_KEY + '{{ sourceKey | sanitizeFilepath }}/@{{ sourceKey | sanitizeFilepath }}',
+    citationNoteFilenameTemplate: '{{ sourceKey }}/@{{ sourceKey }}',
     citationNoteFilenameTemplatePath: '',
+    citationNoteFilenameAutoSanitize: true,
     citationNoteTitleSource: 'inline',
     citationNoteTitleTemplate: '{{ reference.citation.apaLong | default: reference.title | default: reference.key }}',
     citationNoteTitleTemplatePath: '',
@@ -187,8 +187,9 @@ export function defaultSettings(): Settings {
     correspondingCitationNoteBacklinkProperty: DEFAULT_CORRESPONDING_CITATION_NOTE_BACKLINK_PROPERTY,
     blockIDTemplate: 'zotero-{{ zt.library.id }}-{{ annotation.key }}',
     filenameSource: 'inline',
-    filenameTemplate: SOURCE_KEY + '{{ sourceKey | sanitizeFilepath }}/{{ sourceKey | sanitizeFilepath }}__{{ zt.attachmentKey | sanitizeFilepath }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilepath }}',
+    filenameTemplate: '{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading }}',
     filenameTemplatePath: '',
+    filenameAutoSanitize: true,
     maxFilenameLength: null,
     headingSource: 'inline',
     headingTemplate: DEFAULT_HEADING,
@@ -197,10 +198,11 @@ export function defaultSettings(): Settings {
     missingImagePolicy: 'abort',
     importAttachment: false,
     assetPathSource: 'inline',
-    assetPathTemplate: SOURCE_KEY + '/{{ annotationsBase }}/_assets/{{ sourceKey | sanitizeFilepath }}-{{ annotation.key }}-{{ asset.key }}',
+    assetPathTemplate: '/{{ annotationsBase }}/_assets/{{ sourceKey }}-{{ annotation.key }}-{{ asset.key }}',
     assetPathTemplatePath: '',
+    assetPathAutoSanitize: true,
     properties: [
-      { name: 'content-type', template: 'Reference--Annotation', type: 'text' },
+      { name: '_content-type', template: 'Reference--Annotation', type: 'text' },
       { name: 'date-added', template: '{{ annotation.dateAdded }}', type: 'datetime' },
       { name: 'date-modified', template: '{{ annotation.dateModified }}', type: 'datetime' },
       { name: 'reference-citation-key', template: '{{ reference.citationKey }}', type: 'text' },

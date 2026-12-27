@@ -50,7 +50,7 @@ function citationNoteResolution(renderer: Renderer, settings: Settings, input: N
     citationNotesBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.citationNotesBase, scope(read))),
     'citationNote.vaultNotePath': async read => resolveVaultPath(
       await renderer.renderTextTemplate('citationNoteFilename', settings, scope(read)),
-      await read('citationNotesBase'), 'md', settings.maxFilenameLength),
+      await read('citationNotesBase'), 'md', settings.maxFilenameLength, settings.citationNoteFilenameAutoSanitize),
   });
   return {
     scope: () => scope(read),
@@ -82,7 +82,7 @@ function annotationResolution(renderer: Renderer, settings: Settings, context: A
     annotationsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.annotationsBase, scope(read))),
     'annotation.vaultNotePath': async read => resolveVaultPath(
       await renderer.renderTextTemplate('filename', settings, scope(read)),
-      await read('annotationsBase'), 'md', settings.maxFilenameLength),
+      await read('annotationsBase'), 'md', settings.maxFilenameLength, settings.filenameAutoSanitize),
   });
   const prepare = async (): Promise<AnnotationContext> => {
     const blockID = await read('zt.blockID');
@@ -112,7 +112,7 @@ function commentResolution(renderer: Renderer, settings: Settings, input: Commen
     'comment.title': read => renderer.renderTextTemplate('commentTitle', settings, scope(read)),
     commentsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.commentsBase, scope(read))),
     'comment.vaultNotePath': async read => resolveVaultPath(await renderer.renderTextTemplate('commentFilename', settings, scope(read)),
-      await read('commentsBase'), 'md', settings.maxFilenameLength),
+      await read('commentsBase'), 'md', settings.maxFilenameLength, settings.commentFilenameAutoSanitize),
   });
   return { scope: () => scope(read), destination: async () => {
     const title = await read('comment.title'), path = await read('comment.vaultNotePath'), commentsBase = await read('commentsBase');

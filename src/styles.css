@@ -335,6 +335,10 @@
 .zaf-settings-editor .zaf-error { flex-shrink: 0; margin-top: 12px; }
 .zaf-settings-editor .zaf-error:empty { display: none; }
 .zaf-settings-editor .zaf-dialog-actions { flex-shrink: 0; margin-bottom: 0; }
+.zaf-template-preview { border-top: 1px solid var(--background-modifier-border); padding-top: 12px; }
+.zaf-template-preview-title { font-weight: var(--font-semibold); }
+.zaf-template-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--background-secondary); border-radius: var(--radius-s); }
+.zaf-template-preview summary { cursor: pointer; color: var(--text-muted); }
 
 .zaf-search-dialog { width: min(680px, 94vw); max-height: 85vh; }
 .zaf-search-dialog .modal-content { min-height: 0; overflow: auto; }

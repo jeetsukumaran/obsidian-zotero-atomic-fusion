@@ -9,8 +9,14 @@ import { liquidDate } from './reference-date';
 import { metadataValues } from './metadata';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
 import { commentDestination, annotationDestination, noteTemplateScope, prepareAnnotation, citationNoteDestination } from './note-destinations';
-import { sanitizeFilepath, templatePath } from './paths';
-import { isObject, propertyName, type CommentContext, type AnnotationContext, type Json, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
+import { resolveVaultPath, sanitizeFilepath, templatePath } from './paths';
+import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
+
+/** Supply the citation-key fallback uniformly to text, files, and typed values. */
+function templateVariables(context: object): object {
+  if (!('reference' in context) || !isObject(context.reference)) return context;
+  return { sourceKey: stringValue(context.reference.citationKey) || stringValue(context.reference.key), ...context };
+}
 
 export class Templates {
   private readonly liquid: Liquid;
@@ -90,6 +96,11 @@ export class Templates {
     return citationNoteDestination(this.destinationRenderer, settings, context, baseOverride);
   }
 
+  async assetDestination(context: AnnotationContext, settings: Settings, asset: { key: string; kind: string; extension: string }, base: string): Promise<string> {
+    const rendered = await this.renderTextTemplate('assetPath', settings, { ...context, annotationsBase: base, asset });
+    return resolveVaultPath(rendered, base, asset.extension, settings.maxFilenameLength, settings.assetPathAutoSanitize);
+  }
+
   private readonly destinationRenderer = {
     renderText: (template: string, scope: object) => this.renderTextRaw(template, scope),
     renderTextTemplate: (kind: TemplateKind, settings: Settings, scope: object) =>
@@ -136,7 +147,7 @@ export class Templates {
   }
 
   private async renderTextRaw(template: string, context: object): Promise<string> {
-    return String(await this.liquid.render(this.parse(template), context));
+    return String(await this.liquid.render(this.parse(template), templateVariables(context)));
   }
 
   /** Preserve list boundaries before converting individual items to display text. */
@@ -146,7 +157,7 @@ export class Templates {
 
   async renderContent(template: string, context: object, settings = this.settings): Promise<AnnotationContent> {
     const output = new AnnotationContentEmitter();
-    const scope = new Context(this.scope(context, settings), { ...this.liquid.options, keepOutputType: true }, {}, { liquid: this.liquid });
+    const scope = new Context(templateVariables(this.scope(context, settings)), { ...this.liquid.options, keepOutputType: true }, {}, { liquid: this.liquid });
     await toPromise(this.liquid.renderer.renderTemplates(this.parse(template), scope, output));
     return output.result();
   }
@@ -154,7 +165,7 @@ export class Templates {
   /** Evaluate once, retaining values before the consumer's declared conversion. */
   private async renderValue(template: string, context: object): Promise<unknown> {
     const output = new TemplateValue();
-    const scope = new Context(context, { ...this.liquid.options, keepOutputType: true }, {}, { liquid: this.liquid });
+    const scope = new Context(templateVariables(context), { ...this.liquid.options, keepOutputType: true }, {}, { liquid: this.liquid });
     await toPromise(this.liquid.renderer.renderTemplates(this.parse(template), scope, output));
     return output.result();
   }
@@ -170,7 +181,7 @@ export class Templates {
   private async renderTextSourceRaw(source: TemplateSource, text: string, file: string, context: object): Promise<string> {
     if (source === 'inline') return this.renderTextRaw(text, context);
     const path = templatePath(await this.renderTextRaw(file, context));
-    return String(await this.liquid.renderFile(path, context));
+    return String(await this.liquid.renderFile(path, templateVariables(context)));
   }
 
   async renderProperties(mappings: NoteProperty[], context: object, settings = this.settings,

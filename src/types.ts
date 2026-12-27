@@ -217,6 +217,11 @@ export type GlobalFilters = { enabled: boolean } & Record<FilterTarget, TargetFi
 
 export type TemplateSource = 'inline' | 'file';
 export type TemplateKind = 'heading' | 'filename' | 'assetPath' | 'body' | 'citationNoteFilename' | 'citationNoteTitle' | 'citationNoteBody' | 'commentFilename' | 'commentTitle' | 'commentBody';
+export type PathTemplateKind = 'filename' | 'assetPath' | 'citationNoteFilename' | 'commentFilename';
+
+export function isPathTemplate(kind: TemplateKind): kind is PathTemplateKind {
+  return kind === 'filename' || kind === 'assetPath' || kind === 'citationNoteFilename' || kind === 'commentFilename';
+}
 export type MissingImagePolicy = 'abort' | 'export';
 
 export interface TagViewExpression {
@@ -298,6 +303,7 @@ export interface Settings {
   commentFilenameSource: TemplateSource;
   commentFilenameTemplate: string;
   commentFilenameTemplatePath: string;
+  commentFilenameAutoSanitize: boolean;
   commentTitleSource: TemplateSource;
   commentTitleTemplate: string;
   commentTitleTemplatePath: string;
@@ -318,6 +324,7 @@ export interface Settings {
   citationNoteFilenameSource: TemplateSource;
   citationNoteFilenameTemplate: string;
   citationNoteFilenameTemplatePath: string;
+  citationNoteFilenameAutoSanitize: boolean;
   citationNoteTitleSource: TemplateSource;
   citationNoteTitleTemplate: string;
   citationNoteTitleTemplatePath: string;
@@ -331,6 +338,7 @@ export interface Settings {
   filenameSource: TemplateSource;
   filenameTemplate: string;
   filenameTemplatePath: string;
+  filenameAutoSanitize: boolean;
   maxFilenameLength: number | null;
   headingSource: TemplateSource;
   headingTemplate: string;
@@ -341,6 +349,7 @@ export interface Settings {
   assetPathSource: TemplateSource;
   assetPathTemplate: string;
   assetPathTemplatePath: string;
+  assetPathAutoSanitize: boolean;
   properties: NoteProperty[];
   annotationNoteLinks: NoteLinkMapping[];
   globalFilters: GlobalFilters;

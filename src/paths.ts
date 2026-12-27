@@ -29,7 +29,7 @@ export function sanitizeFilepath(value: unknown, maxLength = 80): string {
 }
 
 /** Leading '/' is vault-rooted. Reject traversal before any sanitization. */
-export function resolveVaultPath(rendered: string, base = '', extension = '', maxFilenameLength: number | null = null): string {
+export function resolveVaultPath(rendered: string, base = '', extension = '', maxFilenameLength: number | null = null, autoSanitize = true): string {
   const path = rendered.trim();
   if (!path || path === '/') throw new Error('The path template rendered an empty filename or folder.');
   if (/^[a-z]:/i.test(path) || path.startsWith('\\') || path.includes('\0')) {
@@ -41,7 +41,11 @@ export function resolveVaultPath(rendered: string, base = '', extension = '', ma
     throw new Error('Paths cannot traverse parent folders or write to hidden folders.');
   }
   if (parts.some(part => !part)) throw new Error('Paths cannot contain empty folder names.');
-  const cleaned = parts.map(cleanFilepathComponent);
+  const cleaned = parts.map(part => {
+    const clean = cleanFilepathComponent(part);
+    if (!autoSanitize && clean !== part) throw new Error(`Invalid filename or folder: ${part}. Enable Auto-sanitize result or update the template.`);
+    return autoSanitize ? clean : part;
+  });
   let filename = cleaned.pop()!;
   if (extension && !filename.toLowerCase().endsWith(`.${extension.toLowerCase()}`)) filename += `.${extension}`;
   if (maxFilenameLength !== null) {
