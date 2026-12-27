@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 
 /** Run both built plugins in an isolated Obsidian vault. */
 export async function verifyTypedNotes({ page, context, pluginID, vault, artifacts, checks }) {
@@ -30,191 +30,56 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
     return !!settingsPage;
   }).toBe(true);
   await settingsPage.setViewportSize({ width: 1000, height: 900 });
-  await settingsPage.locator('.setting-item:visible').filter({ has: settingsPage.getByText('Annotation notes', { exact: true }) }).click();
-  await settingsPage.locator('.setting-item:visible').filter({ has: settingsPage.getByText('Tag metadata', { exact: true }) }).click();
-  const profiles = settingsPage.locator('.zaf-settings-note-links');
-  await profiles.getByLabel('Add profile', { exact: true }).click();
-  const profile = settingsPage.locator('.zaf-note-link-dialog:visible');
-  await profile.getByLabel('Link target property name').fill('topics');
+  const row = name => settingsPage.locator('.setting-item:visible').filter({ has: settingsPage.locator('.setting-item-name').getByText(name, { exact: true }) }).last();
+  await row('Annotation notes').click();
+  await row('Tags and collections').click();
+  await row('Tag metadata').click();
+  const bindings = settingsPage.locator('.zaf-settings-note-links:visible');
+  await bindings.getByLabel('Add binding', { exact: true }).click();
+  const binding = settingsPage.locator('.zaf-link-binding-dialog:visible');
+  await binding.getByLabel('Outgoing link property', { exact: true }).fill('topics');
+  await binding.getByRole('button', { name: 'New profile', exact: true }).click();
+  const profile = settingsPage.locator('.zaf-shared-link-profile-dialog:visible');
   const typed = profile.getByRole('tab', { name: 'Typed note', exact: true });
   const protocol = profile.getByRole('tab', { name: 'Template', exact: true });
+  await expect(protocol).toHaveAttribute('aria-selected', 'true');
+  await expect(profile.getByLabel('Create missing notes', { exact: true })).toHaveClass(/is-enabled/);
+  await expect(profile.getByLabel('Assign note type', { exact: true })).toHaveValue('');
+  await profile.getByLabel('Profile name', { exact: true }).fill('Native typed topics');
+  await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Profiles/Native typed topics.md');
+  await profile.getByLabel('Base directory', { exact: true }).fill('Topics');
+  await typed.click();
   const noteType = profile.getByLabel('Note type', { exact: true });
-  await expect(typed).toHaveAttribute('aria-selected', 'true');
-  await expect(profile.getByLabel('Create linked note if it does not exist', { exact: true })).toHaveClass(/is-enabled/);
   await expect(noteType.locator('option')).toHaveText(['Choose a note type', 'concept', 'topic']);
-  await expect(profile.getByLabel('Link path template')).not.toBeVisible();
-  await expect(profile.getByLabel('Linked note template text', { exact: true })).not.toBeVisible();
+  await noteType.selectOption('topic');
+  await profile.getByLabel('Note title template', { exact: true }).fill('{{ name }}');
+  await profile.getByLabel('Backlink property name', { exact: true }).fill('{{ "EVIDENCE" | downcase }}');
   await protocol.click();
-  await profile.getByLabel('Link base directory').fill('Topics');
-  await profile.getByLabel('Assign note type', { exact: true }).selectOption('');
-  await expect(profile.getByLabel('Linked note template text', { exact: true })).toBeVisible();
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  await typed.click(); await noteType.selectOption('topic');
-  const titleTemplate = profile.getByLabel('Note title template', { exact: true });
-  await titleTemplate.fill('{{ name }}');
-  const typeSource = profile.getByLabel('Note type source', { exact: true });
-  const layout = () => profile.evaluate(element => ({
-    tabs: element.querySelector('[role=tablist]').offsetTop,
-    base: element.querySelector('[aria-label="Link base directory"]').closest('.setting-item').offsetTop,
-    height: element.getBoundingClientRect().height,
-  }));
-  const initialLayout = await layout();
-  await expect(profile.getByLabel('Link base directory')).not.toBeVisible();
-  await typeSource.selectOption('inline');
-  await expect(titleTemplate).toBeVisible();
-  await expect(titleTemplate).toHaveValue('{{ name }}');
-  const mappings = profile.getByRole('table', { name: 'Tag to type mappings' });
-  await expect(mappings.locator('tbody tr')).toHaveCount(0);
-  await expect(profile.getByText('No mappings yet.', { exact: true })).toBeVisible();
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  expect(await layout()).toEqual(initialLayout);
-  await profile.getByRole('button', { name: 'Add mapping', exact: true }).click();
-  const pattern = profile.getByLabel('Tag pattern 1', { exact: true });
-  const mappedType = profile.getByLabel('Note type 1', { exact: true });
-  const mappedTitle = profile.getByLabel('Note title 1', { exact: true });
-  await mappedTitle.fill('$&');
-  await mappedType.fill('tpc');
-  const typeSuggestion = settingsPage.locator('.suggestion-item').filter({ hasText: /^topic$/ });
-  await expect(typeSuggestion).toBeVisible();
-  await typeSuggestion.click();
-  await expect(mappedType).toHaveValue('topic');
-  await pattern.fill('[');
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeDisabled();
-  await expect(profile.locator('.zaf-error')).toContainText('regular expression');
-  await pattern.fill('^theory');
-  await profile.getByLabel('Flags 1', { exact: true }).fill('i');
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  await pattern.fill('^(concept|topic)');
-  await mappedType.fill('$1');
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  await expect(typeSource.locator('option[value=file]')).toHaveText('Markdown note in vault');
-  await typeSource.selectOption('file');
-  await expect(titleTemplate).toBeVisible();
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+  await expect(profile.getByLabel('Base directory', { exact: true })).toHaveValue('Topics');
+  await protocol.press('ArrowRight');
+  await expect(typed).toBeFocused();
+  await expect(typed).toHaveAttribute('aria-selected', 'true');
+  await expect(noteType).toHaveValue('topic');
+  await expect(profile.getByLabel('Note title template', { exact: true })).toHaveValue('{{ name }}');
+  await noteType.scrollIntoViewIfNeeded();
+  await settingsPage.screenshot({ path: join(artifacts, 'typed-note-shared-profile.png') });
+  await profile.getByRole('button', { name: 'Save and use', exact: true }).click();
+  await expect(profile).toHaveCount(0);
+  await binding.getByRole('button', { name: 'Save binding', exact: true }).click();
+  await expect(binding).toHaveCount(0);
+  const savedBinding = await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0], pluginID);
+  expect(Object.keys(savedBinding).sort()).toEqual(['id', 'includeAutomaticTags', 'includeManualTags', 'profileId', 'profilePath', 'propertyName', 'source']);
+  expect(savedBinding).toMatchObject({ propertyName: 'topics', source: 'annotation-tags', profilePath: 'Profiles/Native typed topics.md' });
+  const initialProfile = parse(/^---\n([\s\S]*?)\n---/.exec(await readFile(join(vault, savedBinding.profilePath), 'utf8'))[1])['zaf-link-profile'];
+  expect(initialProfile.id).toBe(savedBinding.profileId);
+  expect(initialProfile.linkedNote).toMatchObject({ creationMode: 'typed-note-workflows', noteType: 'topic', titleTemplate: '{{ name }}' });
+  expect(initialProfile.linkedNote).not.toHaveProperty('update');
   await page.evaluate(async () => {
     await window.app.vault.createFolder('Rules');
     await window.app.vault.create('Rules/Type mappings.md', "---\nzoterotag-notetype-mappings:\n  - pattern: '^kind/(concept|topic)/(.+)$'\n    type: '$1'\n    title: '$2'\n---\n# Mapping notes\nOrdinary Markdown.");
-    await window.app.vault.create('Rules/Type mappings.txt', 'Not a Markdown mapping note');
+    window.app.setting.close();
   });
-  const mappingNote = profile.getByLabel('Mapping note', { exact: true });
-  await mappingNote.fill('tpmps');
-  const pathSuggestion = settingsPage.locator('.suggestion-item').filter({ hasText: /^Rules\/Type mappings\.md$/ });
-  await expect(pathSuggestion).toBeVisible();
-  await expect(settingsPage.locator('.suggestion-item').filter({ hasText: /Type mappings\.txt/ })).toHaveCount(0);
-  await settingsPage.screenshot({ path: join(artifacts, 'mapping-note-fuzzy-suggestions.png') });
-  await mappingNote.press('Enter');
-  await expect(mappingNote).toHaveValue('Rules/Type mappings.md');
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  await mappingNote.fill('rls/tpmps');
-  await expect(pathSuggestion).toBeVisible();
-  await pathSuggestion.click();
-  await expect(mappingNote).toHaveValue('Rules/Type mappings.md');
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  await profile.locator('.zaf-note-link-method-panels').scrollIntoViewIfNeeded();
-  await settingsPage.screenshot({ path: join(artifacts, 'mapping-note-frontmatter.png') });
-  await typeSource.selectOption('inline');
-  await expect(pattern).toHaveValue('^(concept|topic)');
-  await expect(mappedType).toHaveValue('$1');
-  await expect(mappedTitle).toHaveValue('$&');
-  await pattern.fill('^theory');
-  await mappedType.fill('topic');
-  await mappedType.press('Tab');
-  await expect(pattern).toHaveValue('^theory');
-  await expect(mappedType).toHaveValue('topic');
-  await expect(profile.getByLabel('Flags 1', { exact: true })).toHaveValue('i');
-  await profile.getByRole('button', { name: 'Add mapping', exact: true }).click();
-  await profile.getByLabel('Tag pattern 2', { exact: true }).fill('^project');
-  await profile.getByLabel('Move mapping 2 up', { exact: true }).click();
-  await expect(pattern).toHaveValue('^project');
-  await profile.getByLabel('Move mapping 1 down', { exact: true }).click();
-  await expect(pattern).toHaveValue('^theory');
-  await profile.getByLabel('Delete mapping 2', { exact: true }).click();
-  await expect(mappedTitle).toHaveValue('$&');
-  await expect(mappings.locator('tbody tr')).toHaveCount(1);
-  const tableLayout = await layout();
-  await protocol.click();
-  expect(await layout()).toEqual(tableLayout);
-  await expect(pattern).not.toBeVisible();
-  await protocol.press('ArrowLeft');
-  await expect(typed).toBeFocused();
-  await expect(typed).toHaveAttribute('aria-selected', 'true');
-  expect(await layout()).toEqual(tableLayout);
-  await expect(pattern).toHaveValue('^theory');
-  await profile.locator('.zaf-note-link-method-panels').scrollIntoViewIfNeeded();
-  await settingsPage.screenshot({ path: join(artifacts, 'typed-note-mapping-table.png') });
-  await settingsPage.setViewportSize({ width: 780, height: 720 });
-  await profile.locator('.zaf-note-link-method-panels').scrollIntoViewIfNeeded();
-  expect(await profile.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  await settingsPage.screenshot({ path: join(artifacts, 'typed-note-mapping-table-narrow.png') });
-  await protocol.click();
-  await settingsPage.screenshot({ path: join(artifacts, 'template-note-tab-narrow.png') });
-  await typed.click();
-  await settingsPage.setViewportSize({ width: 1000, height: 900 });
-  await typeSource.selectOption('fixed');
-  checks.push('Creation tabs and the type-source dropdown preserve drafts and layout; empty, table, and Markdown-frontmatter mappings validate, keyboard switching works, and folder settings are shown only for template profiles.');
-  const propertyEditor = settingsPage.locator('.zaf-settings-editor:visible');
-  for (const name of ['first', 'second']) {
-    await profile.getByRole('button', { name: 'Add property', exact: true }).click();
-    await propertyEditor.getByLabel('Property name', { exact: true }).fill(name);
-    await propertyEditor.getByLabel('Value', { exact: true }).fill(name);
-    await propertyEditor.getByRole('button', { name: 'Save', exact: true }).click();
-  }
-  const propertyRows = profile.locator('.zaf-linked-note-property-table tbody tr');
-  await propertyRows.last().getByLabel('Move linked note property up', { exact: true }).click();
-  await expect(propertyRows.first().locator('td').first()).toHaveText('second');
-  await propertyRows.first().getByLabel('Move linked note property down', { exact: true }).click();
-  await expect(propertyRows.first().locator('td').first()).toHaveText('first');
-  await propertyRows.last().getByLabel('Move linked note property up', { exact: true }).click();
-  await profile.getByLabel('Backlink property name', { exact: true }).fill('{{ "EVIDENCE" | downcase }}');
-  await settingsPage.screenshot({ path: join(artifacts, 'typed-note-profile.png') });
-  await profile.getByRole('button', { name: 'Save profile' }).click();
-  expect(await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0].linkedNote, pluginID)).toMatchObject({ creationMode: 'typed-note-workflows', noteType: 'topic', titleTemplate: '{{ name }}' });
-  expect(parse(await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0].linkedNote.typeMappings, pluginID))).toEqual([{ pattern: '^theory', type: 'topic', title: '$&', flags: 'i' }]);
-  expect(await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0].linkedNote.properties.map(property => property.name), pluginID)).toEqual(['second', 'first']);
-  await profiles.getByLabel('Edit profile', { exact: true }).click();
-  await typeSource.selectOption('file');
-  await expect(mappingNote).toHaveValue('Rules/Type mappings.md');
-  await typeSource.selectOption('inline');
-  await expect(pattern).toHaveValue('^theory');
-  await expect(mappedType).toHaveValue('topic');
-  await expect(mappedTitle).toHaveValue('$&');
-  await expect(titleTemplate).toHaveValue('{{ name }}');
-  await expect(profile.getByLabel('Flags 1', { exact: true })).toHaveValue('i');
-  await profile.getByLabel('Delete mapping 1', { exact: true }).click();
-  await expect(profile.getByText('No mappings yet.', { exact: true })).toBeVisible();
-  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-  await profile.getByRole('button', { name: 'Cancel', exact: true }).click();
-  expect(parse(await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0].linkedNote.typeMappings, pluginID))).toEqual([{ pattern: '^theory', type: 'topic', title: '$&', flags: 'i' }]);
-  await page.evaluate(async id => {
-    window.savedAnnotationNoteLinkProfile = structuredClone(window.app.plugins.plugins[id].settings.annotationNoteLinks[0]);
-    window.savedTypedWorkflowPlugin = window.app.plugins.plugins['typed-note-workflows'];
-    delete window.app.plugins.plugins['typed-note-workflows'];
-    await window.app.vault.create('Rules/Future types.md', "---\nzoterotag-notetype-mappings:\n  - pattern: '^theory'\n    type: Classifier--$\n---\n");
-  }, pluginID);
-  for (const source of ['inline', 'file']) {
-    await profiles.getByLabel('Edit profile', { exact: true }).click();
-    await typeSource.selectOption(source);
-    if (source === 'inline') await mappedType.fill('Classifier--$');
-    else await mappingNote.fill('Rules/Future types.md');
-    await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
-    await expect(profile.locator('.zaf-error')).toBeEmpty();
-    if (source === 'file') await settingsPage.screenshot({ path: join(artifacts, 'mapping-profile-save-without-live-types.png') });
-    await profile.getByRole('button', { name: 'Save profile' }).click();
-    const saved = await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0].linkedNote, pluginID);
-    expect(saved.typeSource).toBe(source);
-    if (source === 'inline') expect(parse(saved.typeMappings)[0].type).toBe('Classifier--$');
-    else expect(saved.typeMappingPath).toBe('Rules/Future types.md');
-  }
-  await page.evaluate(async id => {
-    window.app.plugins.plugins['typed-note-workflows'] = window.savedTypedWorkflowPlugin;
-    window.app.plugins.plugins[id].settings.annotationNoteLinks[0] = window.savedAnnotationNoteLinkProfile;
-    await window.app.plugins.plugins[id].saveSettings();
-    delete window.savedAnnotationNoteLinkProfile; delete window.savedTypedWorkflowPlugin;
-  }, pluginID);
-  checks.push('Profiles with unavailable literal target types save for both inline and file rules even without the workflow plugin loaded; settings validation checks syntax only.');
-  await page.evaluate(async id => { const plugin = window.app.plugins.plugins[id]; plugin.settings.annotationNoteLinks[0].linkedNote.properties = []; await plugin.saveSettings(); }, pluginID);
-  checks.push('The real settings dialog defaults new profiles to Typed Note Workflows, lists both schemas, and offers Do not assign type only with the template protocol.');
-  checks.push('Mapping paths fuzzy-search Markdown filenames and full vault paths; keyboard and mouse selection update validation and persist the chosen path. Type cells suggest available types and accept capture expressions.');
+  checks.push('The real shared-profile editor defaults to Template with no type even when TNW is installed; Typed note remains selectable, keyboard tab switching preserves its draft, and settings store only the binding to the saved vault profile.');
 
   const locate = async selector => {
     let locator;
@@ -251,33 +116,44 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   };
   const read = path => readFile(join(vault, path), 'utf8');
   const fm = async path => parse((await read(path)).split('---\n')[1]);
-  const configure = values => page.evaluate(async ({ id, values }) => {
-    const plugin = window.app.plugins.plugins[id];
+  const configure = async values => {
     const { base, filename, ...linked } = values;
-    plugin.settings.annotationNoteLinks[0].baseDirectory = base;
-    plugin.settings.filenameTemplate = filename;
-    Object.assign(plugin.settings.annotationNoteLinks[0].linkedNote, linked);
-    await plugin.saveSettings();
-  }, { id: pluginID, values });
+    const path = await page.evaluate(id => window.app.plugins.plugins[id].settings.annotationNoteLinks[0].profilePath, pluginID);
+    const text = await read(path);
+    const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+    const definition = parse(match[1])['zaf-link-profile'];
+    if (base !== undefined) definition.baseDirectory = base;
+    const body = linked.template ?? match[2];
+    delete linked.template;
+    Object.assign(definition.linkedNote, linked);
+    const content = `---\n${stringify({ 'zaf-link-profile': definition }, { lineWidth: 0 })}---\n${body}`;
+    await page.evaluate(async ({ id, path, content, filename }) => {
+      const plugin = window.app.plugins.plugins[id];
+      await window.app.vault.process(window.app.vault.getAbstractFileByPath(path), () => content);
+      if (filename !== undefined) plugin.settings.filenameTemplate = filename;
+      await plugin.saveSettings();
+    }, { id: pluginID, path, content, filename });
+  };
 
   await generate();
-  expect(await fm('Typed/theory.md')).toEqual({ title: 'theory', ready: false, 'content-type': 'topic', evidence: ['[[Annotations/ANNOT001.md]]'] });
+  expect(await fm('Typed/theory.md')).toEqual({ title: 'theory', ready: false, 'content-type': 'topic', evidence: ['[[Annotations/ANNOT001]]'] });
   expect((await fm('Annotations/ANNOT001.md')).topics).toEqual(['[[Typed/theory]]']);
   expect(await page.evaluate(() => window.app.vault.getAbstractFileByPath('Topics/theory.md'))).toBeNull();
   await page.evaluate(async () => { const file = window.app.vault.getAbstractFileByPath('Typed/theory.md'); await window.app.vault.process(file, text => text + 'Keep user body\n'); });
-  await configure({ base: 'Ignored folder', filename: 'Other-{{ annotation.key }}', create: false, update: false });
+  await configure({ base: 'Ignored folder', filename: 'Other-{{ annotation.key }}', create: false, properties: [{ name: 'refreshed', type: 'text', template: 'from shared profile' }] });
   await generate();
   expect(await read('Typed/theory.md')).toContain('Keep user body');
-  expect((await fm('Typed/theory.md')).evidence).toEqual(['[[Annotations/ANNOT001.md]]', '[[Annotations/Other-ANNOT001.md]]']);
-  checks.push('Typed-note mode uses the native destination without a chooser, ignores template path settings, reuses existing notes, and resolves backlinks with creation disabled.');
+  expect((await fm('Typed/theory.md')).evidence).toEqual(['[[Annotations/Other-ANNOT001]]']);
+  expect((await fm('Typed/theory.md')).refreshed).toBe('from shared profile');
+  checks.push('Typed-note mode uses the native destination without a chooser, ignores template path settings, reuses existing notes, preserves their bodies, and updates configured properties and reconciles backlinks with creation disabled.');
 
-  await configure({ base: 'Template topics', filename: 'Template-{{ annotation.key }}', creationMode: 'template', create: true, update: true, noteType: 'topic', template: '# {{ targetTitle }}' });
+  await configure({ base: 'Template topics', filename: 'Template-{{ annotation.key }}', creationMode: 'template', create: true, noteType: 'topic', template: '# {{ targetTitle }}', properties: [] });
   await generate();
-  expect(await fm('Template topics/theory.md')).toEqual({ 'content-type': 'topic', evidence: ['[[Annotations/Template-ANNOT001.md]]'] });
+  expect(await fm('Template topics/theory.md')).toEqual({ 'content-type': 'topic', evidence: ['[[Annotations/Template-ANNOT001]]'] });
   expect(await read('Template topics/theory.md')).toContain('# theory');
   await configure({ base: 'Untyped topics', filename: 'Untyped-{{ annotation.key }}', noteType: '' });
   await generate();
-  expect(await fm('Untyped topics/theory.md')).toEqual({ evidence: ['[[Annotations/Untyped-ANNOT001.md]]'] });
+  expect(await fm('Untyped topics/theory.md')).toEqual({ evidence: ['[[Annotations/Untyped-ANNOT001]]'] });
   await configure({ base: 'Typed', filename: 'Rules-{{ annotation.key }}', creationMode: 'typed-note-workflows', typeSource: 'inline',
     typeMappings: "- pattern: '^match'\n  type: topic", noteType: '' });
   await generate({ action: 'skip' }, ['unmatched-one', 'unmatched-two', 'matching']);
@@ -287,7 +163,7 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await generate({ action: 'assign', type: 'concept' }, ['unmatched-one', 'unmatched-two', 'matching']);
   for (const name of ['unmatched-one', 'unmatched-two']) {
     expect((await fm(`Typed/${name}.md`))['content-type']).toBe('concept');
-    expect((await fm(`Typed/${name}.md`)).evidence).toEqual(['[[Annotations/Assign-ANNOT001.md]]']);
+    expect((await fm(`Typed/${name}.md`)).evidence).toEqual(['[[Annotations/Assign-ANNOT001]]']);
   }
   await page.evaluate(async () => { await window.app.vault.create('Type rules.md', "---\nzoterotag-notetype-mappings:\n  - pattern: '^file-'\n    type: concept\n---\n# Mapping notes\nBody is ignored.\n"); });
   await configure({ base: 'Typed', filename: 'File-{{ annotation.key }}', typeSource: 'file', typeMappingPath: 'Type rules.md' });
@@ -298,14 +174,14 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await generate(undefined, ['kind/concept/example']);
   expect((await fm('Typed/example.md'))['content-type']).toBe('concept');
   expect((await fm('Typed/example.md')).title).toBe('example');
-  expect((await fm('Typed/example.md')).evidence).toEqual(['[[Annotations/Capture-ANNOT001.md]]']);
+  expect((await fm('Typed/example.md')).evidence).toEqual(['[[Annotations/Capture-ANNOT001]]']);
   expect((await fm('Annotations/Capture-ANNOT001.md')).topics).toEqual(['[[Typed/example]]']);
   await configure({ base: 'Typed', filename: 'Named-{{ annotation.key }}', typeSource: 'inline',
     typeMappings: "- pattern: '^kind/(?<kind>concept|topic)/(?<title>.+)$'\n  type: '$<kind>'\n  title: '$<title>'" });
   await generate(undefined, ['kind/topic/named example']);
   expect((await fm('Typed/named example.md'))['content-type']).toBe('topic');
   expect((await fm('Typed/named example.md')).title).toBe('named example');
-  checks.push('Profile title templates and mapping titles persist across type modes, row reordering, Save, and Cancel. Numbered and named captures supply the type and title to native creation with coordinated links and backlinks.');
+  checks.push('Shared profile Markdown edits apply on the next generation. Numbered and named mapping captures supply the type and title to native creation with coordinated links and backlinks.');
 
   await page.evaluate(async () => {
     await window.app.vault.create('Types/Classifier--Subject.md', '---\nfields:\n  - name: ready\n    type: Boolean\n---\n');
@@ -323,21 +199,19 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
     await generate(undefined, [`/Classifiers/Subject/${title}`]);
     const path = `Classifiers/Subject/${title}.md`;
     expect(await fm(path)).toMatchObject({ title, 'resolved-title': title, 'content-type': 'Classifier--Subject', ready: false,
-      evidence: [`[[Annotations/Classifier-${source}-ANNOT001.md]]`] });
+      evidence: [`[[Annotations/Classifier-${source}-ANNOT001]]`] });
     expect((await fm(`Annotations/Classifier-${source}-ANNOT001.md`)).topics).toEqual([`[[${path.slice(0, -3)}]]`]);
     expect(await page.evaluate(path => window.app.vault.getAbstractFileByPath(path) === null, `Classifiers/Subject/ClassifiersSubject${title}.md`)).toBe(true);
   }
+  await page.evaluate(async () => {
+    await window.app.vault.create('Rules/Subject tags.md', "---\nzoterotag-notetype-mappings:\n  - pattern: '^([^>]+?) > (.+)$'\n    type: 'Classifier--$1'\n    title: '$2'\n---\n");
+  });
+  await configure({ typeSource: 'file', typeMappingPath: 'Rules/Subject tags.md', backlinkProperty: '{{ origin.backlinkProperty }}' });
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
-    await window.app.vault.create('Rules/Subject tags.md', "---\nzoterotag-notetype-mappings:\n  - pattern: '^([^>]+?) > (.+)$'\n    type: 'Classifier--$1'\n    title: '$2'\n---\n");
-    const annotationProfile = plugin.settings.annotationNoteLinks[0];
-    annotationProfile.source = 'annotation-and-reference-tags';
-    annotationProfile.linkedNote.typeSource = 'file';
-    annotationProfile.linkedNote.typeMappingPath = 'Rules/Subject tags.md';
-    annotationProfile.linkedNote.backlinkProperty = 'reference-annotations';
-    plugin.settings.citationNoteLinks = [structuredClone(annotationProfile)];
-    plugin.settings.citationNoteLinks[0].source = 'reference-tags';
-    plugin.settings.citationNoteLinks[0].linkedNote.backlinkProperty = 'reference-citation-notes';
+    const annotationBinding = plugin.settings.annotationNoteLinks[0];
+    annotationBinding.source = 'annotation-and-reference-tags';
+    plugin.settings.citationNoteLinks = [{ ...annotationBinding, id: crypto.randomUUID(), source: 'reference-tags' }];
     plugin.settings.citationNotesBase = 'References';
     plugin.settings.citationNoteFilenameTemplate = '{{ reference.key }}';
     plugin.settings.filenameTemplate = 'Subject-{{ annotation.key }}';
@@ -349,7 +223,7 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await generate(undefined, ['Subject > Information theory'], 'annotation-notes', true);
   expect((await fm('Annotations/Subject-ANNOT001.md')).topics).toEqual(['[[Classifiers/Subject/Information theory]]']);
   expect(await fm('Classifiers/Subject/Information theory.md')).toMatchObject({
-    'reference-annotations': ['[[Annotations/Subject-ANNOT001.md]]'], 'reference-citation-notes': ['[[References/PARENT01.md]]'],
+    'reference-annotations': ['[[Annotations/Subject-ANNOT001]]'], 'reference-citations': ['[[References/PARENT01]]'],
   });
   expect(await page.evaluate(() => window.nativeCreationCalls)).toBe(createsBefore);
   expect(await page.evaluate(() => window.app.vault.getAbstractFileByPath('Subject - Information theory.md'))).toBeNull();
@@ -369,9 +243,9 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   expect(await page.evaluate(() => window.nativeCreationCalls)).toBe(createsBefore);
   checks.push('Clipboard generation uses the native destination for a missing classifier without creating files; the test intercepts the clipboard write.');
   await page.screenshot({ path: join(artifacts, 'typed-note-destination-reuse.png') });
-  checks.push('Subject > Information theory reuses the existing classifier in standalone reference and combined annotation/citation-note generation, without a prompt or duplicate, and appends both backlinks.');
+  checks.push('Subject > Information theory reuses the existing classifier in standalone reference and combined annotation/citation-note generation, without a prompt or duplicate; both note kinds share one profile and resolve their own backlink property.');
   checks.push('All three type sources create Classifiers/Subject/<title>.md through the real TNW command without a conflict prompt, including Information theory. Saved title fields, schema defaults, outgoing links, and evidence backlinks agree.');
-  checks.push('Regex mappings validate syntax and target types, work inline and from a vault file, prompt for unmatched tags, and apply skip or assign to all remaining unmatched tags. Property rows reorder and persist.');
+  checks.push('Typed mappings work inline and from a vault file, prompt for unmatched tags, and apply skip or assign to all remaining unmatched tags.');
   expect(await page.evaluate(() => window.nativeCreationCalls)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.app.plugins.plugins['typed-note-workflows'].api.version)).toBe(1);
   checks.push('The versioned integration API prepares destinations without writes and creates through TNW’s native draft; no type/title lookup is used.');

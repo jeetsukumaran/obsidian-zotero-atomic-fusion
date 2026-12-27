@@ -4,9 +4,29 @@ import { templatePath } from './paths';
 
 /** Validate vault boundaries before the host normalizes separators and spelling. */
 function vaultPath(path: string): string { return normalizePath(templatePath(path)); }
+const stateWrites = new WeakMap<object, Promise<void>>();
 
 export class ObsidianStore implements VaultStore {
   constructor(private readonly app: App) {}
+
+  private get linkStatePath(): string { return `${this.app.vault.configDir}/plugins/zotero-atomic-fusion/link-relationships.json`; }
+
+  async readLinkState(): Promise<string | undefined> {
+    return await this.app.vault.adapter.exists(this.linkStatePath) ? this.app.vault.adapter.read(this.linkStatePath) : undefined;
+  }
+
+  async processLinkState(update: (text: string | undefined) => string): Promise<void> {
+    const adapter = this.app.vault.adapter, path = this.linkStatePath;
+    const previous = stateWrites.get(adapter) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(async () => {
+      if (!await adapter.exists(path)) await adapter.write(path, update(undefined));
+      else await adapter.process(path, update);
+    });
+    stateWrites.set(adapter, next);
+    try { await next; } finally { if (stateWrites.get(adapter) === next) stateWrites.delete(adapter); }
+  }
+
+  markdownFiles(): string[] { return this.app.vault.getMarkdownFiles().map(file => file.path); }
 
   exists(path: string): boolean { return this.app.vault.getAbstractFileByPath(vaultPath(path)) !== null; }
 

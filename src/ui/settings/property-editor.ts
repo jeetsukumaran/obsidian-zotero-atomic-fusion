@@ -9,7 +9,7 @@ export function editProperty(app: App, value: LinkedNoteProperty, save: (value: 
     save, validate: draft => { if (linked) validateLinkedNoteProperty(draft); else validateProperty(draft); },
     render: (container, draft, validate) => {
       container.createEl('p', { text: linked
-        ? 'Set a property on the linked note when it is created or updated. Templates can use annotation and reference fields, tag.name or collection.name, annotation.vaultNotePath, targetPath, and targetTitle.'
+        ? 'Set a property on new and existing linked notes. Templates can use the selected input, Reference and originating-note fields, origin.vaultNotePath, targetPath, targetTitle, and match.groups or match.values.'
         : namespace ? `Names and values accept LiquidJS with ${namespace}.name${namespace === 'collection' ? ' and collection.fullPathName' : ''}, plus the standard note variables.`
         : 'Property names and values accept LiquidJS templates. For example, use List and {{ annotation.tagsCombined.list }} to store annotation and reference tags after exclusions.' });
       const nameField = container.createDiv(), typeField = container.createDiv(), valueField = container.createDiv(), policy = container.createDiv();

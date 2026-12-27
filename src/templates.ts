@@ -1,3 +1,4 @@
+import { LinkProfileStore } from './link-profiles';
 import { setTimeout as delay } from 'node:timers/promises';
 import { scalarText } from './scalar-text';
 import { Context, filters, Liquid, toPromise } from 'liquidjs';
@@ -10,7 +11,7 @@ import { metadataValues } from './metadata';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
 import { commentDestination, annotationDestination, noteTemplateScope, prepareAnnotation, citationNoteDestination } from './note-destinations';
 import { resolveVaultPath, sanitizeFilepath, templatePath } from './paths';
-import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
+import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkBinding, type NoteLinkMapping, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
 
 /** Supply the citation-key fallback uniformly to text, files, and typed values. */
 function templateVariables(context: object): object {
@@ -19,10 +20,12 @@ function templateVariables(context: object): object {
 }
 
 export class Templates {
+  readonly profileStore: LinkProfileStore;
   private readonly liquid: Liquid;
   private readonly parsed = new Map<string, ReturnType<Liquid['parse']>>();
 
   constructor(private readonly vault: VaultStore, private readonly settings?: Settings) {
+    this.profileStore = new LinkProfileStore(vault);
     this.liquid = new Liquid({
       strictFilters: true, strictVariables: false, ownPropertyOnly: true,
       root: [''], extname: '.md', cache: false,
@@ -210,10 +213,24 @@ export class Templates {
     return output;
   }
 
+  async resolveProfileBindings(bindings: NoteLinkBinding[], processing = new PropertyProcessing(this.settings?.propertyErrorPolicy)): Promise<NoteLinkMapping[]> {
+    const mappings: NoteLinkMapping[] = [];
+    const ids = new Set<string>(), duplicates = new Set<string>();
+    for (const binding of bindings) { if (ids.has(binding.id)) duplicates.add(binding.id); ids.add(binding.id); }
+    for (const binding of bindings) {
+      try {
+        if (duplicates.has(binding.id)) throw new Error('Link bindings must have distinct identifiers. Recreate the duplicated binding.');
+        mappings.push(await this.profileStore.resolve(binding));
+      }
+      catch (error) { await processing.failure(error, `Shared link profile ${binding.profilePath || binding.profileId || '(unselected)'}, binding ${binding.propertyName || binding.id}`); }
+    }
+    return mappings;
+  }
+
   async annotationNoteLinks(settings: Settings, context: AnnotationContext, resolveTypedTarget?: ResolveTypedNoteTarget,
-    processing = new PropertyProcessing(settings.propertyErrorPolicy)): Promise<NoteLinks> {
-    return resolveNoteLinks(settings.annotationNoteLinks, context,
-      (template, scope) => this.renderText(template, scope, settings), resolveTypedTarget, processing);
+    processing = new PropertyProcessing(settings.propertyErrorPolicy), resolvedProfiles?: NoteLinkMapping[], signal?: AbortSignal): Promise<NoteLinks> {
+    return resolveNoteLinks(resolvedProfiles ?? await this.resolveProfileBindings(settings.annotationNoteLinks, processing), context,
+      (template, scope) => this.renderText(template, scope, settings), resolveTypedTarget, processing, signal);
   }
 
   async noteProperties(kind: 'annotation' | 'citation' | 'comment', settings: Settings, context: NoteLinkContext, resolvedLinks: NoteLinks,

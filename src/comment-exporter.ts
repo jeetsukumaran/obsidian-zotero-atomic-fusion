@@ -1,12 +1,14 @@
 import { extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { CitationNoteExporter, citationNotePropertyNames } from './citation-notes';
+import { CitationNoteExporter, citationNotePropertyNames, type CitationBacklinkRequest } from './citation-notes';
 import { commentMarkdown } from './comment-content';
 import type { ExportResult } from './exporter';
 import { LinkedNotes } from './linked-notes';
+import { noteOrigin, renderBacklink } from './backlinks';
+import { LinkRelationshipStore } from './link-relationships';
 import { resolveNoteLinks } from './note-links';
-import { renderNote, updateProperties } from './note';
+import { renderNote } from './note';
 import { resolveVaultPath } from './paths';
 import { PropertyProcessing, PropertyProcessingStopped, type PropertyErrorDecision } from './property-processing';
 import { referenceIdentity } from './reference-records';
@@ -20,7 +22,8 @@ export interface CommentExportOptions { createOnly?: boolean; updateOnly?: boole
 /** Comment outputs share destinations, properties, linked notes, and Citation-note infrastructure. */
 export class CommentExporter {
   readonly templates: Templates;
-  private readonly linked: LinkedNotes;
+  private linked: LinkedNotes;
+  private markdownOperation?: PropertyProcessing;
   constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
     private readonly source: ZoteroSource, private readonly typed?: TypedNoteIntegration, private readonly decide?: PropertyErrorDecision) {
     this.templates = new Templates(vault, settings);
@@ -62,20 +65,31 @@ export class CommentExporter {
     const entry = await this.renderContent(context, inlineImages, warnings);
     return { ...entry, body: await this.templates.renderTextTemplate('commentBody', this.settings, entry.scope) };
   }
-  private async render(context: CommentContext, processing: PropertyProcessing, warnings: string[], inlineImages = false) {
+  private async render(context: CommentContext, processing: PropertyProcessing, warnings: string[], inlineImages = false, signal?: AbortSignal) {
     const entry = await this.renderEntry(context, inlineImages, warnings);
     const profiles = await this.linked.validateProfiles(this.settings.commentNoteLinks, processing);
     const links = await resolveNoteLinks(profiles, entry.scope,
-      (text, scope) => this.templates.renderText(text, scope), target => this.linked.resolveTypedTarget(target), processing);
+      (text, scope) => this.templates.renderText(text, scope), target => this.linked.resolveTypedTarget(target), processing, signal);
     const properties = await this.templates.noteProperties('comment', this.settings, entry.scope, links, processing);
-    return { ...entry, properties, links };
+    return { ...entry, properties, links, profiles };
   }
-  async renderMarkdown(context: CommentContext): Promise<{ text: string; warnings: string[] }> {
-    const warnings: string[] = [], processing = new PropertyProcessing(this.settings.propertyErrorPolicy, warnings, this.decide);
+  propertyProcessing(warnings: string[] = []): PropertyProcessing {
+    return new PropertyProcessing(this.settings.propertyErrorPolicy, warnings, this.decide);
+  }
+  async renderMarkdown(context: CommentContext, operation?: PropertyProcessing): Promise<{ text: string; warnings: string[] }> {
+    const warnings: string[] = [], processing = operation ?? this.propertyProcessing(warnings);
+    if (this.markdownOperation !== processing) {
+      this.templates.profileStore.reset();
+      this.linked = new LinkedNotes(this.vault, this.templates, this.typed);
+      this.markdownOperation = processing;
+    }
     const entry = await this.render((await this.destination(context)).context, processing, warnings, true);
     return { text: renderNote(undefined, entry), warnings };
   }
   async export(contexts: CommentContext[], options: CommentExportOptions = {}, signal?: AbortSignal): Promise<ExportResult<CommentDestination>> {
+    this.templates.profileStore.reset();
+    this.linked = new LinkedNotes(this.vault, this.templates, this.typed);
+    const relationships = new LinkRelationshipStore(this.vault);
     const result: ExportResult<CommentDestination> = { notes: [], created: 0, updated: 0, unchanged: 0, skipped: 0, errors: [], warnings: [], cancelled: false };
     const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, result.warnings, this.decide);
     const planned: CommentDestination[] = [];
@@ -89,7 +103,7 @@ export class CommentExporter {
     const citationPlan = await citationNotes.plan(planned.map(note => note.context), { reservedPaths: reserved }, signal);
     if (citationPlan.errors.length || citationPlan.cancelled) { result.errors.push(...citationPlan.errors); result.cancelled = citationPlan.cancelled; return result; }
     citationPlan.notes.forEach(note => reserved.add(note.path));
-    const backlinks = new Map<string, Map<string, string[]>>(), successful = new Set<string>();
+    const backlinks: CitationBacklinkRequest[] = [], successful = new Set<string>();
     const writtenAssets = new Map<string, Uint8Array>();
     for (const destination of planned) {
       if (signal?.aborted) { result.cancelled = true; break; }
@@ -98,8 +112,12 @@ export class CommentExporter {
         if (planned.filter(note => note.path === path).length > 1) throw new Error(`Multiple child notes render to ${path}. Choose distinct filenames.`);
         const exists = this.vault.exists(path);
         if (options.createOnly && exists || options.updateOnly && !exists) { result.skipped++; continue; }
-        const entry = await this.render(context, processing, result.warnings);
-        const backlink = await this.templates.renderBacklinkProperty(this.settings.commentBacklinkProperty, entry.scope, citationNotePropertyNames(this.settings), processing);
+        const origin = noteOrigin(context, path);
+        const entry = await this.render({ ...context, origin }, processing, result.warnings, false, signal);
+        const backlinkFailures = processing.failures;
+        const backlink = await renderBacklink(this.templates, this.settings.commentBacklinkProperty, this.settings.commentBacklinkDisplayTitle,
+          entry.scope, path, citationNotePropertyNames(this.settings), processing);
+        const backlinkFailed = backlinkFailures !== processing.failures;
         for (const [asset, bytes] of entry.files) {
           if (reserved.has(asset)) throw new Error(`An image collides with a generated note: ${asset}`);
           const previous = writtenAssets.get(asset);
@@ -114,12 +132,11 @@ export class CommentExporter {
         else if (old === text) result.unchanged++;
         else { await this.vault.process(path, current => renderNote(current, entry, this.settings.commentPreserveUnmanagedFields)); result.updated++; }
         result.notes.push(destination); successful.add(referenceIdentity(context));
-        if (backlink) {
-          const citationPath = context.citationNote!.vaultNotePath!;
-          const properties = backlinks.get(citationPath) ?? new Map<string, string[]>();
-          properties.set(backlink, [...properties.get(backlink) ?? [], `[[${path}]]`]); backlinks.set(citationPath, properties);
-        }
-        for (const write of linkedWrites) { reserved.add(write.path); await this.linked.write(write); }
+        if (!backlinkFailed) backlinks.push({ origin, path: context.citationNote!.vaultNotePath!, backlink });
+        await relationships.rememberOrigin(origin, Object.fromEntries(entry.links.properties));
+        for (const write of linkedWrites) reserved.add(write.path);
+        const failed = this.settings.commentNoteLinks.map(binding => binding.id).filter(id => !entry.profiles.some(profile => profile.id === id) || entry.links.failedBindings.has(id));
+        await this.linked.writeAll(linkedWrites, origin, entry.profiles.map(profile => profile.id), failed);
       } catch (error) {
         result.errors.push(`${context.zt.itemKey}: ${errorMessage(error)}`);
         if (error instanceof PropertyProcessingStopped || error instanceof LinkedNoteCreationCancelled) { result.cancelled = true; break; }
@@ -130,9 +147,9 @@ export class CommentExporter {
         result.citationNotes = await citationNotes.exportPlan({ ...citationPlan, notes: citationPlan.notes.filter(note => successful.has(referenceIdentity(note.context))) },
           { noteBacklinks: backlinks, propertyProcessing: processing, reservedPaths: new Set([...planned.map(note => note.path), ...writtenAssets.keys()]) }, undefined, signal);
         result.errors.push(...result.citationNotes.errors); result.warnings.push(...result.citationNotes.warnings); result.cancelled = result.citationNotes.cancelled;
-      } else for (const [path, properties] of backlinks) if (this.vault.exists(path)) {
-        try { await this.vault.processFrontMatter(path, current => { for (const [property, links] of properties) for (const link of links) updateProperties(current, {}, { property, link }); }); }
-        catch (error) { result.errors.push(`${path}: ${errorMessage(error)}`); }
+      } else for (const request of backlinks) if (this.vault.exists(request.path)) {
+        try { await relationships.reconcile(request.origin, new Map([['corresponding', request.backlink ? [{ path: request.path, ...request.backlink }] : []]]), [], 'citation'); }
+        catch (error) { result.errors.push(`${request.path}: ${errorMessage(error)}`); }
       }
     }
     return result;

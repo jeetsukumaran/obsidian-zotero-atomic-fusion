@@ -4,10 +4,12 @@ import { loadTypeRules, parseTypeRules, resolveMappedNote } from '../src/type-ma
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
+import { CommentExporter } from '../src/comment-exporter';
+import { itemFixture } from './item-fixtures';
 import { CitationNoteExporter, defaultCorrespondingCitationNotes } from '../src/citation-notes';
 import { defaultNoteLinkMapping } from '../src/note-links';
 import { typedNoteWorkflowsClient, type TypedNoteIntegration, type TypedNoteWorkflowsClient } from '../src/typed-note-workflows';
-import { fixture, MemoryVault } from './fixtures';
+import { bindMapping, fixture, MemoryVault, saveMapping } from './fixtures';
 import type { App } from 'obsidian';
 
 const frontmatter = (text: string) => parse(text.split('---\n')[1]!);
@@ -15,15 +17,17 @@ function setup() {
   const settings = defaultSettings();
   settings.propertyErrorPolicy = 'stop';
   settings.filenameTemplate = '{{ annotation.key }}'; settings.annotationsBase = 'Annotations';
-  const profile = defaultNoteLinkMapping('annotation-tags', ['topic', 'concept']);
+  const profile = defaultNoteLinkMapping('annotation-tags');
   profile.propertyName = 'topics'; profile.baseDirectory = 'Topics';
-  profile.linkedNote.create = true; profile.linkedNote.update = true;
+  profile.linkedNote.creationMode = 'typed-note-workflows'; profile.linkedNote.noteType = 'topic';
+  profile.linkedNote.create = true;
   profile.linkedNote.backlinkProperty = 'evidence';
-  settings.annotationNoteLinks = [profile];
+  const profiles = [profile];
   const { records, collections } = fixture();
   records[3]!.data.tags = [{ tag: 'theory' }];
-  const contexts = () => buildCatalog(records, collections, settings).annotations;
   const vault = new MemoryVault();
+  const contexts = () => { settings.annotationNoteLinks = profiles.map(item => bindMapping(vault, item)); return buildCatalog(records, collections, settings).annotations; };
+  contexts();
   const create = vi.fn(async (path: string, text: string) => vault.create(path, text));
   const client: TypedNoteWorkflowsClient = {
     getNoteTypes: () => ['topic', 'concept'], getNoteTypePropertyName: () => 'content-type',
@@ -39,31 +43,26 @@ function setup() {
   const integration: TypedNoteIntegration = { client: () => client, chooseUnmatched: vi.fn(async () => ({ applyToAll: false })) };
 
   const exporter = new AnnotationExporter(vault, settings, async () => [], integration);
-  return { settings, profile, contexts, records, vault, exporter, client, integration, create };
+  return { settings, profile, profiles, contexts, records, vault, exporter, client, integration, create };
 }
 
 describe('Typed Note Workflows linked notes', () => {
-  it('defaults new profiles to workflows only when types are available and preserves saved profiles', () => {
-    expect(defaultNoteLinkMapping().linkedNote).toMatchObject({ creationMode: 'template', noteType: '' });
-    expect(defaultNoteLinkMapping('annotation-tags', ['topic']).linkedNote).toMatchObject({ creationMode: 'typed-note-workflows', noteType: 'topic' });
-    const { settings, profile } = setup();
-    profile.linkedNote.titleTemplate = '{{ tag.name | split: "/" | last }}';
+  it('defaults new profiles to Template and persists only selected profile references', () => {
+    expect(defaultNoteLinkMapping().linkedNote).toMatchObject({ creationMode: 'template', noteType: '', create: true });
+    const { profiles, settings } = setup();
     expect(loadSettings(JSON.parse(JSON.stringify(settings))).annotationNoteLinks).toEqual(settings.annotationNoteLinks);
-    const saved = JSON.parse(JSON.stringify(settings));
-    delete saved.annotationNoteLinks[0].linkedNote.creationMode; delete saved.annotationNoteLinks[0].linkedNote.noteType;
-    delete saved.annotationNoteLinks[0].linkedNote.titleTemplate;
-    expect(loadSettings(saved).annotationNoteLinks[0]!.linkedNote).toMatchObject({ creationMode: 'template', noteType: '', titleTemplate: '' });
+    expect(settings.annotationNoteLinks[0]).not.toHaveProperty('linkedNote');
   });
 
   it('uses only the native destination, body, and defaults while coordinating links and backlinks', async () => {
-    const { profile, contexts, vault, exporter, client, create } = setup();
+    const { profiles, profile, contexts, vault, exporter, client, create } = setup();
     profile.baseDirectory = '{{ unused | unknown_filter }}';
     profile.pathTemplate = '{{ unused | unknown_filter }}';
     profile.linkedNote.properties = [{ name: 'destination', type: 'text', template: '{{ targetPath }}' }];
     profile.linkedNote.source = 'file'; profile.linkedNote.templatePath = 'Missing unused template.md';
     expect((await exporter.export(contexts())).errors).toEqual([]);
     expect(frontmatter(await vault.read('Typed/theory.md'))).toEqual({ 'content-type': 'topic', title: 'theory', ready: false,
-      destination: 'Typed/theory.md', evidence: ['[[Annotations/ANNOT001.md]]', '[[Annotations/ANNOT002.md]]'] });
+      destination: 'Typed/theory.md', evidence: ['[[Annotations/ANNOT001]]', '[[Annotations/ANNOT002]]'] });
     expect(await vault.read('Typed/theory.md')).toContain('Workflow body');
     for (const annotation of ['ANNOT001', 'ANNOT002']) {
       expect(frontmatter(await vault.read(`Annotations/${annotation}.md`)).topics).toEqual(['[[Typed/theory]]']);
@@ -73,26 +72,26 @@ describe('Typed Note Workflows linked notes', () => {
   });
 
   it('retains template naming and optional type assignment for the template protocol', async () => {
-    const { profile, contexts, vault, exporter, client, create } = setup();
+    const { profiles, profile, contexts, vault, exporter, client, create } = setup();
     profile.linkedNote.creationMode = 'template';
     profile.linkedNote.template = '---\nmanual: keep\ncontent-type: old\n---\n# {{ targetTitle }}';
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ manual: 'keep', 'content-type': 'topic', evidence: ['[[Annotations/ANNOT001.md]]'] });
+    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ manual: 'keep', 'content-type': 'topic', evidence: ['[[Annotations/ANNOT001]]'] });
     expect(await vault.read('Topics/theory.md')).toContain('# theory');
     expect(client.prepareNote).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
   });
 
   it('renders backlink names using the native destination and mapped title', async () => {
-    const { profile, contexts, vault, exporter } = setup();
+    const { profiles, profile, contexts, vault, exporter } = setup();
     profile.linkedNote.titleTemplate = '{{ tag.name | capitalize }}';
     profile.linkedNote.backlinkProperty = 'reference-{{ targetPath | split: "/" | first | downcase }}-{{ targetTitle }}-{{ tag.name }}';
     expect((await exporter.export(contexts())).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Typed/Theory.md'))['reference-typed-Theory-theory']).toEqual(['[[Annotations/ANNOT001.md]]', '[[Annotations/ANNOT002.md]]']);
+    expect(frontmatter(await vault.read('Typed/Theory.md'))['reference-typed-Theory-theory']).toEqual(['[[Annotations/ANNOT001]]', '[[Annotations/ANNOT002]]']);
   });
 
   it.each(['typed-note-workflows', 'template'] as const)('protects the type from rendered backlinks in %s mode', async mode => {
-    const { profile, contexts, exporter, vault, create } = setup();
+    const { profiles, profile, contexts, exporter, vault, create } = setup();
     profile.linkedNote.creationMode = mode;
     profile.linkedNote.backlinkProperty = 'content-{{ "type" }}';
     expect((await exporter.export([contexts()[0]!])).errors.join()).toContain('already configured');
@@ -100,7 +99,7 @@ describe('Typed Note Workflows linked notes', () => {
   });
 
   it('checks additional properties and backlinks before native creation', async () => {
-    const { profile, contexts, exporter, vault, create } = setup();
+    const { profiles, profile, contexts, exporter, vault, create } = setup();
     profile.linkedNote.properties = [{ name: 'invalid', type: 'number', template: 'not a number' }];
     expect((await exporter.export([contexts()[0]!])).errors).toHaveLength(1);
     expect(vault.writes).toBe(0); expect(create).not.toHaveBeenCalled();
@@ -110,27 +109,27 @@ describe('Typed Note Workflows linked notes', () => {
     expect(vault.writes).toBe(0); expect(create).not.toHaveBeenCalled();
   });
 
-  it('resolves the native destination for backlinks with creation and updates disabled', async () => {
-    const { profile, contexts, exporter, vault, create } = setup();
-    profile.linkedNote.update = false; profile.linkedNote.create = false;
-    profile.linkedNote.properties = [{ name: 'ignored', type: 'text', template: 'do not add' }];
+  it('updates existing native destinations when creation is disabled', async () => {
+    const { profiles, profile, contexts, exporter, vault, create } = setup();
+    profile.linkedNote.create = false;
+    profile.linkedNote.properties = [{ name: 'configured', type: 'text', template: 'applied' }];
     vault.files.set('Typed/theory.md', '---\ncontent-type: topic\ntitle: theory\n---\nExisting workflow note');
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Typed/theory.md'))).toEqual({ 'content-type': 'topic', title: 'theory', evidence: ['[[Annotations/ANNOT001.md]]'] });
+    expect(frontmatter(await vault.read('Typed/theory.md'))).toEqual({ 'content-type': 'topic', title: 'theory', configured: 'applied', evidence: ['[[Annotations/ANNOT001]]'] });
     expect(frontmatter(await vault.read('Annotations/ANNOT001.md')).topics).toEqual(['[[Typed/theory]]']);
     expect(create).not.toHaveBeenCalled();
   });
 
   it('allows untyped templates without the other plugin', async () => {
-    const { profile, contexts, vault, exporter, integration } = setup();
+    const { profiles, profile, contexts, vault, exporter, integration } = setup();
     profile.linkedNote.creationMode = 'template'; profile.linkedNote.noteType = '';
     integration.client = () => undefined;
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ evidence: ['[[Annotations/ANNOT001.md]]'] });
+    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ evidence: ['[[Annotations/ANNOT001]]'] });
   });
 
   it.each(['unavailable', 'removed-type', 'property-conflict', 'backlink-conflict', 'destination-collision'])('rejects %s before writes', async failure => {
-    const { profile, contexts, vault, exporter, integration, client, create } = setup();
+    const { profiles, profile, contexts, vault, exporter, integration, client, create } = setup();
     if (failure === 'unavailable') integration.client = () => undefined;
     if (failure === 'removed-type') profile.linkedNote.noteType = 'deleted';
     if (failure === 'property-conflict') profile.linkedNote.properties = [{ name: 'content-type', type: 'text', template: 'different' }];
@@ -143,7 +142,7 @@ describe('Typed Note Workflows linked notes', () => {
   });
 
   it('uses native destinations for read-only Markdown and does not prepare skipped exports', async () => {
-    const { contexts, vault, exporter, client, create } = setup();
+    const { profiles, contexts, vault, exporter, client, create } = setup();
     await exporter.export(contexts(), { updateOnly: true });
     expect(client.prepareNote).not.toHaveBeenCalled();
     const rendered = await exporter.renderMarkdown(contexts()[0]!);
@@ -153,7 +152,7 @@ describe('Typed Note Workflows linked notes', () => {
   });
 
   it('reuses the native destination even when a raw-tag note also exists, preserving both bodies and types', async () => {
-    const { contexts, vault, exporter, create } = setup();
+    const { profiles, contexts, vault, exporter, create } = setup();
     vault.files.set('Topics/theory.md', 'Raw tag body');
     vault.files.set('Typed/theory.md', '---\ncontent-type: other\n---\nExisting body');
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
@@ -164,16 +163,42 @@ describe('Typed Note Workflows linked notes', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('reports native creation races and preserves the concurrent file', async () => {
-    const { contexts, vault, exporter, create } = setup();
+  it('preserves native creation races and applies configured properties to the concurrent file', async () => {
+    const { profiles, contexts, vault, exporter, create } = setup();
     create.mockImplementation(async path => { vault.files.set(path, 'Concurrent body'); throw new Error('Already exists'); });
-    expect((await exporter.export([contexts()[0]!])).errors[0]).toContain('Already exists');
-    expect(await vault.read('Typed/theory.md')).toBe('Concurrent body');
-    expect(vault.exists('Annotations/ANNOT001.md')).toBe(false);
+    expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
+    expect(await vault.read('Typed/theory.md')).toContain('Concurrent body');
+    expect(frontmatter(await vault.read('Typed/theory.md')).evidence).toEqual(['[[Annotations/ANNOT001]]']);
+    expect(vault.exists('Annotations/ANNOT001.md')).toBe(true);
+  });
+
+  it('refreshes native destinations between operations on the same Markdown exporter', async () => {
+    const { contexts, exporter, client, vault } = setup();
+    let folder = 'First';
+    client.prepareNote = vi.fn(async ({ title }) => ({ path: `${folder}/${title}.md`, create: async () => ({ path: `${folder}/${title}.md` }) }));
+    expect((await exporter.renderMarkdown(contexts()[0]!)).text).toContain('[[First/theory]]');
+    folder = 'Second';
+    expect((await exporter.renderMarkdown(contexts()[0]!)).text).toContain('[[Second/theory]]');
+    expect(client.prepareNote).toHaveBeenCalledTimes(2); expect(vault.writes).toBe(0);
+  });
+
+  it('refreshes native destinations between operations on the same Comment exporter', async () => {
+    const input = itemFixture(), vault = new MemoryVault();
+    const profile = defaultNoteLinkMapping('comment-tags');
+    profile.propertyName = 'topics'; profile.linkedNote.creationMode = 'typed-note-workflows'; profile.linkedNote.noteType = 'topic';
+    input.settings.commentNoteLinks = [bindMapping(vault, profile)];
+    let folder = 'First';
+    const prepareNote = vi.fn(async ({ title }: { title: string }) => ({ path: `${folder}/${title}.md`, create: async () => ({ path: `${folder}/${title}.md` }) }));
+    const integration: TypedNoteIntegration = { client: () => ({ getNoteTypes: () => ['topic'], getNoteTypePropertyName: () => 'type', prepareNote }), chooseUnmatched: async () => undefined };
+    const exporter = new CommentExporter(vault, input.settings, input.catalog, input.source, integration);
+    expect((await exporter.renderMarkdown(input.comments[0]!)).text).toContain('[[First/question]]');
+    folder = 'Second';
+    expect((await exporter.renderMarkdown(input.comments[0]!)).text).toContain('[[Second/question]]');
+    expect(prepareNote).toHaveBeenCalledTimes(2); expect(vault.writes).toBe(0);
   });
 
   it('refuses to construct a typed link without a resolver', async () => {
-    const { settings, contexts, exporter } = setup();
+    const { profiles, settings, contexts, exporter } = setup();
     await expect(exporter.templates.annotationNoteLinks(settings, contexts()[0]!)).rejects.toThrow('destination resolver');
   });
 });
@@ -182,7 +207,7 @@ describe('Typed Note Workflows linked notes', () => {
 
 describe('typed note titles', () => {
   it.each(['fixed', 'inline', 'file'] as const)('uses the profile title template with %s types while retaining original tags for matching', async source => {
-    const { profile, records, contexts, vault, exporter, client, integration } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, client, integration } = setup();
     const tag = '/Classifiers/Subject/Information theory';
     records[2]!.data.tags = records[3]!.data.tags = [{ tag }];
     profile.baseDirectory = '';
@@ -201,13 +226,13 @@ describe('typed note titles', () => {
     expect(integration.chooseUnmatched).not.toHaveBeenCalled();
     expect(frontmatter(await vault.read('Typed/Information theory.md'))).toMatchObject({
       title: 'Information theory', 'resolved-title': 'Information theory', 'original-tag': tag,
-      evidence: ['[[Annotations/ANNOT001.md]]', '[[Annotations/ANNOT002.md]]'],
+      evidence: ['[[Annotations/ANNOT001]]', '[[Annotations/ANNOT002]]'],
     });
     expect(frontmatter(await vault.read('Annotations/ANNOT001.md')).topics).toEqual(['[[Typed/Information theory]]']);
   });
 
   it.each(['inline', 'file'] as const)('takes the title and type from the same first %s rule without evaluating the unused profile template', async source => {
-    const { profile, records, contexts, vault, exporter, client } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, client } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'kind/concept/Information theory' }];
     profile.linkedNote.typeSource = source;
     profile.linkedNote.titleTemplate = '{{ tag.name | unknown_filter }}';
@@ -223,7 +248,7 @@ describe('typed note titles', () => {
   });
 
   it('applies the default title separately to unmatched tags while applying the assigned type to all', async () => {
-    const { profile, records, contexts, vault, exporter, client, integration } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, client, integration } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'kind/one' }, { tag: 'kind/two' }];
     profile.linkedNote.typeSource = 'inline';
     profile.linkedNote.titleTemplate = '{{ tag.name | split: "/" | last }}';
@@ -237,7 +262,7 @@ describe('typed note titles', () => {
   });
 
   it('uses collection variables for fixed-type note titles and outgoing link aliases', async () => {
-    const { profile, contexts, vault, exporter, client } = setup();
+    const { profiles, profile, contexts, vault, exporter, client } = setup();
     profile.source = 'reference-collections';
     profile.linkedNote.titleTemplate = '{{ collection.name }} notes';
     const context = contexts()[0]!;
@@ -250,7 +275,7 @@ describe('typed note titles', () => {
   });
 
   it('uses the profile default for blank rule titles and resolves read-only aliases without writing', async () => {
-    const { profile, contexts, vault, exporter, client } = setup();
+    const { profiles, profile, contexts, vault, exporter, client } = setup();
     profile.linkedNote.typeSource = 'inline';
     profile.linkedNote.typeMappings = stringify([{ pattern: '^theory$', type: 'topic', title: '  ' }]);
     profile.linkedNote.titleTemplate = '{{ tag.name | capitalize }}';
@@ -260,7 +285,7 @@ describe('typed note titles', () => {
   });
 
   it.each(['template-empty', 'capture-empty', 'template-invalid-link', 'capture-invalid-link'])('rejects %s before delegated creation', async failure => {
-    const { profile, contexts, vault, exporter, client } = setup();
+    const { profiles, profile, contexts, vault, exporter, client } = setup();
     if (failure.startsWith('template')) profile.linkedNote.titleTemplate = failure.endsWith('empty') ? '{{ missing }}' : 'bad|title';
     else {
       profile.linkedNote.typeSource = 'inline';
@@ -315,7 +340,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it.each(['inline', 'file'] as const)('creates through the native workflow with expanded types from %s rules', async source => {
-    const { profile, records, contexts, vault, exporter, client, integration } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, client, integration } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'kind/concept/name' }];
     profile.linkedNote.typeSource = source;
     const mappings = [{ pattern: '^kind/(?<kind>concept|topic)/', type: '$<kind>' }];
@@ -329,7 +354,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it.each(['inline', 'file'] as const)('rejects unavailable expanded types from %s rules before creating files', async source => {
-    const { profile, records, contexts, vault, exporter, integration, create } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, integration, create } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'kind/missing/name' }];
     profile.linkedNote.typeSource = source;
     const mappings = [{ pattern: '^kind/(\\w+)/', type: '$1' }];
@@ -366,7 +391,7 @@ describe('regex tag-to-type rules', () => {
 
   it.each(['inline', 'file'] as const)('applies %s regex rules to retained tag names', async source => {
     const tag = 'Theory/subtag', noteType = 'concept';
-    const { profile, settings, records, contexts, vault, exporter, integration } = setup();
+    const { profiles, profile, settings, records, contexts, vault, exporter, integration } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'Theory/subtag' }];
     profile.linkedNote.typeSource = source;
     profile.linkedNote.typeMappings = "- pattern: '^Theory/'\n  type: concept\n- pattern: '.*'\n  type: topic";
@@ -378,7 +403,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('reads only the zoterotag-notetype-mappings property from a Markdown note frontmatter', async () => {
-    const { profile } = setup();
+    const { profiles, profile } = setup();
     profile.linkedNote.typeSource = 'file'; profile.linkedNote.typeMappingPath = 'Rules.md';
     const text = "\uFEFF---\r\ntitle: Tag mapping reference\r\nmappings: unrelated\r\nzoterotag-notetype-mappings:\r\n  '2': concept\r\n  '1': topic\r\n---\r\n# Notes\r\nBody text and YAML-looking examples are ignored: [\r\n";
     const read = vi.fn(async () => text);
@@ -388,7 +413,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('accepts a frontmatter mapping list with flags or an explicitly empty list', async () => {
-    const { profile } = setup();
+    const { profiles, profile } = setup();
     profile.linkedNote.typeSource = 'file'; profile.linkedNote.typeMappingPath = 'Rules.md';
     const rules = await loadTypeRules(profile.linkedNote, async () =>
       "---\nzoterotag-notetype-mappings:\n  - pattern: '^theory'\n    type: concept\n    flags: i\n---\nBody\n");
@@ -406,7 +431,7 @@ describe('regex tag-to-type rules', () => {
     ['---\nzoterotag-notetype-mappings: true\n---\n', 'tag-to-type mappings'],
     ["---\nzoterotag-notetype-mappings:\n  '[': concept\n---\n", 'regular expression'],
   ])('rejects invalid mapping notes before writes: %s', async (text, message) => {
-    const { profile, contexts, vault, exporter } = setup();
+    const { profiles, profile, contexts, vault, exporter } = setup();
     profile.linkedNote.typeSource = 'file'; profile.linkedNote.typeMappingPath = 'Rules.md';
     vault.files.set('Rules.md', text);
     expect((await exporter.export(contexts())).errors[0]).toContain(message);
@@ -414,7 +439,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('requires a Markdown file in the vault', async () => {
-    const { profile } = setup();
+    const { profiles, profile } = setup();
     profile.linkedNote.typeSource = 'file'; profile.linkedNote.typeMappingPath = 'Rules.yaml';
     const read = vi.fn(async () => "'^theory': concept");
     await expect(loadTypeRules(profile.linkedNote, read)).rejects.toThrow('Markdown note (.md)');
@@ -424,7 +449,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('validates unused rule syntax before any annotation writes', async () => {
-    const { profile, contexts, vault, exporter } = setup();
+    const { profiles, profile, contexts, vault, exporter } = setup();
     profile.linkedNote.typeSource = 'inline';
     profile.linkedNote.typeMappings = "- pattern: '^never['\n  type: removed";
     expect((await exporter.export(contexts())).errors[0]).toContain('regular expression');
@@ -432,7 +457,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it.each(['inline', 'file'] as const)('loads %s rule syntax without plugin or type availability and ignores unavailable unmatched targets', async source => {
-    const { profile, contexts, vault, exporter } = setup();
+    const { profiles, profile, contexts, vault, exporter } = setup();
     profile.linkedNote.typeSource = source;
     const mappings = [{ pattern: '^never$', type: 'Classifier--$' }, { pattern: '^theory$', type: 'topic' }];
     profile.linkedNote.typeMappings = stringify(mappings);
@@ -444,7 +469,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it.each(['inline', 'file'] as const)('checks current types at execution after loading %s rules', async source => {
-    const { profile, contexts, vault, exporter, client, create } = setup();
+    const { profiles, profile, contexts, vault, exporter, client, create } = setup();
     profile.linkedNote.typeSource = source;
     const mappings = [{ pattern: '^theory$', type: 'future' }];
     profile.linkedNote.typeMappings = stringify(mappings);
@@ -463,7 +488,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it.each(['skip', 'assign'])('asks once and applies %s to all unmatched tags in this export', async action => {
-    const { profile, records, contexts, vault, exporter, integration } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, integration } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'one' }, { tag: 'two' }, { tag: 'theory' }];
     profile.linkedNote.typeSource = 'inline';
     profile.linkedNote.typeMappings = "'^theory$': topic";
@@ -481,7 +506,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('asks separately without apply-to-all and remembers repeated tags during a batch', async () => {
-    const { profile, records, contexts, exporter, integration } = setup();
+    const { profiles, profile, records, contexts, exporter, integration } = setup();
     records[2]!.data.tags = records[3]!.data.tags = [{ tag: 'one' }, { tag: 'two' }];
     profile.linkedNote.typeSource = 'inline';
     integration.chooseUnmatched = vi.fn(async name => ({ applyToAll: false, noteType: name === 'one' ? 'concept' : undefined }));
@@ -490,7 +515,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('cancels before writes when an unmatched decision is dismissed', async () => {
-    const { profile, contexts, vault, exporter, integration } = setup();
+    const { profiles, profile, contexts, vault, exporter, integration } = setup();
     profile.linkedNote.typeSource = 'inline';
     integration.chooseUnmatched = async () => undefined;
     const result = await exporter.export(contexts());
@@ -498,22 +523,23 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('asks for unmatched types across a clipboard batch without writing files or prompting for paths', async () => {
-    const { profile, records, contexts, vault, exporter, integration } = setup();
+    const { profiles, profile, records, contexts, vault, exporter, integration } = setup();
     records[2]!.data.tags = [{ tag: 'one' }]; records[3]!.data.tags = [{ tag: 'two' }];
     profile.linkedNote.typeSource = 'inline';
     integration.chooseUnmatched = vi.fn(async () => ({ applyToAll: true, noteType: 'concept' }));
+    const operation = exporter.propertyProcessing();
     for (const context of contexts()) {
-      expect((await exporter.renderMarkdown(context)).text).toContain('[[Typed/');
+      expect((await exporter.renderMarkdown(context, operation)).text).toContain('[[Typed/');
     }
     expect(integration.chooseUnmatched).toHaveBeenCalledTimes(1);
     expect(vault.writes).toBe(0);
   });
 
   it('allows a creation profile to follow a link-only profile for the same typed destination', async () => {
-    const { settings, profile, contexts, vault, exporter } = setup();
+    const { profiles, settings, profile, contexts, vault, exporter } = setup();
     profile.baseDirectory = 'Typed';
     const linkOnly = structuredClone(profile); linkOnly.propertyName = 'other'; linkOnly.linkedNote.create = false;
-    settings.annotationNoteLinks = [linkOnly, profile];
+    linkOnly.id = crypto.randomUUID(); linkOnly.profileId = crypto.randomUUID(); profiles.splice(0, profiles.length, linkOnly, profile);
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     expect(frontmatter(await vault.read('Typed/theory.md'))['content-type']).toBe('topic');
   });
@@ -524,7 +550,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('rejects missing or changed rule files before annotation writes', async () => {
-    const { profile, contexts, vault, exporter } = setup();
+    const { profiles, profile, contexts, vault, exporter } = setup();
     profile.linkedNote.typeSource = 'file'; profile.linkedNote.typeMappingPath = 'Rules.md';
     expect((await exporter.export(contexts())).errors[0]).toContain('Missing text');
     vault.files.set('Rules.md', "---\nzoterotag-notetype-mappings:\n  '^theory$': removed\n---\n");
@@ -533,7 +559,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('does not discover or select unrelated notes with matching types and titles', async () => {
-    const { contexts, vault, exporter, create } = setup();
+    const { profiles, contexts, vault, exporter, create } = setup();
     const unrelated = '---\ncontent-type: topic\ntitle: theory\n---\nUnrelated';
     vault.files.set('Elsewhere/one.md', unrelated); vault.files.set('Elsewhere/two.md', unrelated);
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
@@ -543,9 +569,9 @@ describe('regex tag-to-type rules', () => {
     expect(await vault.read('Elsewhere/two.md')).toBe(unrelated);
   });
 
-  it('applies additional properties to a newly delegated note even when existing-note updates are disabled', async () => {
-    const { profile, contexts, vault, exporter } = setup();
-    profile.linkedNote.update = false; profile.linkedNote.backlinkEnabled = false;
+  it('applies additional properties to a newly delegated note', async () => {
+    const { profiles, profile, contexts, vault, exporter } = setup();
+    profile.linkedNote.backlinkEnabled = false;
     profile.linkedNote.properties = [{ name: 'extra', type: 'text', template: 'configured' }];
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     expect(frontmatter(await vault.read('Typed/theory.md'))).toMatchObject({ extra: 'configured', 'content-type': 'topic', ready: false });
@@ -553,7 +579,7 @@ describe('regex tag-to-type rules', () => {
   });
 
   it('reuses a chosen workflow destination by path without asking the native operation to overwrite it', async () => {
-    const { contexts, vault, exporter, integration, create } = setup();
+    const { profiles, contexts, vault, exporter, integration, create } = setup();
     vault.files.set('Typed/theory.md', 'Existing workflow body');
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     expect(create).not.toHaveBeenCalled();
@@ -561,13 +587,13 @@ describe('regex tag-to-type rules', () => {
     expect(frontmatter(await vault.read('Annotations/ANNOT001.md')).topics).toEqual(['[[Typed/theory]]']);
   });
 
-  it('leaves disabled property templates unevaluated when reusing the workflow destination', async () => {
-    const { profile, contexts, vault, exporter, integration } = setup();
-    profile.linkedNote.update = false;
+  it('validates configured property templates when reusing the workflow destination', async () => {
+    const { profiles, profile, contexts, vault, exporter, integration } = setup();
+
     profile.linkedNote.properties = [{ name: 'ignored', type: 'number', template: 'not a number' }];
     vault.files.set('Typed/theory.md', 'Existing workflow body');
-    expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Typed/theory.md'))).toEqual({ evidence: ['[[Annotations/ANNOT001.md]]'] });
+    expect((await exporter.export([contexts()[0]!])).errors.join()).toContain('number');
+    expect(await vault.read('Typed/theory.md')).toBe('Existing workflow body');
   });
 
 });
@@ -589,9 +615,9 @@ describe('shared typed destinations across export surfaces', () => {
       return { path: classifierPath };
     } }));
     const referenceProfile = structuredClone(profile);
-    referenceProfile.source = 'reference-tags'; referenceProfile.linkedNote.backlinkProperty = 'reference-citation-notes';
-    settings.citationNoteLinks = [referenceProfile];
-    return env;
+    referenceProfile.source = 'reference-tags'; referenceProfile.linkedNote.backlinkProperty = 'reference-citations';
+    referenceProfile.id = crypto.randomUUID(); referenceProfile.profileId = crypto.randomUUID(); settings.citationNoteLinks = [bindMapping(vault, referenceProfile)];
+    return { ...env, referenceProfile };
   }
 
   it.each(['annotations', 'references', 'combined'] as const)('uses TNW for %s, reuses existing classifiers, and never creates raw-tag duplicates', async surface => {
@@ -604,8 +630,8 @@ describe('shared typed destinations across export surfaces', () => {
     const notes = [...first.notes, ...first.citationNotes?.notes ?? []];
     for (const note of notes) expect(frontmatter(await vault.read(note.path))['content-classifiers']).toEqual(['[[Classifiers/Subject/Information theory]]']);
     const classifier = frontmatter(await vault.read(classifierPath));
-    if (surface !== 'references') expect(classifier['reference-annotations']).toEqual(first.notes.map(note => `[[${note.path}]]`));
-    if (surface !== 'annotations') expect(classifier['reference-citation-notes']).toEqual((surface === 'references' ? first.notes : first.citationNotes!.notes).map(note => `[[${note.path}]]`));
+    if (surface !== 'references') expect(classifier['reference-annotations']).toEqual(first.notes.map(note => `[[${note.path.replace(/\.md$/i, '')}]]`));
+    if (surface !== 'annotations') expect(classifier['reference-citations']).toEqual((surface === 'references' ? first.notes : first.citationNotes!.notes).map(note => `[[${note.path.replace(/\.md$/i, '')}]]`));
     expect(client.prepareNote).toHaveBeenCalledExactlyOnceWith({ noteType: 'Classifier--Subject', title: 'Information theory' });
     expect(create).toHaveBeenCalledTimes(1);
     expect(vault.exists('Subject - Information theory.md')).toBe(false);
@@ -617,8 +643,8 @@ describe('shared typed destinations across export surfaces', () => {
   });
 
   it.each([false, true])('links native destinations without creation (existing=%s), including citation notes and clipboard', async existing => {
-    const { profile, settings, contexts, vault, exporter, integration, create } = classifierSetup();
-    profile.linkedNote.create = false; settings.citationNoteLinks[0]!.linkedNote.create = false;
+    const { profile, referenceProfile, settings, contexts, vault, exporter, integration, create } = classifierSetup();
+    profile.linkedNote.create = false; referenceProfile.linkedNote.create = false; saveMapping(vault, referenceProfile);
     if (existing) vault.files.set(classifierPath, '---\ncontent-type: Classifier--Subject\n---\nKeep existing body');
     expect((await exporter.renderMarkdown(contexts()[0]!)).text).toContain('[[Classifiers/Subject/Information theory]]');
     expect(vault.writes).toBe(0);
@@ -650,8 +676,8 @@ describe('shared typed destinations across export surfaces', () => {
   });
 
   it('rejects competing types that TNW resolves to the same path before creating files', async () => {
-    const { settings, profile, contexts, vault, exporter, client, create } = setup();
-    const other = structuredClone(profile); other.linkedNote.noteType = 'concept'; settings.annotationNoteLinks.push(other);
+    const { profiles, settings, profile, contexts, vault, exporter, client, create } = setup();
+    const other = structuredClone(profile); other.linkedNote.noteType = 'concept'; other.id = crypto.randomUUID(); other.profileId = crypto.randomUUID(); profiles.push(other);
     client.prepareNote = async () => ({ path: 'Shared.md', create: async () => { await create('Shared.md', 'No'); return { path: 'Shared.md' }; } });
     expect((await exporter.export([contexts()[0]!])).errors.join()).toContain('same type');
     expect(vault.writes).toBe(0); expect(create).not.toHaveBeenCalled();
@@ -696,21 +722,21 @@ describe('Typed Note Workflows API adapter', () => {
 
 describe('typed creation preflight', () => {
   it.each([false, true])('rejects mixed creation methods for one missing note before either writes (template first=%s)', async templateFirst => {
-    const { settings, profile, contexts, vault, exporter, create } = setup();
+    const { profiles, settings, profile, contexts, vault, exporter, create } = setup();
     const template = structuredClone(profile);
     template.linkedNote.creationMode = 'template'; template.linkedNote.noteType = '';
     template.pathTemplate = '/Typed/theory';
-    settings.annotationNoteLinks = templateFirst ? [template, profile] : [profile, template];
+    template.id = crypto.randomUUID(); template.profileId = crypto.randomUUID(); profiles.splice(0, profiles.length, ...(templateFirst ? [template, profile] : [profile, template]));
     expect((await exporter.export([contexts()[0]!])).errors.join()).toContain('same creation method');
     expect(vault.writes).toBe(0); expect(create).not.toHaveBeenCalled();
   });
 
   it.each(['annotation', 'reference'] as const)('honors cancellation after preparing a %s linked destination and before creation', async surface => {
-    const { settings, profile, contexts, vault, exporter, integration, client, create } = setup();
+    const { profiles, settings, profile, contexts, vault, exporter, integration, client, create } = setup();
     const controller = new AbortController();
     const prepare = client.prepareNote;
     client.prepareNote = async options => { const result = await prepare(options); controller.abort(); return result; };
-    const referenceProfile = structuredClone(profile); referenceProfile.source = 'reference-tags'; settings.citationNoteLinks = [referenceProfile];
+    const referenceProfile = structuredClone(profile); referenceProfile.source = 'reference-tags'; referenceProfile.id = crypto.randomUUID(); referenceProfile.profileId = crypto.randomUUID(); settings.citationNoteLinks = [bindMapping(vault, referenceProfile)];
     const result = await (surface === 'annotation' ? exporter : new CitationNoteExporter(vault, settings, integration))
       .export([contexts()[0]!], {}, undefined, controller.signal);
     expect(result.cancelled).toBe(true); expect(result.errors).toEqual([]);

@@ -7,7 +7,7 @@ import { defaultNoteLinkMapping } from '../src/note-links';
 import { CitationNoteExporter, citationNoteTargets } from '../src/citation-notes';
 import { Templates } from '../src/templates';
 import { projectAnnotationCatalog } from '../src/workbench/model';
-import { fixture, MemoryVault } from './fixtures';
+import { bindMapping, fixture, MemoryVault } from './fixtures';
 
 function setup() {
   const settings = defaultSettings(), vault = new MemoryVault();
@@ -51,7 +51,7 @@ describe('vault note path variables', () => {
     profile.baseDirectory = '{{ citationNote.vaultNotePath | remove: ".md" }}/Topics';
     profile.linkedNote.create = true;
     profile.linkedNote.template = '{{ citationNote.vaultNotePath }}\n{{ annotation.vaultNotePath }}';
-    settings.annotationNoteLinks = [profile];
+    settings.annotationNoteLinks = [bindMapping(vault, profile)];
     expect((await references.export([context])).notes[0]!.path).toBe(path);
     const result = await annotations.export([context]);
     expect(result.errors).toEqual([]);

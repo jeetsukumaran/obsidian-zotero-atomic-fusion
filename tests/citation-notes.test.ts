@@ -5,7 +5,7 @@ import { defaultSettings, loadSettings } from '../src/defaults';
 import { defaultNoteLinkMapping } from '../src/note-links';
 import { parseNote } from '../src/note';
 import { CitationNoteExporter, citationNoteTargets } from '../src/citation-notes';
-import { fixture, MemoryVault } from './fixtures';
+import { bindMapping, fixture, MemoryVault } from './fixtures';
 
 const properties = (text: string): Record<string, unknown> => parse(text.split('---\n')[1]!);
 
@@ -114,10 +114,10 @@ describe('citation notes', () => {
   it('supports reference tag and collection links, linked-note creation, and reference backlinks', async () => {
     const { settings, exporter, contexts, vault } = setup();
     const tags = defaultNoteLinkMapping('reference-tags'); tags.propertyName = 'topics'; tags.baseDirectory = 'Topics';
-    tags.linkedNote.create = true; tags.linkedNote.backlinkProperty = 'reference-citation-notes';
+    tags.linkedNote.create = true; tags.linkedNote.backlinkProperty = 'reference-citations';
     tags.linkedNote.properties = [{ name: 'reference-path', template: '{{ citationNote.vaultNotePath }}', type: 'text' }];
     const collections = defaultNoteLinkMapping('reference-collections'); collections.propertyName = 'collections';
-    settings.citationNoteLinks = [tags, collections];
+    settings.citationNoteLinks = [bindMapping(vault, tags), bindMapping(vault, collections)];
     const result = await exporter().export(contexts());
     expect(result.errors).toEqual([]);
     expect(properties(await vault.read(result.notes[0]!.path))).toMatchObject({
@@ -125,21 +125,23 @@ describe('citation notes', () => {
     });
     expect(vault.exists('Topics/theory.md')).toBe(false);
     expect(properties(await vault.read('Topics/islands.md'))).toEqual({
-      'reference-path': result.notes[0]!.path, 'reference-citation-notes': [`[[${result.notes[0]!.path}]]`],
+      'reference-path': result.notes[0]!.path, 'reference-citations': [`[[${result.notes[0]!.path.slice(0, -3)}]]`],
     });
     await exporter().export(contexts());
-    expect(properties(await vault.read('Topics/islands.md'))['reference-citation-notes']).toHaveLength(1);
+    expect(properties(await vault.read('Topics/islands.md'))['reference-citations']).toHaveLength(1);
   });
 
   it('rejects annotation link sources, duplicate property writers, and linked-note path collisions', async () => {
     const { settings, exporter, contexts, vault } = setup();
     const profile = defaultNoteLinkMapping(); profile.propertyName = 'topics';
-    settings.citationNoteLinks = [profile];
+    settings.citationNoteLinks = [bindMapping(vault, profile)];
     expect((await exporter().export(contexts())).errors[0]).toContain('require reference tags');
     profile.source = 'reference-tags'; profile.propertyName = 'title';
+    settings.citationNoteLinks = [bindMapping(vault, profile)];
     expect((await exporter().export(contexts())).errors[0]).toContain('more than once');
     profile.propertyName = 'topics'; profile.linkedNote.create = true;
     profile.pathTemplate = '/Sources/Notes/lovelace2024/@lovelace2024';
+    settings.citationNoteLinks = [bindMapping(vault, profile)];
     expect((await exporter().export(contexts())).errors[0]).toContain('collides');
     expect(vault.writes).toBe(0);
   });
@@ -150,12 +152,12 @@ describe('citation notes', () => {
     profile.propertyName = 'subjects'; profile.pathTemplate = '/Subjects/Shared';
     profile.linkedNote.create = true;
     profile.linkedNote.backlinkProperty = 'reference-{{ reference.key }}-{{ name | downcase }}';
-    settings.citationNoteLinks = [profile];
+    settings.citationNoteLinks = [bindMapping(vault, profile)];
     const result = await exporter().export(contexts());
     expect(result.errors).toEqual([]);
     const names = source === 'reference-tags' ? ['islands', 'evolution'] : ['island biogeography'];
     expect(properties(await vault.read('Subjects/Shared.md'))).toEqual(Object.fromEntries(
-      names.map(name => [`reference-PARENT01-${name}`, [`[[${result.notes[0]!.path}]]`]])));
+      names.map(name => [`reference-PARENT01-${name}`, [`[[${result.notes[0]!.path.slice(0, -3)}]]`]])));
     const writes = vault.writes;
     expect((await exporter().export(contexts())).errors).toEqual([]);
     expect(vault.writes).toBe(writes);

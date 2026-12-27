@@ -9,7 +9,7 @@ import { ObsidianStore } from '../obsidian-store';
 import { RichContentRenderer } from '../rich-content';
 import { errorMessage, stringValue, type AttachmentContext, type CommentContext, type ItemContext } from '../types';
 import { attachmentPath, attachmentRenameFilename, copyAttachments } from '../workbench/attachments';
-import { defaultFormatting, documentExtension, renderDocument, type DocumentFormat } from '../workbench/documents';
+import { defaultFormatting, documentExtension, exportCommentCompilation, renderDocument, type DocumentFormat } from '../workbench/documents';
 import { contextID } from '../workbench/items';
 import { printPDF } from '../workbench/pdf';
 import { type WorkbenchSnapshot } from '../workbench/session';
@@ -85,7 +85,8 @@ export class ItemOperations {
     await this.run('Copy Comment notes', async () => {
       this.owner.session.assertGlobalFilters(snapshot.settings);
       const exporter = this.exporter(snapshot), notes: string[] = [], warnings: string[] = [];
-      for (const context of contexts) { const result = await exporter.renderMarkdown(context); notes.push(result.text); warnings.push(...result.warnings); }
+      const processing = exporter.propertyProcessing(warnings);
+      for (const context of contexts) { const result = await exporter.renderMarkdown(context, processing); notes.push(result.text); warnings.push(...result.warnings); }
       clipboard.writeText(notes.join('\n\n---\n\n')); new Notice(`${notes.length} Comment notes copied.`);
       if (warnings.length) this.owner.report('Comment clipboard details', warnings);
     });
@@ -163,20 +164,27 @@ export class ItemOperations {
         if (!path) return;
         await this.owner.session.run(async () => {
           this.owner.session.assertGlobalFilters(snapshot.settings);
+          if (format === 'markdown') {
+            if (!contexts.every((context): context is CommentContext => 'comment' in context)) throw new Error('Document exports require Comment notes.');
+            const result = await exportCommentCompilation(new ObsidianStore(this.owner.app), exporter, settings, contexts, path,
+              options.title, signal, typedNoteIntegration(this.owner.app), propertyErrorDecision(this.owner.app));
+            if (result.warnings.length) this.owner.report('Comment export details', result.warnings);
+            new Notice(`Created ${path}`, 8000);
+            return;
+          }
           const sections: string[] = [], warnings: string[] = [];
           for (const context of contexts) {
             if (signal.aborted) return;
             if (!('comment' in context)) throw new Error('Document exports require Comment notes.');
             const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
-            sections.push(format === 'markdown' ? entry.body : `<section>${new RichContentRenderer(entry.embeddedImages).render(entry.body)}</section>`);
+            sections.push(`<section>${new RichContentRenderer(entry.embeddedImages).render(entry.body)}</section>`);
           }
-          const html = format === 'markdown' ? '' : renderDocument(options.title, sections, format, defaultFormatting());
-          const content = format === 'markdown' ? `# ${options.title}\n\n${sections.join('\n\n---\n\n')}\n` : format === 'pdf' || format === 'pdf-slides' ? await printPDF(html) : html;
+          const html = renderDocument(options.title, sections, format, defaultFormatting());
+          const content = format === 'pdf' || format === 'pdf-slides' ? await printPDF(html) : html;
           if (warnings.length) this.owner.report('Comment export details', warnings);
 
           if (signal.aborted) return;
-          if (format === 'markdown') await new ObsidianStore(this.owner.app).create(path, content as string);
-          else await writeFile(path, content, { flag: 'wx' });
+          await writeFile(path, content, { flag: 'wx' });
           new Notice(`Created ${path}`, 8000);
         });
       },

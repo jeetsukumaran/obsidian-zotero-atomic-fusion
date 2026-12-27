@@ -150,10 +150,10 @@ describe('annotation export', () => {
     expect(Object.keys(properties)).toEqual(settings.properties.map(row => row.name).filter(name => !['date-added', 'date-modified'].includes(name)));
     expect(properties['annotation-key']).toBe('ANNOT001');
     expect(properties['reference-title']).toBe('The evolution of island diversity');
-    expect(properties['reference-citation']).toBe('Lovelace, A. (2024). The evolution of island diversity.');
+    expect(properties['reference-citation-text']).toBe('Lovelace, A. (2024). The evolution of island diversity.');
     expect(properties['reference-authors']).toEqual(['Ada Lovelace']);
     expect(properties.keywords).toEqual(['islands', 'evolution', 'theory']);
-    expect(properties['reference-citation-note']).toBe('[[Sources/Notes/lovelace2024/@lovelace2024.md]]');
+    expect(properties['reference-citation']).toBe('[[Sources/Notes/lovelace2024/@lovelace2024.md]]');
     expect(Object.keys(properties).some(key => key.startsWith('zotero-'))).toBe(false);
     expect(text).toContain('[Reference](zotero://select/library/items/PARENT01)');
     expect(text).toContain('[Attachment](zotero://open/library/items/ATTACH01)');
@@ -165,7 +165,7 @@ describe('annotation export', () => {
   });
 
   it('updates exactly the rendered path, even without markers, and never reads unrelated files', async () => {
-    const settings = defaultSettings(); settings.filenameTemplate = 'target';
+    const settings = defaultSettings(); settings.filenameTemplate = 'target'; settings.preserveUnmanagedFields = false;
     const context = fixture().catalog.annotations[0]!;
     const vault = new MemoryVault();
     const target = 'Sources/Notes/target.md';
@@ -263,7 +263,7 @@ describe('annotation export', () => {
 
   it('uses defaults only for missing settings, without rewriting saved paths or additional properties', () => {
     expect(defaultSettings().annotationsBase).toBe('Sources/Notes');
-    expect(defaultSettings().preserveUnmanagedFields).toBe(false);
+    expect(defaultSettings().preserveUnmanagedFields).toBe(true);
     expect(defaultSettings().properties.map(row => row.name)).toContain('annotation-key');
     const saved = { annotationsBase: 'custom/annotations', properties: [{ name: 'reference-title', template: '{{ reference.title }}', type: 'text' as const }] };
     expect(loadSettings(saved).annotationsBase).toBe('custom/annotations');

@@ -2,11 +2,16 @@ import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { parseNote } from '../src/note';
 import { stringify } from 'yaml';
-import type { Settings, VaultStore, ZoteroRecord } from '../src/types';
+import type { LinkProfileDefinition, NoteLinkBinding, NoteLinkMapping, Settings, VaultStore, ZoteroRecord } from '../src/types';
+import { defaultLinkProfile } from '../src/link-profiles';
 
 export class MemoryVault implements VaultStore {
+  linkState: string | undefined;
+  async readLinkState(): Promise<string | undefined> { return this.linkState; }
+  async processLinkState(update: (text: string | undefined) => string): Promise<void> { this.linkState = update(this.linkState); }
   readonly files = new Map<string, string | Uint8Array>();
   writes = 0;
+  markdownFiles(): string[] { return [...this.files.keys()].filter(path => /\.md$/i.test(path)); }
   exists(path: string): boolean { return this.files.has(path); }
   async read(path: string): Promise<string> {
     const value = this.files.get(path);
@@ -39,6 +44,22 @@ export class MemoryVault implements VaultStore {
     update(properties);
     this.files.set(path, `---\n${stringify(properties)}---\n${hasFrontmatter ? body : `\n${body}`}`); this.writes++;
   }
+}
+
+/** Save a draft as vault YAML without counting fixture installation as an export write. */
+export function saveMapping(vault: MemoryVault, mapping: NoteLinkMapping): void {
+  const profile: LinkProfileDefinition = { ...defaultLinkProfile(mapping.source === 'reference-collections' ? 'collection' : 'tag'),
+    id: mapping.profileId, name: `Test profile ${mapping.profileId}`, inclusionPatterns: mapping.inclusionPatterns ?? [], exclusionPatterns: mapping.exclusionPatterns,
+    expression: mapping.expression, baseDirectory: mapping.baseDirectory, pathTemplate: mapping.pathTemplate, titleTemplate: mapping.titleTemplate, linkedNote: mapping.linkedNote };
+  const { template: body, ...linkedNote } = profile.linkedNote;
+  // Deliberately allow malformed drafts so validation tests exercise production loading.
+  vault.files.set(`Profiles/${mapping.profileId}.md`, `---\n${stringify({ 'zaf-link-profile': { ...profile, linkedNote } })}---\n${body}`);
+}
+
+export function bindMapping(vault: MemoryVault, mapping: NoteLinkMapping): NoteLinkBinding {
+  saveMapping(vault, mapping);
+  return { id: mapping.id, profileId: mapping.profileId, profilePath: `Profiles/${mapping.profileId}.md`, propertyName: mapping.propertyName,
+    source: mapping.source, includeManualTags: mapping.includeManualTags, includeAutomaticTags: mapping.includeAutomaticTags };
 }
 
 export function fixture(settings: Settings = defaultSettings()) {

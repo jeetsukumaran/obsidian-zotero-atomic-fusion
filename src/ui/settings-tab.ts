@@ -4,7 +4,9 @@ import type AtomicFusionPlugin from '../main';
 import { errorMessage, type Settings } from '../types';
 import { connectionPage, connectionStatus } from './settings/connection';
 import type { SettingsContext } from './settings/context';
-import { annotationNotesPage, citationNotesPage, commentNotesPage } from './settings/notes';
+import { annotationNotesPage, citationNotesPage, commentNotesPage, compilationsPage } from './settings/notes';
+import { sharedLinkProfilesPage } from './settings/shared-link-profiles';
+import { assetsPage } from './settings/assets';
 import { globalFiltersPage } from './settings/global-filters';
 import { workbenchPage } from './settings/workbench';
 import { referenceSearchEngine } from '../workbench/reference-search';
@@ -41,7 +43,7 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
       },
       { type: 'group', heading: 'Notes', items: [
         citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
-        { name: 'Compilation base folder', desc: 'Default vault-relative folder for aggregate Annotation and Comment notes.', control: { type: 'text', key: 'compilationsBase' } },
+        compilationsPage(ctx), sharedLinkProfilesPage(ctx), assetsPage(ctx),
       ] },
     ];
   }

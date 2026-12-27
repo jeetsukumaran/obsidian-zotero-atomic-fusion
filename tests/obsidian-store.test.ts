@@ -37,4 +37,22 @@ describe('Obsidian vault file boundary', () => {
     expect(read).toHaveBeenCalledWith(file);
     await expect(store.read('Templates')).rejects.toThrow('File not found');
   });
+
+  it('persists generated relationship state under the configured plugin directory and processes existing state atomically', async () => {
+    let saved: string | undefined;
+    const adapter = {
+      exists: vi.fn(async () => saved !== undefined),
+      read: vi.fn(async () => saved),
+      write: vi.fn(async (_path: string, value: string) => { saved = value; }),
+      process: vi.fn(async (_path: string, update: (text: string) => string) => { saved = update(saved!); }),
+    };
+    const store = new ObsidianStore({ vault: { configDir: 'Settings', adapter } } as unknown as App);
+    expect(await store.readLinkState()).toBeUndefined();
+    await store.processLinkState(current => { expect(current).toBeUndefined(); return '{"version":1}'; });
+    expect(adapter.write).toHaveBeenCalledWith('Settings/plugins/zotero-atomic-fusion/link-relationships.json', '{"version":1}');
+    expect(await store.readLinkState()).toBe('{"version":1}');
+    await store.processLinkState(current => { expect(current).toBe('{"version":1}'); return '{"version":2}'; });
+    expect(adapter.process).toHaveBeenCalledWith('Settings/plugins/zotero-atomic-fusion/link-relationships.json', expect.any(Function));
+    expect(await store.readLinkState()).toBe('{"version":2}');
+  });
 });

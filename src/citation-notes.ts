@@ -1,14 +1,16 @@
 import { referenceIdentity } from './reference-records';
 import type { ExportResult } from './exporter';
 import { LinkedNotes } from './linked-notes';
-import { appendBacklinks, parseNote, renderNote } from './note';
+import { appendBacklinks, parseNote, renderNote, type Backlink } from './note';
+import { noteOrigin } from './backlinks';
+import { LinkRelationshipStore } from './link-relationships';
 import { resolveNoteLinks } from './note-links';
 import { referenceContext } from './note-destinations';
 import { validateBacklinkProperty } from './properties';
 import { PropertyProcessing, PropertyProcessingStopped, type PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
 import { LinkedNoteCreationCancelled, type TypedNoteIntegration } from './typed-note-workflows';
-import { errorMessage, type Json, type NoteLinkContext, type ReferenceContext, type Settings, type VaultStore } from './types';
+import { errorMessage, type Json, type NoteOrigin, type NoteLinkContext, type ReferenceContext, type Settings, type VaultStore } from './types';
 
 export interface CorrespondingCitationNoteOptions {
   enabled: boolean;
@@ -16,11 +18,12 @@ export interface CorrespondingCitationNoteOptions {
   annotationProperty: string;
   addBacklinks: boolean;
   backlinkProperty: string;
+  backlinkDisplayTitle: string;
 }
 
 export function defaultCorrespondingCitationNotes(settings: Settings): CorrespondingCitationNoteOptions {
-  return { enabled: false, setAnnotationProperty: true, annotationProperty: 'reference-citation-note', addBacklinks: true,
-    backlinkProperty: settings.correspondingCitationNoteBacklinkProperty };
+  return { enabled: false, setAnnotationProperty: true, annotationProperty: 'reference-citation', addBacklinks: true,
+    backlinkProperty: settings.correspondingCitationNoteBacklinkProperty, backlinkDisplayTitle: settings.correspondingCitationNoteBacklinkDisplayTitle };
 }
 
 export function citationNotePropertyNames(settings: Settings): string[] {
@@ -49,14 +52,15 @@ export function citationNoteTargets(contexts: NoteLinkContext[]): { references: 
 
 export interface CitationNoteDestination { path: string; title: string; context: ReferenceContext; exists: boolean; }
 export interface CitationNotePlan { notes: CitationNoteDestination[]; reservedPaths: string[]; skipped: number; errors: string[]; cancelled: boolean; }
+export interface CitationBacklinkRequest { origin: NoteOrigin; path: string; backlink?: Backlink; }
 export interface CitationNoteExportOptions {
   propertyProcessing?: PropertyProcessing;
   baseOverride?: string;
   preserveUnmanagedFields?: boolean;
   reservedPaths?: Set<string>;
   createOnly?: boolean;
-  /** Citation-note path -> rendered property name -> links from successfully written Annotation or Comment notes. */
-  noteBacklinks?: Map<string, Map<string, string[]>>;
+  /** Backlinks from successfully written Annotation or Comment notes, with stable ownership. */
+  noteBacklinks?: CitationBacklinkRequest[];
 }
 
 export class CitationNoteExporter {
@@ -105,6 +109,8 @@ export class CitationNoteExporter {
     const processing = options.propertyProcessing ?? new PropertyProcessing(this.settings.propertyErrorPolicy, result.warnings, this.decidePropertyError);
     if (plan.skipped) result.warnings.push(`${plan.skipped} annotations have no parent reference and were skipped.`);
     if (plan.cancelled) return result;
+    this.templates.profileStore.reset();
+    const relationships = new LinkRelationshipStore(this.vault);
     const linkedNotes = this.sharedLinkedNotes ?? new LinkedNotes(this.vault, this.templates, this.typedNotes);
     let profiles;
     try { profiles = await linkedNotes.validateProfiles(this.settings.citationNoteLinks, processing); }
@@ -117,36 +123,46 @@ export class CitationNoteExporter {
       try {
         if (options.createOnly && this.vault.exists(path)) { result.unchanged++; result.notes.push({ path, title, context, exists: true }); continue; }
         if (options.reservedPaths?.has(path)) throw new Error(`A citation note collides with another output: ${path}`);
-        const backlinks = new Map(options.noteBacklinks?.get(path));
-        const body = await this.templates.renderTextTemplate('citationNoteBody', this.settings, context);
-        const links = await resolveNoteLinks(profiles, context,
-          (template, scope) => this.templates.renderText(template, scope), target => linkedNotes.resolveTypedTarget(target), processing);
-        const note = { body, properties: await this.templates.noteProperties('citation', this.settings, context, links, processing) };
-        for (const name of backlinks.keys()) {
-          try { validateBacklinkProperty(name, Object.keys(note.properties)); }
-          catch (error) { await processing.failure(error, `Citation-note backlink “${name}”`); backlinks.delete(name); }
+        const origin = noteOrigin(context, path, 'citation', title);
+        const scope = { ...context, origin };
+        const backlinks = [...options.noteBacklinks ?? []].filter(request => request.path === path);
+        const body = await this.templates.renderTextTemplate('citationNoteBody', this.settings, scope);
+        const links = await resolveNoteLinks(profiles, scope,
+          (template, scope) => this.templates.renderText(template, scope), target => linkedNotes.resolveTypedTarget(target), processing, signal);
+        const note = { body, properties: await this.templates.noteProperties('citation', this.settings, scope, links, processing) };
+        const validBacklinks: CitationBacklinkRequest[] = [];
+        for (const request of backlinks) {
+          try { if (request.backlink) validateBacklinkProperty(request.backlink.property, Object.keys(note.properties)); validBacklinks.push(request); }
+          catch (error) { await processing.failure(error, 'Citation-note backlink'); }
         }
         const linkedWrites = await linkedNotes.prepare(links.targets, path, reserved, signal, processing);
         const exists = this.vault.exists(path);
         if (options.createOnly && exists) { result.unchanged++; result.notes.push({ path, title, context, exists: true }); continue; }
         const oldText = exists ? await this.vault.read(path) : undefined;
         const render = (current?: string): string => {
-          if (!backlinks?.size) return renderNote(current, note, preserve);
+          const properties = { ...note.properties };
           const previous = current ? (parseNote(current).document.toJS({ maxAliasCount: 50 }) ?? {}) as Record<string, Json> : {};
-          const values = Object.fromEntries([...backlinks].map(([property, links]) =>
-            [property, appendBacklinks(Object.hasOwn(previous, property) ? previous[property] : undefined, links, property)]));
-          return renderNote(current, { ...note, properties: { ...note.properties, ...values } }, preserve);
+          for (const request of validBacklinks) {
+            const name = request.backlink?.property;
+            if (name && Object.hasOwn(previous, name)) Object.defineProperty(properties, name, {
+              value: appendBacklinks(previous[name], [], name), enumerable: true, writable: true, configurable: true,
+            });
+          }
+          return renderNote(current, { ...note, properties }, preserve);
         };
         const text = render(oldText);
+        const sameContent = oldText !== undefined && parseNote(oldText).body.trim() === parseNote(text).body.trim()
+          && JSON.stringify(parseNote(oldText).document.toJS()) === JSON.stringify(parseNote(text).document.toJS());
         if (signal?.aborted) { result.cancelled = true; break; }
         if (!exists) { await this.vault.create(path, text); result.created++; }
-        else if (oldText === text) result.unchanged++;
+        else if (sameContent) result.unchanged++;
         else { await this.vault.process(path, render); result.updated++; }
         result.notes.push({ path, title, context, exists: true });
-        for (const write of linkedWrites) {
-          try { await linkedNotes.write(write); }
-          catch (error) { result.errors.push(`${context.zt.referenceKey}: ${errorMessage(error)}`); }
-        }
+        await relationships.rememberOrigin(origin, Object.fromEntries(links.properties));
+        for (const request of validBacklinks) await relationships.reconcile(request.origin,
+          new Map([['corresponding', request.backlink ? [{ path, ...request.backlink }] : []]]), [], 'citation');
+        const failed = this.settings.citationNoteLinks.map(binding => binding.id).filter(id => !profiles.some(profile => profile.id === id) || links.failedBindings.has(id));
+        await linkedNotes.writeAll(linkedWrites, origin, profiles.map(profile => profile.id), failed);
       } catch (error) {
         if (error instanceof LinkedNoteCreationCancelled) { result.cancelled = true; break; }
         result.errors.push(`${context.zt.referenceKey}: ${errorMessage(error)}`);

@@ -111,10 +111,10 @@ describe('citation notes for every reference', () => {
     expect(result.citationNotes?.created).toBe(1);
     const path = 'Sources/Notes/ATTACH01/@ATTACH01.md';
     for (const note of result.notes) {
-      expect(properties(await vault.read(note.path))['reference-citation-note']).toBe(`[[${path}]]`);
+      expect(properties(await vault.read(note.path))['reference-citation']).toBe(`[[${path}]]`);
       expect(properties(await vault.read(note.path))['reference-title']).toBe('Article PDF');
     }
-    expect(properties(await vault.read(path))['reference-annotations']).toEqual(result.notes.map(note => `[[${note.path}]]`));
+    expect(properties(await vault.read(path))['reference-annotations']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));
   });
 
   it('keeps generated-page fields separate from record metadata and exposes them in Liquid', async () => {
@@ -161,7 +161,7 @@ describe('citation notes for every reference', () => {
     const column = { ...settings.annotationWorkbenchColumns[1]!, name: 'My annotation', imageSize: 160, wrap: true };
     expect(loadSettings({ annotationWorkbenchColumns: [column] }).annotationWorkbenchColumns).toEqual([column]);
     expect(loadSettings({ annotationWorkbenchColumns: [{ ...column, imageSize: -1 }] }).annotationWorkbenchColumns[0]!.imageSize).toBe(96);
-    expect(settings.properties.find(property => property.name === 'reference-citation-note')?.template).toBe('[[{{citationNote.vaultNotePath}}]]');
+    expect(settings.properties.find(property => property.name === 'reference-citation')?.template).toBe('[[{{citationNote.vaultNotePath}}]]');
   });
 
   it('does not send unsupported title updates for standalone Zotero notes', async () => {

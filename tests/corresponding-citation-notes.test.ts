@@ -5,10 +5,10 @@ import { parseNote } from '../src/note';
 import { defaultNoteLinkMapping } from '../src/note-links';
 import { defaultCorrespondingCitationNotes, CitationNoteExporter } from '../src/citation-notes';
 import type { CorrespondingCitationNoteOptions } from '../src/citation-notes';
-import { fixture, MemoryVault } from './fixtures';
+import { bindMapping, fixture, MemoryVault } from './fixtures';
 
-const propertyOrder = ['_content-type', 'date-added', 'date-modified', 'reference-citation-key', 'reference-citation', 'reference-authors', 'reference-year', 'reference-title',
-  'reference-citation-note', 'title', 'annotation-key', 'annotation-color', 'annotation-page-label', 'keywords'];
+const propertyOrder = ['_content-type', 'date-added', 'date-modified', 'reference-citation-key', 'reference-citation-text', 'reference-authors', 'reference-year', 'reference-title',
+  'reference-citation', 'title', 'annotation-key', 'annotation-color', 'annotation-page-label', 'keywords'];
 const properties = (text: string) => parseNote(text).document.toJS();
 const referencePath = 'Sources/Notes/lovelace2024/@lovelace2024.md';
 function setup(overrides: Partial<CorrespondingCitationNoteOptions> = {}) {
@@ -34,8 +34,8 @@ describe('corresponding citation notes', () => {
     expect(result.errors).toEqual([]);
     expect(result.citationNotes?.errors).toEqual([]);
     expect(properties(await vault.read(referencePath))).toMatchObject({
-      'reference-annotations-highlight': [`[[${result.notes[0]!.path}]]`],
-      'reference-annotations-image': [`[[${result.notes[1]!.path}]]`],
+      'reference-annotations-highlight': [`[[${result.notes[0]!.path.slice(0, -3)}]]`],
+      'reference-annotations-image': [`[[${result.notes[1]!.path.slice(0, -3)}]]`],
     });
   });
 
@@ -46,7 +46,7 @@ describe('corresponding citation notes', () => {
     const result = await exporter().export(contexts);
     const annotationNoteProperties = properties(await vault.read(result.notes[0]!.path));
     expect(Object.keys(annotationNoteProperties)).toEqual(propertyOrder.filter(name => !['date-added', 'date-modified'].includes(name)));
-    expect(annotationNoteProperties).toMatchObject({ '_content-type': 'Reference--Annotation', 'reference-citation-note': `[[${referencePath}]]` });
+    expect(annotationNoteProperties).toMatchObject({ '_content-type': 'Reference--Annotation', 'reference-citation': `[[${referencePath}]]` });
     expect(vault.exists(referencePath)).toBe(false);
     expect(result.citationNotes).toBeUndefined();
   });
@@ -70,10 +70,10 @@ describe('corresponding citation notes', () => {
     expect(result).toMatchObject({ created: 2, errors: [], citationNotes: { created: 1, errors: [] } });
     for (const annotationNote of result.notes) {
       const values = properties(await vault.read(annotationNote.path));
-      expect(values['reference-citation-note']).toBe(`[[${referencePath}]]`);
+      expect(values['reference-citation']).toBe(`[[${referencePath}]]`);
       expect(Object.keys(values)).toEqual(propertyOrder.filter(name => !['date-added', 'date-modified', ...(values['annotation-key'] === 'ANNOT002' ? ['annotation-color'] : [])].includes(name)));
     }
-    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path}]]`));
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
     const writes = vault.writes;
     expect(await run()).toMatchObject({ unchanged: 2, errors: [], citationNotes: { unchanged: 1 } });
     expect(vault.writes).toBe(writes);
@@ -83,6 +83,7 @@ describe('corresponding citation notes', () => {
     const { vault, run, settings } = setup();
     vault.files.set(referencePath, '---\nreference-annotations: "[[Earlier.md]]"\ncustom: remove\n---\nOld body');
     settings.citationNoteBodyTemplate = 'New citation-note body';
+    settings.citationNotePreserveUnmanagedFields = false;
     const original = vault.process.bind(vault);
     vault.process = async (path, update) => {
       if (path === referencePath) vault.files.set(path, '---\nreference-annotations: ["[[Earlier.md]]", "[[Concurrent.md]]"]\n---\nConcurrent body');
@@ -91,7 +92,7 @@ describe('corresponding citation notes', () => {
     const result = await run();
     expect(result.errors).toEqual([]);
     const text = await vault.read(referencePath);
-    expect(properties(text)['reference-annotations']).toEqual(['[[Earlier.md]]', '[[Concurrent.md]]', ...result.notes.map(annotationNote => `[[${annotationNote.path}]]`)]);
+    expect(properties(text)['reference-annotations']).toEqual(['[[Earlier.md]]', '[[Concurrent.md]]', ...result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`)]);
     expect(properties(text)).not.toHaveProperty('custom');
     expect(parseNote(text).body.trim()).toBe('New citation-note body');
   });
@@ -101,7 +102,7 @@ describe('corresponding citation notes', () => {
     const result = await run();
     expect(result.errors).toEqual([]);
     expect(result.citationNotes?.created).toBe(1);
-    expect(Object.hasOwn(properties(await vault.read(result.notes[0]!.path)), 'reference-citation-note')).toBe(forward);
+    expect(Object.hasOwn(properties(await vault.read(result.notes[0]!.path)), 'reference-citation')).toBe(forward);
     expect(Object.hasOwn(properties(await vault.read(referencePath)), 'reference-annotations')).toBe(backward);
   });
 
@@ -111,9 +112,34 @@ describe('corresponding citation notes', () => {
     const result = await exporter().export(contexts, { correspondingCitationNotes, baseOverride: 'Batches' });
     expect(result.errors).toEqual([]);
     expect(properties(await vault.read(result.notes[0]!.path)).parent).toBe(`[[${referencePath}]]`);
-    expect(properties(await vault.read(referencePath)).extracts).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path}]]`));
+    expect(properties(await vault.read(referencePath)).extracts).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
     expect(result.notes.every(annotationNote => annotationNote.path.startsWith('Batches/'))).toBe(true);
     expect(settings).toEqual(before);
+  });
+
+  it('replaces generated corresponding-citation backlink labels while retaining manual links', async () => {
+    const { run, vault, correspondingCitationNotes } = setup({ backlinkDisplayTitle: '{{ annotation.key }} ({{ reference.citationKey }})' });
+    vault.files.set(referencePath, '---\nreference-annotations: ["[[Manual]]"]\n---\n');
+    const first = await run(); expect(first.errors).toEqual([]);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(['[[Manual]]',
+      ...first.notes.map(note => `[[${note.path.slice(0, -3)}|${note.context!.zt.itemKey} (lovelace2024)]]`)]);
+    correspondingCitationNotes.backlinkDisplayTitle = 'Updated {{ annotation.key }}';
+    const updated = await run(); expect(updated.errors).toEqual([]);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(['[[Manual]]',
+      ...updated.notes.map(note => `[[${note.path.slice(0, -3)}|Updated ${note.context!.zt.itemKey}]]`)]);
+    correspondingCitationNotes.backlinkDisplayTitle = '';
+    expect((await run()).errors).toEqual([]);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(['[[Manual]]',
+      ...updated.notes.map(note => `[[${note.path.slice(0, -3)}]]`)]);
+  });
+
+  it('retires generated corresponding-citation relationships when backlinks are disabled', async () => {
+    const { run, vault, correspondingCitationNotes } = setup({ backlinkDisplayTitle: '{{ annotation.key }}' });
+    expect((await run()).errors).toEqual([]);
+    correspondingCitationNotes.addBacklinks = false;
+    correspondingCitationNotes.backlinkDisplayTitle = '{{ invalid | missing_filter }}';
+    expect((await run()).errors).toEqual([]);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual([]);
   });
 
   it('treats inherited object names as literal backlink property names', async () => {
@@ -121,7 +147,7 @@ describe('corresponding citation notes', () => {
     vault.files.set(referencePath, '# Existing reference');
     const result = await run();
     expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(referencePath)).constructor).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path}]]`));
+    expect(properties(await vault.read(referencePath)).constructor).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
   });
 
   it('groups corresponding-citation-note backlinks by each annotation template result and preserves concurrent links', async () => {
@@ -129,8 +155,8 @@ describe('corresponding citation notes', () => {
     const first = await run();
     expect(first.errors).toEqual([]);
     expect(properties(await vault.read(referencePath))).toMatchObject({
-      'reference-annotations-highlight': [`[[${first.notes[0]!.path}]]`],
-      'reference-annotations-image': [`[[${first.notes[1]!.path}]]`],
+      'reference-annotations-highlight': [`[[${first.notes[0]!.path.slice(0, -3)}]]`],
+      'reference-annotations-image': [`[[${first.notes[1]!.path.slice(0, -3)}]]`],
     });
     const writes = vault.writes;
     expect((await run()).errors).toEqual([]);
@@ -143,8 +169,8 @@ describe('corresponding citation notes', () => {
     };
     expect((await run()).errors).toEqual([]);
     expect(properties(await vault.read(referencePath))).toMatchObject({
-      'reference-annotations-highlight': ['[[Concurrent]]', `[[${first.notes[0]!.path}]]`],
-      'reference-annotations-image': ['[[Earlier]]', `[[${first.notes[1]!.path}]]`],
+      'reference-annotations-highlight': ['[[Concurrent]]', `[[${first.notes[0]!.path.slice(0, -3)}]]`],
+      'reference-annotations-image': ['[[Earlier]]', `[[${first.notes[1]!.path.slice(0, -3)}]]`],
     });
   });
 
@@ -154,7 +180,7 @@ describe('corresponding citation notes', () => {
     });
     const result = await exporter().export(contexts, { correspondingCitationNotes, baseOverride: 'Batches' });
     expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(referencePath))['Batches-@lovelace2024.md']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path}]]`));
+    expect(properties(await vault.read(referencePath))['Batches-@lovelace2024.md']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
   });
 
   it.each([false, true])('honors reference preservation=%s for previously rendered names absent from a subset export', async preserve => {
@@ -181,7 +207,7 @@ describe('corresponding citation notes', () => {
   it('rejects a rendered backlink name occupied by a reference metadata link profile', async () => {
     const { run, vault, settings } = setup({ backlinkProperty: '{{ "subjects" }}' });
     const profile = defaultNoteLinkMapping('reference-tags'); profile.propertyName = 'subjects';
-    settings.citationNoteLinks = [profile];
+    settings.citationNoteLinks = [bindMapping(vault, profile)];
     expect((await run()).errors.join()).toContain('already configured');
     expect(vault.writes).toBe(0);
   });
@@ -190,7 +216,7 @@ describe('corresponding citation notes', () => {
     const { run, vault, correspondingCitationNotes } = setup({ backlinkProperty: '{{ "__proto__" }}' });
     const result = await run();
     expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(referencePath)).__proto__).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path}]]`));
+    expect(properties(await vault.read(referencePath)).__proto__).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
     correspondingCitationNotes.addBacklinks = false;
     correspondingCitationNotes.backlinkProperty = '{{ broken';
     expect((await run()).errors).toEqual([]);
@@ -201,15 +227,15 @@ describe('corresponding citation notes', () => {
     const original = await exporter().export([contexts[0]!]);
     const result = await exporter().export(contexts, { correspondingCitationNotes, createOnly: true });
     expect(result).toMatchObject({ created: 1, skipped: 1, errors: [], citationNotes: { created: 1 } });
-    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual([`[[${result.notes[0]!.path}]]`]);
-    expect(properties(await vault.read(referencePath))['reference-annotations']).not.toContain(`[[${original.notes[0]!.path}]]`);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual([`[[${result.notes[0]!.path.slice(0, -3)}]]`]);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).not.toContain(`[[${original.notes[0]!.path.slice(0, -3)}]]`);
     vault.files.clear();
     const failed = await new AnnotationExporter(vault, settings, async context => {
       if (context.zt.itemKey === contexts[0]!.zt.itemKey) throw new Error('Missing image');
       return [];
     }).export(contexts, { correspondingCitationNotes });
     expect(failed.errors).toHaveLength(1);
-    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual([`[[${failed.notes[0]!.path}]]`]);
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual([`[[${failed.notes[0]!.path.slice(0, -3)}]]`]);
   });
 
   it('exports standalone attachment annotations without inventing references or empty forward links', async () => {
@@ -218,7 +244,7 @@ describe('corresponding citation notes', () => {
     const result = await run();
     expect(result).toMatchObject({ created: 2, errors: [], citationNotes: { created: 0 } });
     expect(result.warnings[0]).toContain('no parent reference');
-    expect(properties(await vault.read(result.notes[0]!.path))).not.toHaveProperty('reference-citation-note');
+    expect(properties(await vault.read(result.notes[0]!.path))).not.toHaveProperty('reference-citation');
   });
 
   it('rejects annotation/reference destination collisions before writing either', async () => {
@@ -246,19 +272,19 @@ describe('corresponding citation notes', () => {
     expect(result).toMatchObject({ errors: [], created: 3, citationNotes: { created: 1, updated: 1 } });
     expect(properties(await vault.read(path))['reference-annotations']).toHaveLength(2);
     expect(properties(await vault.read('Sources/Notes/group-2/PARENT01.md'))['reference-annotations'])
-      .toEqual(['[[Sources/Notes/group-2/ANNOT001.md]]']);
+      .toEqual(['[[Sources/Notes/group-2/ANNOT001]]']);
   });
 
   it('protects reference destinations from annotation metadata linked-note writes', async () => {
     const { settings, vault, run } = setup();
     const profile = defaultNoteLinkMapping(); profile.propertyName = 'topics';
     profile.pathTemplate = '/Sources/Notes/lovelace2024/@lovelace2024'; profile.linkedNote.create = true;
-    settings.annotationNoteLinks = [profile];
+    settings.annotationNoteLinks = [bindMapping(vault, profile)];
     const result = await run();
     expect(result.errors.join()).toContain('collides');
     expect(vault.exists(referencePath)).toBe(true); // The other annotation succeeds and creates its parent.
     expect(properties(await vault.read(referencePath))).toHaveProperty('citation-key', 'lovelace2024');
-    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path}]]`));
+    expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
   });
 
   it.each([false, true])('shares a metadata note between annotation and reference exports (existing=%s)', async existing => {
@@ -268,11 +294,12 @@ describe('corresponding citation notes', () => {
     annotationProfile.propertyName = 'subjects';
     annotationProfile.pathTemplate = '/Classifiers/Subject/Information theory';
     annotationProfile.exclusionPatterns = ['^evolution$'];
-    Object.assign(annotationProfile.linkedNote, { create: true, update: true, backlinkProperty: 'sources', template: '# Shared subject',
+    Object.assign(annotationProfile.linkedNote, { create: true, backlinkProperty: 'sources', template: '# Shared subject',
       properties: [{ name: 'from-annotations', type: 'text', template: '{{ reference.citationKey }}' }] });
     const referenceProfile = structuredClone(annotationProfile);
+    referenceProfile.id = crypto.randomUUID(); referenceProfile.profileId = crypto.randomUUID();
     referenceProfile.linkedNote.properties = [{ name: 'from-reference', type: 'text', template: '{{ reference.citationKey }}' }];
-    settings.annotationNoteLinks = [annotationProfile]; settings.citationNoteLinks = [referenceProfile];
+    settings.annotationNoteLinks = [bindMapping(vault, annotationProfile)]; settings.citationNoteLinks = [bindMapping(vault, referenceProfile)];
     if (existing) vault.files.set(sharedPath, '---\ncustom: keep\nsources: ["[[Earlier.md]]"]\n---\n# User subject');
 
     const result = await run();
@@ -280,7 +307,7 @@ describe('corresponding citation notes', () => {
     const shared = await vault.read(sharedPath);
     expect(properties(shared)).toEqual({ ...(existing ? { custom: 'keep' } : {}),
       'from-annotations': 'lovelace2024', 'from-reference': 'lovelace2024',
-      sources: [...(existing ? ['[[Earlier.md]]'] : []), ...result.notes.map(annotationNote => `[[${annotationNote.path}]]`), `[[${referencePath}]]`] });
+      sources: [...(existing ? ['[[Earlier.md]]'] : []), ...result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`), `[[${referencePath.slice(0, -3)}]]`] });
     expect(parseNote(shared).body.trim()).toBe(existing ? '# User subject' : '# Shared subject');
     for (const path of [...result.notes.map(annotationNote => annotationNote.path), referencePath]) {
       expect(properties(await vault.read(path)).subjects).toEqual(['[[Classifiers/Subject/Information theory]]']);
@@ -297,8 +324,8 @@ describe('corresponding citation notes', () => {
     const protectedPath = output === 'annotation' ? 'Annotations/ANNOT001.md' : 'Annotations/_assets/attachment.md';
     const profile = defaultNoteLinkMapping('reference-tags'); profile.propertyName = 'subjects';
     profile.pathTemplate = `/${protectedPath}`;
-    profile.linkedNote.create = true; profile.linkedNote.update = true;
-    settings.citationNoteLinks = [profile];
+    profile.linkedNote.create = true;
+    settings.citationNoteLinks = [bindMapping(vault, profile)];
     const bytes = new Uint8Array([1, 2, 3]);
     const result = await new AnnotationExporter(vault, settings,
       async () => output === 'asset' ? [{ key: 'attachment', kind: 'attachment', extension: 'md', bytes }] : [])

@@ -2,7 +2,7 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 
 export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, artifacts, checks }) {
   const preferencesKey = 'zotero-atomic-fusion-corresponding-citation-notes';
@@ -11,18 +11,25 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     window.app.saveLocalStorage(key, null);
     return saved;
   }, preferencesKey);
-  const original = await page.evaluate(id => {
+  const profile = { id: 'corresponding-shared-subjects', name: 'Shared subjects', input: 'tag',
+    baseDirectory: 'Reference operation/Subjects', pathTemplate: '{{ tag.name }}', titleTemplate: '', inclusionPatterns: [], exclusionPatterns: [],
+    expression: { mode: 'template', input: 'name', pattern: '', flags: '', replacements: [] },
+    linkedNote: { create: true, creationMode: 'template', noteType: '', typeSource: 'fixed', typeMappings: '',
+      typeMappingPath: '', titleTemplate: '', source: 'inline', templatePath: '', properties: [],
+      backlinkEnabled: true, backlinkProperty: 'sources', backlinkDisplayTitle: '' } };
+  const profileText = `---\n${stringify({ 'zaf-link-profile': profile })}---\n# Shared subject`;
+  const original = await page.evaluate(async ({ id, profileText }) => {
     const plugin = window.app.plugins.plugins[id], original = structuredClone(plugin.settings);
-    const profile = { propertyName: 'subjects', source: 'reference-tags', includeManualTags: true, includeAutomaticTags: false,
-      baseDirectory: 'Reference operation/Subjects', pathTemplate: '{{ tag.name }}', titleTemplate: '', exclusionPatterns: [],
-      linkedNote: { create: true, update: true, creationMode: 'template', noteType: '', typeSource: 'fixed', typeMappings: '',
-        typeMappingPath: '', titleTemplate: '', source: 'inline', template: '# Shared subject', templatePath: '', properties: [],
-        backlinkEnabled: true, backlinkProperty: 'sources' } };
+    const profilePath = 'Reference operation/Shared subjects.md';
+    if (!window.app.vault.getAbstractFileByPath('Reference operation')) await window.app.vault.createFolder('Reference operation');
+    await window.app.vault.create(profilePath, profileText);
+    const binding = { id: 'annotation-subjects', profileId: 'corresponding-shared-subjects', profilePath,
+      propertyName: 'subjects', source: 'reference-tags', includeManualTags: true, includeAutomaticTags: false };
     Object.assign(plugin.settings, { annotationsBase: 'Reference operation/Annotations', filenameTemplate: '{{ annotation.key }}',
       citationNotesBase: 'Reference operation/References', citationNoteFilenameTemplate: '{{ reference.citationKey | default: reference.key }}', importImages: false,
-      annotationNoteLinks: [profile], citationNoteLinks: [structuredClone(profile)], autoCreateAnnotationNote: false });
+      annotationNoteLinks: [binding], citationNoteLinks: [{ ...binding, id: 'citation-subjects' }], autoCreateAnnotationNote: false });
     return original;
-  }, pluginID);
+  }, { id: pluginID, profileText });
   const workbench = page.locator('.zaf-workbench:visible').last();
   const modal = page.locator('.modal:visible').last();
   const open = async label => {
@@ -44,7 +51,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await enable('1 citation note will be created or updated (1 new, 0 existing)');
     await expect(modal.getByLabel('Set annotation note property value with link to corresponding citation note')).toBeChecked();
     await expect(modal.getByLabel('Add backlink to annotation note under property')).toBeChecked();
-    await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation-note');
+    await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation');
     await expect(modal.getByLabel('Citation-note backlink property', { exact: true })).toHaveValue('reference-annotations');
     await expect(page.locator('.notice')).toHaveCount(0, { timeout: 12000 });
     await page.screenshot({ path: join(artifacts, 'corresponding-citation-note-options.png') });
@@ -67,10 +74,10 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
     for (const key of ['ANNOT001', 'ANNOT002']) {
-      expect((await readProperties(`Reference operation/Annotations/${key}.md`))['reference-citation-note']).toBe(`[[${parent}]]`);
+      expect((await readProperties(`Reference operation/Annotations/${key}.md`))['reference-citation']).toBe(`[[${parent}]]`);
     }
-    expect((await readProperties(parent))['reference-annotations']).toEqual(['[[Reference operation/Annotations/ANNOT001.md]]', '[[Reference operation/Annotations/ANNOT002.md]]']);
-    const sharedSources = ['[[Reference operation/Annotations/ANNOT001.md]]', '[[Reference operation/Annotations/ANNOT002.md]]', `[[${parent}]]`];
+    expect((await readProperties(parent))['reference-annotations']).toEqual(['[[Reference operation/Annotations/ANNOT001]]', '[[Reference operation/Annotations/ANNOT002]]']);
+    const sharedSources = ['[[Reference operation/Annotations/ANNOT001]]', '[[Reference operation/Annotations/ANNOT002]]', `[[${parent.slice(0, -3)}]]`];
     for (const name of ['islands', 'evolution']) {
       expect((await readProperties(`Reference operation/Subjects/${name}.md`)).sources).toEqual(sharedSources);
     }
@@ -96,9 +103,9 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByLabel('Citation-note backlink property', { exact: true }).fill('selected-{{ annotation.annotationType }}');
     await modal.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-    expect(await readProperties('Reference operation/Unlinked/ANNOT001.md')).not.toHaveProperty('reference-citation-note');
-    expect((await readProperties(parent))['selected-highlight']).toEqual(['[[Reference operation/Unlinked/ANNOT001.md]]']);
-    expect((await readProperties(parent))['selected-image']).toEqual(['[[Reference operation/Unlinked/ANNOT002.md]]']);
+    expect(await readProperties('Reference operation/Unlinked/ANNOT001.md')).not.toHaveProperty('reference-citation');
+    expect((await readProperties(parent))['selected-highlight']).toEqual(['[[Reference operation/Unlinked/ANNOT001]]']);
+    expect((await readProperties(parent))['selected-image']).toEqual(['[[Reference operation/Unlinked/ANNOT002]]']);
 
     await open('Generate atomic annotation notes');
     await enable('0 new, 1 existing');
@@ -136,8 +143,8 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await enable('0 new, 1 existing');
     await modal.getByRole('button', { name: 'Create and open', exact: true }).click();
     await page.evaluate(async id => { await window.app.plugins.plugins[id].openReferenceTest; delete window.app.plugins.plugins[id].openReferenceTest; }, pluginID);
-    expect((await readProperties('Reference operation/Opened/ANNOT001.md'))['reference-citation-note']).toBe(`[[${parent}]]`);
-    expect((await readProperties(parent))['reference-annotations']).toEqual(['[[Reference operation/Opened/ANNOT001.md]]']);
+    expect((await readProperties('Reference operation/Opened/ANNOT001.md'))['reference-citation']).toBe(`[[${parent}]]`);
+    expect((await readProperties(parent))['reference-annotations']).toEqual(['[[Reference operation/Opened/ANNOT001]]']);
 
     // Canceled edits survive a plugin reload, including a disabled master and both child options.
     await open('Generate atomic annotation notes');
@@ -150,7 +157,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await page.evaluate(key => window.app.loadLocalStorage(key), preferencesKey)).toEqual({
       enabled: false, setAnnotationProperty: false, annotationProperty: 'parent-source', addBacklinks: false, backlinkProperty: 'extracts',
-      backlinkPropertyDefault: 'reference-annotations',
+      backlinkPropertyDefault: 'reference-annotations', backlinkDisplayTitle: '', backlinkDisplayTitleDefault: '',
     });
     await page.evaluate(async id => {
       await window.app.plugins.plugins[id].saveSettings();
@@ -189,14 +196,14 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByRole('button', { name: 'Create and open', exact: true }).click();
     await page.evaluate(async id => { await window.app.plugins.plugins[id].openReferenceTest; delete window.app.plugins.plugins[id].openReferenceTest; }, pluginID);
     expect((await readProperties('Reference operation/Remembered/ANNOT001.md'))['parent-source']).toBe(`[[${parent}]]`);
-    expect((await readProperties(parent)).extracts).toEqual(['[[Reference operation/Remembered/ANNOT001.md]]']);
+    expect((await readProperties(parent)).extracts).toEqual(['[[Reference operation/Remembered/ANNOT001]]']);
     await page.evaluate(async id => {
       const plugin = window.app.plugins.plugins[id]; plugin.settings.annotationsBase = 'Reference operation/Automatic';
       await plugin.openAnnotationNotes([plugin.session.snapshot.catalog.annotations[0]], plugin.session.snapshot);
     }, pluginID);
     await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
     expect((await readProperties('Reference operation/Automatic/ANNOT001.md'))['parent-source']).toBe(`[[${parent}]]`);
-    expect((await readProperties(parent)).extracts).toEqual(['[[Reference operation/Remembered/ANNOT001.md]]', '[[Reference operation/Automatic/ANNOT001.md]]']);
+    expect((await readProperties(parent)).extracts).toEqual(['[[Reference operation/Automatic/ANNOT001]]']);
 
     const configuredTemplate = 'configured-{{ annotation.annotationType | downcase }}';
     await page.evaluate(async ({ id, template }) => {
@@ -207,7 +214,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
       await plugin.openAnnotationNotes([plugin.session.snapshot.catalog.annotations[0]], plugin.session.snapshot);
     }, { id: pluginID, template: configuredTemplate });
     await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-    expect((await readProperties(parent))['configured-highlight']).toEqual(['[[Reference operation/Configured automatic/ANNOT001.md]]']);
+    expect((await readProperties(parent))['configured-highlight']).toEqual(['[[Reference operation/Configured automatic/ANNOT001]]']);
     await open('Generate atomic annotation notes');
     await expect(modal.getByLabel('Citation-note backlink property', { exact: true })).toHaveValue(configuredTemplate);
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -222,7 +229,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByLabel('Citation-note backlink property', { exact: true }).fill('override-{{ annotation.annotationType }}');
     await modal.getByRole('button', { name: 'Create and open', exact: true }).click();
     await page.evaluate(async id => { await window.app.plugins.plugins[id].openReferenceTest; delete window.app.plugins.plugins[id].openReferenceTest; }, pluginID);
-    expect((await readProperties(parent))['override-highlight']).toEqual(['[[Reference operation/Configured prompt/ANNOT001.md]]']);
+    expect((await readProperties(parent))['override-highlight']).toEqual(['[[Reference operation/Configured prompt/ANNOT001]]']);
     await open('Generate atomic annotation notes');
     await expect(modal.getByLabel('Citation-note backlink property', { exact: true })).toHaveValue('override-{{ annotation.annotationType }}');
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();

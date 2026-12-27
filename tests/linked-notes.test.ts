@@ -5,7 +5,7 @@ import { defaultSettings, loadSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
 import { defaultNoteLinkMapping } from '../src/note-links';
 import { updateNoteProperties } from '../src/note';
-import { fixture, MemoryVault, png } from './fixtures';
+import { bindMapping, fixture, MemoryVault, png } from './fixtures';
 
 const frontmatter = (text: string) => parse(text.split('---\n')[1]!);
 function setup() {
@@ -15,13 +15,14 @@ function setup() {
   settings.annotationsBase = 'Annotations';
   const profile = defaultNoteLinkMapping();
   profile.propertyName = 'topics'; profile.baseDirectory = 'Topics';
-  profile.linkedNote.create = true; profile.linkedNote.update = true; profile.linkedNote.backlinkProperty = 'annotations';
-  settings.annotationNoteLinks = [profile];
+  profile.linkedNote.create = true; profile.linkedNote.backlinkProperty = 'annotations';
+  const profiles = [profile];
   const { records, collections } = fixture();
-  const contexts = () => buildCatalog(records, collections, settings).annotations;
   const vault = new MemoryVault();
+  const contexts = () => { settings.annotationNoteLinks = profiles.map(item => bindMapping(vault, item)); return buildCatalog(records, collections, settings).annotations; };
+  contexts();
   const exporter = new AnnotationExporter(vault, settings, async () => []);
-  return { settings, profile, records, collections, contexts, vault, exporter };
+  return { settings, profile, profiles, records, collections, contexts, vault, exporter };
 }
 
 describe('linked note creation and updates', () => {
@@ -33,7 +34,7 @@ describe('linked note creation and updates', () => {
     const created = await exporter.export([contexts()[0]!]);
     expect(created.errors).toEqual([]);
     const text = await vault.read('Topics/theory.md');
-    expect(frontmatter(text)).toEqual({ kind: 'topic', 'last-comment': 'Connect this to dispersal models.', annotations: ['[[Annotations/ANNOT001.md]]'] });
+    expect(frontmatter(text)).toEqual({ kind: 'topic', 'last-comment': 'Connect this to dispersal models.', annotations: ['[[Annotations/ANNOT001]]'] });
     expect(text).toContain('# Theory\nTopics/theory.md\nAnnotations/ANNOT001.md\nDiversity depends on isolation.');
     expect(text).toContain('The evolution of island diversity\ntheory');
     expect(await vault.read(created.notes[0]!.path)).toContain('[[Topics/theory|Theory]]');
@@ -56,7 +57,7 @@ describe('linked note creation and updates', () => {
     const result = await exporter.export(contexts());
     expect(result.errors).toEqual([]);
     expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({
-      unmanaged: 'keep', latest: 'ANNOT002', annotations: ['[[Existing]]', '[[Annotations/ANNOT001.md]]', '[[Annotations/ANNOT002.md]]'],
+      unmanaged: 'keep', latest: 'ANNOT002', annotations: ['[[Existing]]', '[[Annotations/ANNOT001]]', '[[Annotations/ANNOT002]]'],
     });
     expect(await vault.read('Topics/theory.md')).toContain('\n\nUser body  \n');
     const writes = vault.writes;
@@ -79,35 +80,35 @@ describe('linked note creation and updates', () => {
     expect(frontmatter(await vault.read('Topics/theory.md')).authors).toEqual(['Ada Lovelace']);
   });
 
-  it('applies independent create/update switches and allows backlinks to be disabled', async () => {
+  it('respects missing-note creation and independently enables backlinks', async () => {
     const { profile, vault, contexts, exporter } = setup();
     profile.linkedNote.create = false;
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     expect(vault.exists('Topics/theory.md')).toBe(false);
-    profile.linkedNote.create = true; profile.linkedNote.update = false; profile.linkedNote.backlinkEnabled = false;
+    profile.linkedNote.create = true; profile.linkedNote.backlinkEnabled = false;
     profile.linkedNote.template = 'Plain initial text';
     await exporter.export([contexts()[0]!]);
     expect(await vault.read('Topics/theory.md')).toBe('Plain initial text');
     profile.linkedNote.template = 'Replacement'; profile.linkedNote.backlinkEnabled = true;
     await exporter.export([contexts()[0]!]);
     expect(await vault.read('Topics/theory.md')).toContain('Plain initial text');
-    expect(frontmatter(await vault.read('Topics/theory.md')).annotations).toEqual(['[[Annotations/ANNOT001.md]]']);
-    profile.linkedNote.update = true;
+    expect(frontmatter(await vault.read('Topics/theory.md')).annotations).toEqual(['[[Annotations/ANNOT001]]']);
+
     await exporter.export([contexts()[0]!]);
-    expect(frontmatter(await vault.read('Topics/theory.md')).annotations).toEqual(['[[Annotations/ANNOT001.md]]']);
+    expect(frontmatter(await vault.read('Topics/theory.md')).annotations).toEqual(['[[Annotations/ANNOT001]]']);
     expect(await vault.read('Topics/theory.md')).toMatch(/Plain initial text$/);
   });
 
   it('combines profiles sharing a destination in profile order without replacing its body', async () => {
-    const { settings, profile, contexts, vault, exporter } = setup();
+    const { settings, profile, profiles, contexts, vault, exporter } = setup();
     const second = structuredClone(profile);
     second.linkedNote.template = 'Second body';
     second.linkedNote.properties = [{ name: 'second', template: '{{ targetTitle }}', type: 'text' }];
     second.linkedNote.backlinkProperty = 'mentions';
-    settings.annotationNoteLinks.push(second);
+    second.id = crypto.randomUUID(); second.profileId = crypto.randomUUID(); profiles.push(second);
     const result = await exporter.export([contexts()[0]!]);
     expect(result.errors).toEqual([]);
-    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ annotations: ['[[Annotations/ANNOT001.md]]'], mentions: ['[[Annotations/ANNOT001.md]]'], second: 'theory' });
+    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ annotations: ['[[Annotations/ANNOT001]]'], mentions: ['[[Annotations/ANNOT001]]'], second: 'theory' });
     expect(await vault.read('Topics/theory.md')).toContain('# theory');
     expect(await vault.read('Topics/theory.md')).not.toContain('Second body');
   });
@@ -121,7 +122,7 @@ describe('linked note creation and updates', () => {
     const path = (await exporter.destination(contexts()[0]!)).path;
     await vault.create(path, 'Existing annotation');
     expect((await exporter.export([contexts()[0]!], { createOnly: true })).skipped).toBe(1);
-    expect(vault.files.size).toBe(1);
+    expect([...vault.files.keys()].filter(path => !path.startsWith('Profiles/'))).toHaveLength(1);
   });
 
   it.each(['invalid-frontmatter', 'invalid-backlinks', 'invalid-property', 'missing-template', 'annotation-collision', 'asset-collision'])('preflights %s before writing annotation notes or assets', async failure => {
@@ -147,7 +148,7 @@ describe('linked note creation and updates', () => {
       await originalProcess(path, update);
     };
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ annotations: ['[[Concurrent]]', '[[Annotations/ANNOT001.md]]'], manual: 1 });
+    expect(frontmatter(await vault.read('Topics/theory.md'))).toEqual({ annotations: ['[[Concurrent]]', '[[Annotations/ANNOT001]]'], manual: 1 });
     expect(await vault.read('Topics/theory.md')).toMatch(/Edited body$/);
   });
 
@@ -157,14 +158,15 @@ describe('linked note creation and updates', () => {
     await vault.create('Topics/theory.md', '---\n# YAML comment\nmanual: "unchanged"\nannotations: []\n---\n' + body);
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     const text = await vault.read('Topics/theory.md');
-    expect(frontmatter(text)).toEqual({ manual: 'unchanged', annotations: ['[[Annotations/ANNOT001.md]]'] });
+    expect(frontmatter(text)).toEqual({ manual: 'unchanged', annotations: ['[[Annotations/ANNOT001]]'] });
     expect(text.endsWith(body)).toBe(true);
     expect(text).not.toContain('# YAML comment');
   });
 
-  it.each([true, false])('preserves a concurrently created target with updates=%s', async update => {
+  it('applies configured properties to a concurrently created target and preserves its body', async () => {
     const { vault, contexts, exporter, profile } = setup();
-    profile.linkedNote.update = update;
+
+    profile.linkedNote.properties = [{ name: 'configured', type: 'text', template: 'applied' }];
     const originalCreate = vault.create.bind(vault);
     vault.create = async (path, text) => {
       if (path === 'Topics/theory.md') { vault.files.set(path, 'Concurrent body'); throw new Error('File already exists'); }
@@ -173,7 +175,8 @@ describe('linked note creation and updates', () => {
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     const target = await vault.read('Topics/theory.md');
     expect(target).toMatch(/Concurrent body$/);
-    expect(frontmatter(target).annotations).toEqual(['[[Annotations/ANNOT001.md]]']);
+    expect(frontmatter(target).configured).toBe('applied');
+    expect(frontmatter(target).annotations).toEqual(['[[Annotations/ANNOT001]]']);
   });
 
   it('reports a linked-file write failure while retaining the successfully written annotation', async () => {
@@ -190,7 +193,7 @@ describe('linked note creation and updates', () => {
     vault.create = async () => { throw new Error('Annotation write failed'); };
     const result = await exporter.export([contexts()[0]!]);
     expect(result.errors[0]).toContain('Annotation write failed');
-    expect(vault.files.size).toBe(0);
+    expect([...vault.files.keys()].filter(path => !path.startsWith('Profiles/'))).toHaveLength(0);
   });
 
   it('prevents a later annotation asset from overwriting a linked note created earlier in the batch', async () => {
@@ -219,7 +222,7 @@ describe('backlink property templates', () => {
     profile.pathTemplate = 'Foo bar baz';
     profile.linkedNote.backlinkProperty = template;
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Topics/Foo bar baz.md'))).toEqual({ [expected]: ['[[Annotations/ANNOT001.md]]'] });
+    expect(frontmatter(await vault.read('Topics/Foo bar baz.md'))).toEqual({ [expected]: ['[[Annotations/ANNOT001]]'] });
   });
 
   it('groups backlinks by tag suffix on a shared note and deduplicates repeated updates', async () => {
@@ -227,7 +230,7 @@ describe('backlink property templates', () => {
     records[2]!.data.tags = [{ tag: 'Concept > Foo [Expositions]' }, { tag: 'Concept > Foo--Critiques' }];
     records[3]!.data.tags = [{ tag: 'Concept > Foo--Expositions' }];
     profile.pathTemplate = 'Foo';
-    profile.linkedNote.update = false;
+
     profile.linkedNote.backlinkProperty = `{%- if tag.name contains '[' -%}
       {%- assign suffix = tag.name | split: '[' | last | split: ']' | first -%}
       {%- else -%}{%- assign suffix = tag.name | split: '--' | last -%}{%- endif -%}
@@ -235,8 +238,8 @@ describe('backlink property templates', () => {
     vault.files.set('Topics/Foo.md', '---\nreference-annotations-expositions: "[[Earlier]]"\nmanual: keep\n---\nUser body');
     expect((await exporter.export(contexts())).errors).toEqual([]);
     expect(frontmatter(await vault.read('Topics/Foo.md'))).toEqual({ manual: 'keep',
-      'reference-annotations-expositions': ['[[Earlier]]', '[[Annotations/ANNOT001.md]]', '[[Annotations/ANNOT002.md]]'],
-      'reference-annotations-critiques': ['[[Annotations/ANNOT001.md]]'] });
+      'reference-annotations-expositions': ['[[Earlier]]', '[[Annotations/ANNOT001]]', '[[Annotations/ANNOT002]]'],
+      'reference-annotations-critiques': ['[[Annotations/ANNOT001]]'] });
     expect(await vault.read('Topics/Foo.md')).toMatch(/User body$/);
     const writes = vault.writes;
     expect((await exporter.export(contexts())).errors).toEqual([]);
@@ -266,14 +269,14 @@ describe('backlink property templates', () => {
   });
 });
 
-describe('profile exclusions and migration', () => {
+describe('profile exclusions and saved bindings', () => {
   it('applies profile constraints after global filters', async () => {
     const { settings, profile, records, contexts, exporter, vault } = setup();
     records[2]!.data.tags = [{ tag: 'secret' }, { tag: 'private/topic' }, { tag: 'private/other' }];
     settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: '/secret/i' }];
     profile.exclusionPatterns = ['^private/'];
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect([...vault.files.keys()].sort()).toEqual(['Annotations/ANNOT001.md']);
+    expect([...vault.files.keys()].filter(path => !path.startsWith('Profiles/')).sort()).toEqual(['Annotations/ANNOT001.md']);
     expect(frontmatter(await vault.read('Annotations/ANNOT001.md')).topics).toEqual([]);
   });
 
@@ -282,7 +285,7 @@ describe('profile exclusions and migration', () => {
     profile.source = 'reference-collections'; profile.pathTemplate = '{{ collection.fullPathName }}';
     profile.exclusionPatterns = ['^Ecology/'];
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(vault.files.size).toBe(1);
+    expect([...vault.files.keys()].filter(path => !path.startsWith('Profiles/'))).toHaveLength(1);
     expect(frontmatter(await vault.read('Annotations/ANNOT001.md')).topics).toEqual([]);
     profile.exclusionPatterns = ['['];
     const writes = vault.writes;
@@ -297,18 +300,16 @@ describe('profile exclusions and migration', () => {
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
     const note = await vault.read('Topics/Ecology/Island biogeography.md');
     expect(note).toContain('# Island biogeography\nEcology/Island biogeography\nTopics/Ecology/Island biogeography.md');
-    expect(frontmatter(note).annotations).toEqual(['[[Annotations/ANNOT001.md]]']);
+    expect(frontmatter(note).annotations).toEqual(['[[Annotations/ANNOT001]]']);
   });
 
-  it('loads legacy profiles without enabling file writes and clones nested configuration', () => {
-    const { settings, profile } = setup();
-    const { exclusionPatterns, linkedNote, ...legacy } = profile;
-    const loaded = loadSettings(JSON.parse(JSON.stringify({ annotationNoteLinks: [legacy] })));
-    expect(loaded.annotationNoteLinks[0]).toMatchObject({ exclusionPatterns: [], linkedNote: { create: false, update: false, properties: [], backlinkProperty: 'reference-annotations', backlinkEnabled: false } });
+  it('round-trips strict bindings without embedding shared configuration', () => {
+    const { settings } = setup();
     const roundtrip = loadSettings(JSON.parse(JSON.stringify(settings)));
     expect(roundtrip.annotationNoteLinks).toEqual(settings.annotationNoteLinks);
-    roundtrip.annotationNoteLinks[0]!.linkedNote.properties.push({ name: 'changed', type: 'text', template: '' });
-    expect(profile.linkedNote.properties).toEqual([]);
+    expect(roundtrip.annotationNoteLinks[0]).not.toHaveProperty('linkedNote');
+    roundtrip.annotationNoteLinks[0]!.propertyName = 'changed';
+    expect(settings.annotationNoteLinks[0]!.propertyName).toBe('topics');
   });
 
   it('preserves the body and rejects malformed frontmatter and incompatible backlink types', () => {
@@ -331,19 +332,13 @@ describe('profile exclusions and migration', () => {
 
 
 describe('linked property maintenance', () => {
-  it('defaults backlinks to reference-annotations and preserves old enabled and disabled profiles', async () => {
+  it('uses origin backlinks by default and supports disabling them', async () => {
     const fresh = defaultNoteLinkMapping();
-    expect(fresh.linkedNote).toMatchObject({ backlinkEnabled: true, backlinkProperty: 'reference-annotations' });
-    const { settings, profile, contexts, vault, exporter } = setup();
+    expect(fresh.linkedNote).toMatchObject({ backlinkEnabled: true, backlinkProperty: '{{ origin.backlinkProperty }}' });
+    const { settings, profile, profiles, contexts, vault, exporter } = setup();
     profile.linkedNote.backlinkProperty = fresh.linkedNote.backlinkProperty;
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);
-    expect(frontmatter(await vault.read('Topics/theory.md'))['reference-annotations']).toEqual(['[[Annotations/ANNOT001.md]]']);
-    for (const name of ['annotations', 'custom', '']) {
-      const old = JSON.parse(JSON.stringify(settings));
-      delete old.annotationNoteLinks[0].linkedNote.backlinkEnabled;
-      old.annotationNoteLinks[0].linkedNote.backlinkProperty = name;
-      expect(loadSettings(old).annotationNoteLinks[0]!.linkedNote).toMatchObject({ backlinkEnabled: !!name, backlinkProperty: name });
-    }
+    expect(frontmatter(await vault.read('Topics/theory.md'))['reference-annotations']).toEqual(['[[Annotations/ANNOT001]]']);
     profile.linkedNote.backlinkEnabled = false;
     profile.linkedNote.properties = [{ name: 'reference-annotations', type: 'text', template: 'manual', ifExists: 'overwrite' }];
     expect((await exporter.export([contexts()[0]!])).errors).toEqual([]);

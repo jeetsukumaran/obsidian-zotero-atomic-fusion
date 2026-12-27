@@ -49,7 +49,17 @@ export interface CitationNoteFields {
   vaultNotePath?: string;
 }
 
+export interface NoteOrigin {
+  recordID: string;
+  kind: 'annotation' | 'comment' | 'citation' | 'compilation';
+  id: string;
+  vaultNotePath: string;
+  title: string;
+  backlinkProperty: string;
+}
+
 export interface AnnotationContext {
+  origin?: NoteOrigin;
   annotationsBase?: string;
   citationNotesBase?: string;
   annotation: Record<string, unknown> & {
@@ -105,6 +115,7 @@ export interface TagLibrary { library: NonNullable<ZoteroRecord['library']>; col
 
 /** Reference rendering does not inherit values from an arbitrary selected annotation. */
 export interface ReferenceContext {
+  origin?: NoteOrigin;
   reference: ReferenceFields;
   citationNote?: CitationNoteFields;
   collections: Fields[];
@@ -164,7 +175,43 @@ export interface MetadataPropertyProfile extends MetadataSelection {
   properties: NoteProperty[];
 }
 
+/** A saved note-kind selection references a shared vault profile. */
+export interface NoteLinkBinding {
+  id: string;
+  propertyName: string;
+  source: NoteLinkSource;
+  includeManualTags: boolean;
+  includeAutomaticTags: boolean;
+  profileId: string;
+  profilePath: string;
+}
+
+export interface LinkProfileExpression {
+  mode: 'template' | 'regex';
+  input: 'name' | 'fullPathName';
+  pattern: string;
+  flags: string;
+  replacements: { name: string; replacement: string }[];
+}
+
+export interface LinkProfileDefinition {
+  id: string;
+  name: string;
+  input: 'tag' | 'collection' | 'any';
+  inclusionPatterns: string[];
+  exclusionPatterns: string[];
+  expression: LinkProfileExpression;
+  baseDirectory: string;
+  pathTemplate: string;
+  titleTemplate: string;
+  linkedNote: LinkedNoteSettings;
+}
+
+/** Resolved for one operation; settings persist only NoteLinkBinding. */
 export interface NoteLinkMapping extends MetadataSelection {
+  id: string;
+  profileId: string;
+  expression: LinkProfileExpression;
   propertyName: string;
   baseDirectory: string;
   pathTemplate: string;
@@ -174,7 +221,6 @@ export interface NoteLinkMapping extends MetadataSelection {
 
 export interface LinkedNoteSettings {
   create: boolean;
-  update: boolean;
   creationMode: 'template' | 'typed-note-workflows';
   noteType: string;
   typeSource: 'fixed' | 'inline' | 'file';
@@ -187,6 +233,7 @@ export interface LinkedNoteSettings {
   properties: LinkedNoteProperty[];
   backlinkProperty: string;
   backlinkEnabled: boolean;
+  backlinkDisplayTitle: string;
 }
 
 export interface WorkbenchField { name: string; template: string; }
@@ -311,15 +358,19 @@ export interface Settings {
   commentBodyTemplate: string;
   commentBodyTemplatePath: string;
   commentProperties: NoteProperty[];
-  commentNoteLinks: NoteLinkMapping[];
+  commentNoteLinks: NoteLinkBinding[];
   commentPreserveUnmanagedFields: boolean;
   commentBacklinkProperty: string;
+  commentBacklinkDisplayTitle: string;
   autoCreateCommentNote: boolean;
   attachmentRenameFile: boolean;
   tagEditorHideAssigned: boolean;
   annotationsBase: string;
   compilationsBase: string;
   correspondingCitationNoteBacklinkProperty: string;
+  correspondingCitationNoteBacklinkDisplayTitle: string;
+  compilationAnnotationNoteLinks: NoteLinkBinding[];
+  compilationCommentNoteLinks: NoteLinkBinding[];
   citationNotesBase: string;
   citationNoteFilenameSource: TemplateSource;
   citationNoteFilenameTemplate: string;
@@ -332,7 +383,7 @@ export interface Settings {
   citationNoteBodyTemplate: string;
   citationNoteBodyTemplatePath: string;
   citationNoteProperties: NoteProperty[];
-  citationNoteLinks: NoteLinkMapping[];
+  citationNoteLinks: NoteLinkBinding[];
   citationNotePreserveUnmanagedFields: boolean;
   blockIDTemplate: string;
   filenameSource: TemplateSource;
@@ -351,7 +402,7 @@ export interface Settings {
   assetPathTemplatePath: string;
   assetPathAutoSanitize: boolean;
   properties: NoteProperty[];
-  annotationNoteLinks: NoteLinkMapping[];
+  annotationNoteLinks: NoteLinkBinding[];
   globalFilters: GlobalFilters;
   preserveUnmanagedFields: boolean;
   bodySource: TemplateSource;
@@ -403,6 +454,9 @@ export interface AnnotationNoteDestination extends NoteDestination {
 
 /** Vault storage operations used by exports; paths are vault-relative. */
 export interface VaultStore {
+  readLinkState(): Promise<string | undefined>;
+  processLinkState(update: (text: string | undefined) => string): Promise<void>;
+  markdownFiles(): string[];
   exists(path: string): boolean;
   read(path: string): Promise<string>;
   readBinary(path: string): Promise<Uint8Array>;

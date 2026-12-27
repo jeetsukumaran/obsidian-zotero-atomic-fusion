@@ -20,6 +20,9 @@ export function loadCorrespondingCitationNoteOptions(app: App, settings: Setting
     if (previousDefault === settings.correspondingCitationNoteBacklinkProperty && typeof saved.backlinkProperty === 'string') {
       options.backlinkProperty = saved.backlinkProperty;
     }
+    if (saved.backlinkDisplayTitleDefault === settings.correspondingCitationNoteBacklinkDisplayTitle && typeof saved.backlinkDisplayTitle === 'string') {
+      options.backlinkDisplayTitle = saved.backlinkDisplayTitle;
+    }
   }
   return options;
 }
@@ -35,7 +38,8 @@ function planSummary(plan: CitationNotePlan): string {
 export function correspondingCitationNoteControls(app: App, container: HTMLElement, contexts: AnnotationContext[], settings: Settings,
   options: CorrespondingCitationNoteOptions): void {
   const remember = (): void => {
-    try { app.saveLocalStorage(PREFERENCES_KEY, { ...options, backlinkPropertyDefault: settings.correspondingCitationNoteBacklinkProperty }); }
+    try { app.saveLocalStorage(PREFERENCES_KEY, { ...options, backlinkPropertyDefault: settings.correspondingCitationNoteBacklinkProperty,
+      backlinkDisplayTitleDefault: settings.correspondingCitationNoteBacklinkDisplayTitle }); }
     catch (error) { new Notice(`Could not remember citation-note options: ${errorMessage(error)}`); }
   };
   const group = container.createDiv({ cls: 'zaf-corresponding-citation-notes' });
@@ -72,6 +76,12 @@ export function correspondingCitationNoteControls(app: App, container: HTMLEleme
   option('Add backlink to annotation note under property', 'Citation-note backlink property',
     options.addBacklinks, options.backlinkProperty, value => { options.addBacklinks = value; }, value => { options.backlinkProperty = value; },
     'Literal name or LiquidJS template, evaluated for each annotation. Use annotation and reference variables, for example reference-annotations-{{ annotation.annotationType }}. No single tag or collection is selected. A null or blank name silently skips this backlink.');
+  new Setting(children).setName('Backlink display title')
+    .setDesc('LiquidJS template for the annotation link label. Blank uses the note path. Example: {{ reference.citationKey }}. No single tag or collection is selected.')
+    .addTextArea(input => {
+      input.inputEl.setAttribute('aria-label', 'Citation-note backlink display title');
+      input.setValue(options.backlinkDisplayTitle).onChange(value => { options.backlinkDisplayTitle = value; remember(); });
+    });
   const refresh = async (): Promise<void> => {
     children.hidden = !options.enabled;
     const current = ++revision;

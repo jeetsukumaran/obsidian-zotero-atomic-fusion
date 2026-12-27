@@ -34,9 +34,15 @@ const frames = join(temporary, 'frames');
 const pluginID = 'zotero-atomic-fusion';
 const pluginDirectory = join(vault, '.obsidian/plugins', pluginID);
 await Promise.all([mkdir(pluginDirectory, { recursive: true }), mkdir(profile), mkdir(staged), mkdir(frames)]);
-await build({ stdin: { contents: "export { defaultSettings } from './src/defaults'; export { defaultNoteLinkMapping } from './src/note-links';", resolveDir: process.cwd() },
-  outfile: join(temporary, 'defaults.cjs'), bundle: true, platform: 'node', format: 'cjs' });
-const { defaultSettings, defaultNoteLinkMapping } = createRequire(import.meta.url)(join(temporary, 'defaults.cjs'));
+await build({ stdin: { contents: "export { defaultSettings } from './src/defaults'; export { linkProfilePreset, defaultNoteLinkBinding, serializeLinkProfile } from './src/link-profiles';", resolveDir: process.cwd() },
+  outfile: join(temporary, 'defaults.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [{ name: 'capture-workers', setup(builder) {
+    builder.onResolve({ filter: /\?worker$/ }, args => ({ path: resolve(args.resolveDir, args.path.slice(0, -7)), namespace: 'worker' }));
+    builder.onLoad({ filter: /.*/, namespace: 'worker' }, async args => {
+      const result = await build({ entryPoints: [args.path], bundle: true, write: false, platform: 'browser', format: 'iife' });
+      return { contents: result.outputFiles[0].text, loader: 'text' };
+    });
+  } }] });
+const { defaultSettings, linkProfilePreset, defaultNoteLinkBinding, serializeLinkProfile } = createRequire(import.meta.url)(join(temporary, 'defaults.cjs'));
 const settings = defaultSettings();
 const referenceCount = records.filter(record => !record.data.parentItem && record.data.itemType !== 'annotation').length;
 const server = createServer((request, response) => {
@@ -89,12 +95,14 @@ settings.attachmentWorkbenchColumns.forEach(column => { column.wrap = true; });
 settings.tagWorkbenchColumns[0].widthPreference = 'long';
 settings.tagWorkbenchColumns[0].wrap = true;
 settings.headingTemplate = "{% if annotation.tags.list.size > 0 %}{{ annotation.tags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
-settings.properties = settings.properties.filter(property => ['reference-citation-note', 'annotation-key', 'annotation-page-label'].includes(property.name));
-const concepts = defaultNoteLinkMapping('annotation-tags');
-Object.assign(concepts, { propertyName: 'concepts', baseDirectory: 'Concepts', inclusionPatterns: ['^~Concept > '],
-  pathTemplate: "{{ tag.name | split: ' > ' | last | split: ' :' | first }}" });
-Object.assign(concepts.linkedNote, { create: true, update: true });
-settings.annotationNoteLinks = [concepts];
+settings.properties = settings.properties.filter(property => ['reference-citation', 'annotation-key', 'annotation-page-label'].includes(property.name));
+const concepts = linkProfilePreset('classifier');
+concepts.name = 'Concepts'; concepts.baseDirectory = 'Concepts'; concepts.inclusionPatterns = ['^~Concept > '];
+concepts.pathTemplate = '{{ match.groups.name | strip | sanitizeFilepath }}';
+const conceptsPath = 'Templates/Concept link profile.md';
+await mkdir(join(vault, 'Templates'), { recursive: true });
+await writeFile(join(vault, conceptsPath), serializeLinkProfile(concepts));
+settings.annotationNoteLinks = [{ ...defaultNoteLinkBinding('annotation-tags'), propertyName: 'concepts', profileId: concepts.id, profilePath: conceptsPath }];
 for (const asset of ['main.js', 'manifest.json', 'styles.css']) await cp(join('dist', pluginID, asset), join(pluginDirectory, asset));
 await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify(settings));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));

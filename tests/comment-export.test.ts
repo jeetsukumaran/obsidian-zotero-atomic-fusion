@@ -9,7 +9,7 @@ import { commentMarkdown } from '../src/comment-content';
 import { parseNote } from '../src/note';
 import { Templates } from '../src/templates';
 import { defaultNoteLinkMapping } from '../src/note-links';
-import { MemoryVault, png } from './fixtures';
+import { bindMapping, MemoryVault, png } from './fixtures';
 import { itemFixture } from './item-fixtures';
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
@@ -29,10 +29,10 @@ it('generates stable Comment destinations, properties, Markdown and citation bac
   const timestamp = String(input.comments[0]!.comment.dateAdded).replace(/[-:T]/g, '');
   const path = result.notes[0]!.path; expect(path).toBe(`Sources/Notes/lovelace2024/lovelace2024--${timestamp}__First research question.md`);
   const note = await vault.read(path); expect(note).toContain('First **research** question');
-  expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation-note');
+  expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation');
   expect(parseNote(note).document.toJS()).toMatchObject({ title: 'First research question', keywords: ['question', 'islands', 'evolution'] });
   const citationNote = await vault.read(result.citationNotes!.notes[0]!.path);
-  expect(parseNote(citationNote).document.toJS()['reference-comments']).toEqual(result.notes.map(note => `[[${note.path}]]`));
+  expect(parseNote(citationNote).document.toJS()['reference-comments']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));
   expect(input.comments[0]!.comment.title).toBe('');
 });
 
@@ -52,7 +52,7 @@ it('updates existing Citation-note backlinks without replacing its user-written 
   const result = await exporter.export(input.comments); expect(result.errors).toEqual([]);
   const text = await vault.read(destination.context.citationNote!.vaultNotePath!);
   expect(text).toContain('Personal Citation-note body');
-  expect(parseNote(text).document.toJS()['reference-comments']).toEqual(['[[Other.md]]', ...result.notes.map(note => `[[${note.path}]]`)]);
+  expect(parseNote(text).document.toJS()['reference-comments']).toEqual(['[[Other.md]]', ...result.notes.map(note => `[[${note.path.slice(0, -3)}]]`)]);
 });
 
 it('detects destination collisions and circular templates before writing notes', async () => {
@@ -84,7 +84,7 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
 it('uses Comment metadata profiles and linked-note infrastructure without annotation fields', async () => {
   const input = itemFixture(), vault = new MemoryVault();
   const profile = defaultNoteLinkMapping('comment-tags'); profile.propertyName = 'topics'; profile.baseDirectory = 'Topics';
-  profile.pathTemplate = '{{ tag.name }}'; profile.linkedNote.create = true; input.settings.commentNoteLinks = [profile];
+  profile.pathTemplate = '{{ tag.name }}'; profile.linkedNote.create = true; input.settings.commentNoteLinks = [bindMapping(vault, profile)];
   const result = await new CommentExporter(vault, input.settings, input.catalog, input.source).export([input.comments[0]!]);
   expect(result.errors).toEqual([]); expect(vault.exists('Topics/question.md')).toBe(true);
   expect(await vault.read(result.notes[0]!.path)).toContain('[[Topics/question]]');

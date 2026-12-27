@@ -18,12 +18,14 @@ export class PropertyProcessingStopped extends Error {}
 /** One instance per operation, shared by annotation, reference, and linked-note rendering. */
 export class PropertyProcessing {
   private skipAll = false;
+  failures = 0;
 
   constructor(private readonly policy: PropertyErrorPolicy = 'skip-log',
     private readonly warnings: string[] = [], private readonly decide?: PropertyErrorDecision) {}
 
   async failure(error: unknown, location: string): Promise<void> {
     if (error instanceof PropertyProcessingStopped) throw error;
+    this.failures++;
     const message = `${location}: ${errorMessage(error)}`;
     if (this.policy !== 'skip-silent') console.warn('[Zotero Atomic Fusion]', message);
     if (this.policy === 'stop') throw new PropertyProcessingStopped(message);

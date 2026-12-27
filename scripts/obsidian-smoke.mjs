@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { cp, mkdir, mkdtemp, readFile, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { parse } from 'yaml';
 
@@ -28,8 +28,15 @@ const profile = join(temporary, 'profile');
 const data = join(temporary, 'zotero');
 const artifacts = join(temporary, 'artifacts');
 const pluginID = 'zotero-atomic-fusion';
+const fixtureWorkers = { name: 'fixture-workers', setup(builder) {
+  builder.onResolve({ filter: /\?worker$/ }, args => ({ path: resolve(args.resolveDir, args.path.slice(0, -7)), namespace: 'worker' }));
+  builder.onLoad({ filter: /.*/, namespace: 'worker' }, async args => {
+    const result = await build({ entryPoints: [args.path], bundle: true, write: false, platform: 'browser', format: 'iife', target: 'es2022' });
+    return { contents: result.outputFiles[0].text, loader: 'text' };
+  });
+} };
 await Promise.all([mkdir(join(vault, '.obsidian/plugins'), { recursive: true }), mkdir(profile), mkdir(join(data, 'cache/library'), { recursive: true }), mkdir(artifacts, { recursive: true })]);
-await build({ entryPoints: ['tests/fixtures.ts'], outfile: join(temporary, 'fixtures.cjs'), bundle: true, platform: 'node', format: 'cjs' });
+await build({ entryPoints: ['tests/fixtures.ts'], outfile: join(temporary, 'fixtures.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [fixtureWorkers] });
 const { fixture, png, schema } = createRequire(import.meta.url)(join(temporary, 'fixtures.cjs'));
 const { records, collections } = fixture();
 records.push({ ...structuredClone(records[0]), key: 'NOANNOT1', data: { itemType: 'book', title: 'Lewis without annotations', creators: [{ name: 'Lewis', creatorType: 'author' }], tags: [], collections: [] } });
@@ -64,7 +71,7 @@ collections.push({ key: 'LONGCOL1', version: 1, library: { type: 'group', id: 98
 records[0].data.unexpectedField = 'Available to templates without adding a property';
 records.find(record => record.key === 'ANNOT001').data.dateAdded = '2024-05-01T10:00:00Z';
 records.find(record => record.key === 'ANNOT002').data.dateAdded = '2024-05-03T10:00:00Z';
-await build({ entryPoints: ['tests/database-fixture.ts'], outfile: join(temporary, 'database-fixture.cjs'), bundle: true, platform: 'node', format: 'cjs' });
+await build({ entryPoints: ['tests/database-fixture.ts'], outfile: join(temporary, 'database-fixture.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [fixtureWorkers] });
 const { createDatabaseFixture } = createRequire(import.meta.url)(join(temporary, 'database-fixture.cjs'));
 await writeFile(join(data, 'cache/library/ANNOT002.png'), png);
 const mutations = [];
@@ -231,14 +238,20 @@ try {
   await writeFile(join(artifacts, 'runtime.json'), JSON.stringify(runtime, null, 2));
   const trustButton = page.getByText('Trust author and enable plugins', { exact: true });
   await trustButton.click({ timeout: 15000 });
-  await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 28, pluginID);
+  await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 29, pluginID);
   await page.waitForTimeout(500);
   for (const candidate of context.pages()) if (candidate !== page) await candidate.close();
   const execute = command => page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
-  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
+  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'apply-link-profiles', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
-  if (process.env.OBSIDIAN_LIFECYCLE_ONLY === '1') {
+  if (process.env.OBSIDIAN_SHARED_PROFILES_ONLY === '1') {
+    const { verifySharedLinkProfiles } = await import('./shared-link-profiles-smoke.mjs');
+    await verifySharedLinkProfiles({ page, context, pluginID, vault, artifacts, checks });
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    await writeFile(join(artifacts, 'shared-link-profiles-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_LIFECYCLE_ONLY === '1') {
     const { verifyReleaseLifecycle } = await import('./release-lifecycle-smoke.mjs');
     await verifyReleaseLifecycle({ page, pluginID, data, artifacts, checks });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);

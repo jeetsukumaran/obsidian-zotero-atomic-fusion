@@ -1,3 +1,6 @@
+import { defaultLinkProfile, defaultNoteLinkBinding, resolveLinkProfileDefinition } from './link-profiles';
+import { evaluateProfileMatches } from './link-profile-evaluator';
+import { noteOrigin } from './backlinks';
 import { isPropertyTemplate, validateBacklinkPropertyTemplate, validateProperty, validatePropertyUpdate } from './properties';
 import { LinkedNoteCreationCancelled, type PreparedTypedNote } from './typed-note-workflows';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
@@ -14,21 +17,10 @@ export const NOTE_LINK_SOURCES: Record<NoteLinkSource, string> = {
   'reference-collections': 'Reference collections',
 };
 
-export function defaultNoteLinkMapping(source: NoteLinkSource = 'annotation-tags', noteTypes: string[] = []): NoteLinkMapping {
-  return {
-    propertyName: '', source, includeManualTags: true, includeAutomaticTags: false,
-    baseDirectory: '', pathTemplate: source === 'reference-collections' ? '{{ collection.fullPathName }}' : '{{ tag.name }}', titleTemplate: '',
-    inclusionPatterns: [], exclusionPatterns: [],
-    linkedNote: { create: false, update: false, creationMode: noteTypes.length ? 'typed-note-workflows' : 'template', noteType: noteTypes[0] ?? '', typeSource: 'fixed', typeMappings: '', typeMappingPath: '', titleTemplate: '', source: 'inline', template: '# {{ targetTitle }}\n', templatePath: '', properties: [], backlinkEnabled: true, backlinkProperty: 'reference-annotations' },
-  };
-}
-
-/** Older profiles keep link-only behavior until creation or updating is enabled. */
-export function loadNoteLinkMapping(saved: NoteLinkMapping): NoteLinkMapping {
-  const defaults = defaultNoteLinkMapping(saved.source);
-  const fields = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved[key as keyof NoteLinkMapping] ?? value]));
-  return structuredClone({ ...defaults, ...fields, linkedNote: { ...defaults.linkedNote, ...saved.linkedNote,
-    backlinkEnabled: !saved.linkedNote?.typeSource && !saved.linkedNote?.create && !saved.linkedNote?.update ? false : saved.linkedNote?.backlinkEnabled ?? (saved.linkedNote ? !!saved.linkedNote.backlinkProperty?.trim() : true) } });
+/** Construct an ephemeral mapping for direct evaluators and tests, never settings. */
+export function defaultNoteLinkMapping(source: NoteLinkSource = 'annotation-tags'): NoteLinkMapping {
+  const profile = defaultLinkProfile(source === 'reference-collections' ? 'collection' : 'tag');
+  return resolveLinkProfileDefinition(profile, { ...defaultNoteLinkBinding(source), profileId: profile.id, profilePath: 'profile.md' });
 }
 
 export function validateLinkedNoteProperty(property: LinkedNoteProperty): void {
@@ -62,6 +54,7 @@ export function validateNoteLinkMapping(mapping: NoteLinkMapping, propertyChecks
 }
 
 export interface LinkedNoteInput {
+  bindingId: string;
   sourceName: string;
   scope: NoteLinkContext;
   settings: LinkedNoteSettings;
@@ -75,6 +68,7 @@ export type ResolveTypedNoteTarget = (input: LinkedNoteInput) => Promise<LinkedN
 export interface NoteLinks {
   properties: Map<string, string[]>;
   targets: LinkedNoteTarget[];
+  failedBindings: Set<string>;
 }
 
 export function validateLinkTitle(title: string): void {
@@ -84,9 +78,12 @@ export function validateLinkTitle(title: string): void {
 
 /** Resolve each profile once so outgoing links and linked-note writes share the same destinations. */
 export async function resolveNoteLinks(mappings: NoteLinkMapping[], context: NoteLinkContext,
-  render: (template: string, scope: object) => Promise<string>, resolveTypedTarget?: ResolveTypedNoteTarget, processing = new PropertyProcessing()): Promise<NoteLinks> {
+  render: (template: string, scope: object) => Promise<string>, resolveTypedTarget?: ResolveTypedNoteTarget, processing = new PropertyProcessing(), signal?: AbortSignal): Promise<NoteLinks> {
+  if (signal?.aborted) throw new LinkedNoteCreationCancelled();
   const properties = new Map<string, Set<string>>();
   const targets: LinkedNoteTarget[] = [];
+  const failedBindings = new Set<string>();
+  context = { ...context, origin: context.origin ?? noteOrigin(context) };
   for (const [index, mapping] of mappings.entries()) {
     try {
       validateNoteLinkMapping(mapping, false);
@@ -96,9 +93,16 @@ export async function resolveNoteLinks(mappings: NoteLinkMapping[], context: Not
         if (property === 'tags') throw new Error('The tags property requires Obsidian tags. Choose another property for note links.');
         if (!properties.has(property)) properties.set(property, new Set());
       }
-      for (const value of metadataValues(mapping, context)) {
+      const values = metadataValues({ ...mapping, inclusionPatterns: [], exclusionPatterns: [] }, context);
+      const matches = await evaluateProfileMatches({ values: values.map(value => ({ name: value.name,
+        fullPathName: typeof value.collection?.fullPathName === 'string' ? value.collection.fullPathName : undefined })),
+        expression: mapping.expression, inclusionPatterns: mapping.inclusionPatterns ?? [], exclusionPatterns: mapping.exclusionPatterns }, signal);
+      for (const [valueIndex, value] of values.entries()) {
+        if (signal?.aborted) throw new LinkedNoteCreationCancelled();
+        const match = matches[valueIndex];
+        if (!match) continue;
         try {
-          const scope = { ...context, ...value };
+          const scope = { ...context, ...value, match };
           const renderedName = await render(mapping.propertyName, scope);
           if (!renderedName.trim()) continue;
           const property = propertyName(renderedName);
@@ -108,7 +112,7 @@ export async function resolveNoteLinks(mappings: NoteLinkMapping[], context: Not
           let title = '';
           if (typed) {
             if (!resolveTypedTarget) throw new Error('Typed note links require the Typed Note Workflows destination resolver.');
-            resolved = await resolveTypedTarget({ sourceName: value.name, settings: mapping.linkedNote, scope });
+            resolved = await resolveTypedTarget({ bindingId: mapping.id, sourceName: value.name, settings: mapping.linkedNote, scope });
           } else {
             const renderedPath = (await render(mapping.pathTemplate, scope)).trim();
             if (!renderedPath) continue;
@@ -116,25 +120,33 @@ export async function resolveNoteLinks(mappings: NoteLinkMapping[], context: Not
             const path = resolveVaultPath(renderedPath, base, 'md');
             title = (await render(mapping.titleTemplate, scope)).trim();
             validateLinkTitle(title);
-            resolved = { sourceName: value.name, path, settings: mapping.linkedNote,
-              scope: { ...scope, targetPath: path, targetTitle: title || path.split('/').at(-1)!.replace(/\.md$/i, '') } };
+            const targetTitle = mapping.linkedNote.titleTemplate.trim() ? (await render(mapping.linkedNote.titleTemplate, scope)).trim()
+              : title || path.split('/').at(-1)!.replace(/\.md$/i, '');
+            validateLinkTitle(targetTitle);
+            resolved = { bindingId: mapping.id, sourceName: value.name, path, settings: mapping.linkedNote,
+              scope: { ...scope, targetPath: path, targetTitle } };
           }
           if (!resolved) continue;
-          const resolvedTitle = typed ? resolved.scope.targetTitle : title;
+          const resolvedTitle = typed ? (await render(mapping.titleTemplate, resolved.scope)).trim() : title;
+          validateLinkTitle(resolvedTitle);
           const alias = resolvedTitle && (!typed || resolvedTitle !== resolved.path.split('/').at(-1)!.replace(/\.md$/i, '')) ? resolvedTitle : '';
           const links = properties.get(property) ?? new Set<string>();
           properties.set(property, links);
           links.add(`[[${resolved.path.replace(/\.md$/i, '')}${alias ? `|${alias}` : ''}]]`);
           targets.push(resolved);
         } catch (error) {
+          if (signal?.aborted) throw new LinkedNoteCreationCancelled();
           if (error instanceof LinkedNoteCreationCancelled || error instanceof PropertyProcessingStopped) throw error;
+          failedBindings.add(mapping.id);
           await processing.failure(error, `Note links mapping ${index + 1} (${mapping.propertyName || 'unnamed'}), ${value.name}`);
         }
       }
     } catch (error) {
+      if (signal?.aborted) throw new LinkedNoteCreationCancelled();
       if (error instanceof LinkedNoteCreationCancelled || error instanceof PropertyProcessingStopped) throw error;
+      failedBindings.add(mapping.id);
       await processing.failure(error, `Note links mapping ${index + 1} (${mapping.propertyName || 'unnamed'})`);
     }
   }
-  return { properties: new Map([...properties].map(([name, links]) => [name, [...links]])), targets };
+  return { properties: new Map([...properties].map(([name, links]) => [name, [...links]])), targets, failedBindings };
 }

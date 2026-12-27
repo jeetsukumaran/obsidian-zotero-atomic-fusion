@@ -5,8 +5,13 @@ import revealLicense from '../../node_modules/reveal.js/LICENSE?raw';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { AnnotationExporter } from '../exporter';
+import { CommentExporter } from '../comment-exporter';
+import { CompilationLinks } from '../compilation-links';
+import { renderNote } from '../note';
+import { PropertyProcessing, type PropertyErrorDecision } from '../property-processing';
 import { resolveVaultFolder, resolveVaultPath } from '../paths';
-import type { AnnotationContext, Settings, VaultStore } from '../types';
+import type { AnnotationContext, CommentContext, Settings, VaultStore } from '../types';
+import type { TypedNoteIntegration } from '../typed-note-workflows';
 import { renderTabular } from './tabular';
 import { RichContentRenderer } from '../rich-content';
 import { richContentStyles } from '../rich-content-styles';
@@ -34,7 +39,8 @@ export function renderDocument(title: string, sections: string[], format: Docume
 
 /** Aggregate Markdown embeds bodies directly; it never creates intermediary atomic notes. */
 export async function exportDocument(vault: VaultStore, exporter: AnnotationExporter, settings: Settings, contexts: AnnotationContext[], options: DocumentOptions,
-  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[]): Promise<{ path: string; warnings: string[] }> {
+  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[], typedNotes?: TypedNoteIntegration): Promise<{ path: string; warnings: string[] }> {
+  exporter.templates.profileStore.reset();
   if (!contexts.length) throw new Error('This action requires at least one annotation.');
   const scope = { ...contexts[0], document: { title: options.title, count: contexts.length } };
   const external = options.destination === 'file';
@@ -68,11 +74,13 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
     ? `<div class="zaf-rich-content">${renderer.render(source)}</div>`
     : `<div class="zaf-literal-content">${escapeHTML(source)}</div>`;
   const bodies: string[] = [], sections: string[] = [], warnings: string[] = [];
+  const members: AnnotationContext[] = [];
   const files = new Map<string, Uint8Array>();
   for (const original of contexts) {
     if (signal?.aborted) throw new Error('Export cancelled.');
     const context = await exporter.templates.prepare(original, settings);
     const entry = await exporter.renderEntry(context, base, settings.missingImagePolicy, warnings);
+    members.push(entry.scope);
     bodies.push(entry.body);
     for (const [assetPath, bytes] of entry.files) {
       if (assetPath === path) throw new Error(`An asset collides with the document: ${path}`);
@@ -88,10 +96,15 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   }
   if (signal?.aborted) throw new Error('Export cancelled.');
   if (options.format === 'markdown') {
+    const linked = new CompilationLinks(vault, exporter.templates, settings.compilationAnnotationNoteLinks, exporter.propertyProcessing(warnings), typedNotes);
+    const plan = await linked.prepare(members, path, options.title, new Set([path, ...files.keys()]), signal);
     // Validate every asset before writing any; aggregate export never overwrites existing different files.
     for (const [assetPath, bytes] of files) if (vault.exists(assetPath) && !Buffer.from(await vault.readBinary(assetPath)).equals(bytes)) throw new Error(`Asset destination contains different content: ${assetPath}`);
     for (const [assetPath, bytes] of files) if (!vault.exists(assetPath)) await vault.createBinary(assetPath, bytes);
-    await vault.create(path, `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n`);
+    if (signal?.aborted) throw new Error('Export cancelled.');
+    await vault.create(path, renderNote(undefined, { properties: plan.properties,
+      body: `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }));
+    warnings.push(...await linked.write(plan));
   } else {
     const html = renderDocument(options.title, sections, options.format, formatting);
     const content = options.format === 'pdf' || options.format === 'pdf-slides' ? await printPDF(html) : html;
@@ -101,6 +114,29 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
     } else if (typeof content === 'string') await vault.create(path, content);
     else await vault.createBinary(path, content);
   }
+  return { path, warnings };
+}
+
+/** Comment compilations use the same shared profiles and actual-file origins as Annotation compilations. */
+export async function exportCommentCompilation(vault: VaultStore, exporter: CommentExporter, settings: Settings,
+  contexts: CommentContext[], path: string, title: string, signal?: AbortSignal, typedNotes?: TypedNoteIntegration,
+  decide?: PropertyErrorDecision): Promise<{ path: string; warnings: string[] }> {
+  exporter.templates.profileStore.reset();
+  if (!contexts.length) throw new Error('This action requires at least one child note.');
+  if (vault.exists(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
+  const warnings: string[] = [], bodies: string[] = [], members: CommentContext[] = [];
+  for (const context of contexts) {
+    if (signal?.aborted) throw new Error('Export cancelled.');
+    const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
+    bodies.push(entry.body); members.push(entry.scope);
+  }
+  const processing = new PropertyProcessing(settings.propertyErrorPolicy, warnings, decide);
+  const linked = new CompilationLinks(vault, exporter.templates, settings.compilationCommentNoteLinks, processing, typedNotes);
+  const plan = await linked.prepare(members, path, title, new Set([path]), signal);
+  if (signal?.aborted) throw new Error('Export cancelled.');
+  await vault.create(path, renderNote(undefined, { properties: plan.properties,
+    body: `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }));
+  warnings.push(...await linked.write(plan));
   return { path, warnings };
 }
 

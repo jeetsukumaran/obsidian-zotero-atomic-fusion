@@ -15,7 +15,7 @@ import { AnnotationExporter } from '../src/exporter';
 import { defaultMetadataPropertyProfile } from '../src/metadata';
 import { defaultNoteLinkMapping } from '../src/note-links';
 import { templateFields } from '../src/template-fields';
-import { fixture, MemoryVault } from './fixtures';
+import { bindMapping, fixture, MemoryVault } from './fixtures';
 import { writeAPI } from './write-api-fixture';
 
 function sample() {
@@ -182,8 +182,8 @@ describe('catalog global filters', () => {
     profile.properties = [{ name: 'selected', type: 'list', template: '{{ tag.name }}' },
       { name: 'raw-tags', type: 'list', template: '{{ raw.annotation.data.tags | map: "tag" }}' }];
     settings.annotationMetadataProperties = [profile];
-    const link = defaultNoteLinkMapping(); link.propertyName = 'topics'; settings.annotationNoteLinks = [link];
     const vault = new MemoryVault();
+    const link = defaultNoteLinkMapping(); link.propertyName = 'topics'; settings.annotationNoteLinks = [bindMapping(vault, link)];
     const result = await new AnnotationExporter(vault, settings, async () => []).export(catalog().annotations);
     expect(result.errors).toEqual([]);
     for (const text of vault.files.values()) expect(String(text)).not.toContain('secret/');
