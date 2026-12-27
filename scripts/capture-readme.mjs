@@ -95,7 +95,7 @@ settings.attachmentWorkbenchColumns.forEach(column => { column.wrap = true; });
 settings.tagWorkbenchColumns[0].widthPreference = 'long';
 settings.tagWorkbenchColumns[0].wrap = true;
 settings.headingTemplate = "{% if annotation.tags.list.size > 0 %}{{ annotation.tags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
-settings.properties = settings.properties.filter(property => ['reference-citation', 'annotation-key', 'annotation-page-label'].includes(property.name));
+settings.properties = settings.properties.filter(property => ['reference-citation-note', 'annotation-key', 'annotation-page-label'].includes(property.name));
 const concepts = linkProfilePreset('classifier');
 concepts.name = 'Concepts'; concepts.baseDirectory = 'Concepts'; concepts.inclusionPatterns = ['^~Concept > '];
 concepts.pathTemplate = '{{ match.groups.name | strip | sanitizeFilepath }}';

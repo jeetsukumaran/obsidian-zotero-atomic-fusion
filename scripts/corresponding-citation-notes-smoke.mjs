@@ -51,7 +51,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await enable('1 citation note will be created or updated (1 new, 0 existing)');
     await expect(modal.getByLabel('Set annotation note property value with link to corresponding citation note')).toBeChecked();
     await expect(modal.getByLabel('Add backlink to annotation note under property')).toBeChecked();
-    await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation');
+    await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation-note');
     await expect(modal.getByLabel('Citation-note backlink property', { exact: true })).toHaveValue('reference-annotations');
     await expect(page.locator('.notice')).toHaveCount(0, { timeout: 12000 });
     await page.screenshot({ path: join(artifacts, 'corresponding-citation-note-options.png') });
@@ -74,7 +74,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
     for (const key of ['ANNOT001', 'ANNOT002']) {
-      expect((await readProperties(`Reference operation/Annotations/${key}.md`))['reference-citation']).toBe(`[[${parent}]]`);
+      expect((await readProperties(`Reference operation/Annotations/${key}.md`))['reference-citation-note']).toBe(`[[${parent}]]`);
     }
     expect((await readProperties(parent))['reference-annotations']).toEqual(['[[Reference operation/Annotations/ANNOT001]]', '[[Reference operation/Annotations/ANNOT002]]']);
     const sharedSources = ['[[Reference operation/Annotations/ANNOT001]]', '[[Reference operation/Annotations/ANNOT002]]', `[[${parent.slice(0, -3)}]]`];
@@ -103,7 +103,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await modal.getByLabel('Citation-note backlink property', { exact: true }).fill('selected-{{ annotation.annotationType }}');
     await modal.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-    expect(await readProperties('Reference operation/Unlinked/ANNOT001.md')).not.toHaveProperty('reference-citation');
+    expect(await readProperties('Reference operation/Unlinked/ANNOT001.md')).not.toHaveProperty('reference-citation-note');
     expect((await readProperties(parent))['selected-highlight']).toEqual(['[[Reference operation/Unlinked/ANNOT001]]']);
     expect((await readProperties(parent))['selected-image']).toEqual(['[[Reference operation/Unlinked/ANNOT002]]']);
 
@@ -143,7 +143,7 @@ export async function verifyCorrespondingCitationNotes({ page, pluginID, vault, 
     await enable('0 new, 1 existing');
     await modal.getByRole('button', { name: 'Create and open', exact: true }).click();
     await page.evaluate(async id => { await window.app.plugins.plugins[id].openReferenceTest; delete window.app.plugins.plugins[id].openReferenceTest; }, pluginID);
-    expect((await readProperties('Reference operation/Opened/ANNOT001.md'))['reference-citation']).toBe(`[[${parent}]]`);
+    expect((await readProperties('Reference operation/Opened/ANNOT001.md'))['reference-citation-note']).toBe(`[[${parent}]]`);
     expect((await readProperties(parent))['reference-annotations']).toEqual(['[[Reference operation/Opened/ANNOT001]]']);
 
     // Canceled edits survive a plugin reload, including a disabled master and both child options.

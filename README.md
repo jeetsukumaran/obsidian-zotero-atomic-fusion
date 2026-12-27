@@ -171,7 +171,7 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 
 Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates; **Compilation base folder** sets the shared starting folder for both aggregate-note actions, whose dialogs allow destination changes.
 
-Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
+Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 
 The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
 

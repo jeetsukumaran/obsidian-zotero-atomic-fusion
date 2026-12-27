@@ -22,7 +22,7 @@ export interface CorrespondingCitationNoteOptions {
 }
 
 export function defaultCorrespondingCitationNotes(settings: Settings): CorrespondingCitationNoteOptions {
-  return { enabled: false, setAnnotationProperty: true, annotationProperty: 'reference-citation', addBacklinks: true,
+  return { enabled: false, setAnnotationProperty: true, annotationProperty: 'reference-citation-note', addBacklinks: true,
     backlinkProperty: settings.correspondingCitationNoteBacklinkProperty, backlinkDisplayTitle: settings.correspondingCitationNoteBacklinkDisplayTitle };
 }
 

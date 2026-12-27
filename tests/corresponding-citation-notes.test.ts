@@ -8,7 +8,7 @@ import type { CorrespondingCitationNoteOptions } from '../src/citation-notes';
 import { bindMapping, fixture, MemoryVault } from './fixtures';
 
 const propertyOrder = ['_content-type', 'date-added', 'date-modified', 'reference-citation-key', 'reference-citation-text', 'reference-authors', 'reference-year', 'reference-title',
-  'reference-citation', 'title', 'annotation-key', 'annotation-color', 'annotation-page-label', 'keywords'];
+  'reference-citation-note', 'title', 'annotation-key', 'annotation-color', 'annotation-page-label', 'keywords'];
 const properties = (text: string) => parseNote(text).document.toJS();
 const referencePath = 'Sources/Notes/lovelace2024/@lovelace2024.md';
 function setup(overrides: Partial<CorrespondingCitationNoteOptions> = {}) {
@@ -46,7 +46,7 @@ describe('corresponding citation notes', () => {
     const result = await exporter().export(contexts);
     const annotationNoteProperties = properties(await vault.read(result.notes[0]!.path));
     expect(Object.keys(annotationNoteProperties)).toEqual(propertyOrder.filter(name => !['date-added', 'date-modified'].includes(name)));
-    expect(annotationNoteProperties).toMatchObject({ '_content-type': 'Reference--Annotation', 'reference-citation': `[[${referencePath}]]` });
+    expect(annotationNoteProperties).toMatchObject({ '_content-type': 'Reference--Annotation', 'reference-citation-note': `[[${referencePath}]]` });
     expect(vault.exists(referencePath)).toBe(false);
     expect(result.citationNotes).toBeUndefined();
   });
@@ -70,7 +70,7 @@ describe('corresponding citation notes', () => {
     expect(result).toMatchObject({ created: 2, errors: [], citationNotes: { created: 1, errors: [] } });
     for (const annotationNote of result.notes) {
       const values = properties(await vault.read(annotationNote.path));
-      expect(values['reference-citation']).toBe(`[[${referencePath}]]`);
+      expect(values['reference-citation-note']).toBe(`[[${referencePath}]]`);
       expect(Object.keys(values)).toEqual(propertyOrder.filter(name => !['date-added', 'date-modified', ...(values['annotation-key'] === 'ANNOT002' ? ['annotation-color'] : [])].includes(name)));
     }
     expect(properties(await vault.read(referencePath))['reference-annotations']).toEqual(result.notes.map(annotationNote => `[[${annotationNote.path.slice(0, -3)}]]`));
@@ -102,7 +102,7 @@ describe('corresponding citation notes', () => {
     const result = await run();
     expect(result.errors).toEqual([]);
     expect(result.citationNotes?.created).toBe(1);
-    expect(Object.hasOwn(properties(await vault.read(result.notes[0]!.path)), 'reference-citation')).toBe(forward);
+    expect(Object.hasOwn(properties(await vault.read(result.notes[0]!.path)), 'reference-citation-note')).toBe(forward);
     expect(Object.hasOwn(properties(await vault.read(referencePath)), 'reference-annotations')).toBe(backward);
   });
 
@@ -244,7 +244,7 @@ describe('corresponding citation notes', () => {
     const result = await run();
     expect(result).toMatchObject({ created: 2, errors: [], citationNotes: { created: 0 } });
     expect(result.warnings[0]).toContain('no parent reference');
-    expect(properties(await vault.read(result.notes[0]!.path))).not.toHaveProperty('reference-citation');
+    expect(properties(await vault.read(result.notes[0]!.path))).not.toHaveProperty('reference-citation-note');
   });
 
   it('rejects annotation/reference destination collisions before writing either', async () => {

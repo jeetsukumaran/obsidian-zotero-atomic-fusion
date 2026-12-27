@@ -69,13 +69,13 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await action('Generate atomic annotation notes');
   await modal.getByLabel('Create or update corresponding citation notes', { exact: true }).click();
   await expect(modal.locator('.zaf-citation-note-summary')).toContainText('1 citation note');
-  await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation');
+  await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation-note');
   await page.screenshot({ path: join(artifacts, 'standalone-corresponding-citation-note.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
   const annotationPath = 'Sources/Notes/STANN001.md';
   const properties = async path => parse((await readFile(join(vault, path), 'utf8')).split('---')[1]);
-  expect((await properties(annotationPath))['reference-citation']).toBe(`[[${attachmentPath}]]`);
+  expect((await properties(annotationPath))['reference-citation-note']).toBe(`[[${attachmentPath}]]`);
   expect((await properties(attachmentPath))['reference-annotations']).toEqual([`[[${annotationPath}]]`]);
-  checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation and reference-annotations links at the new default destinations.');
+  checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation-note and reference-annotations links at the new default destinations.');
 }

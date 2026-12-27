@@ -33,7 +33,7 @@ project-wide removal of existing compatibility code.
   the Zotero items being viewed and Comment notes for generated Obsidian notes.
 - Use `comment.*` for Comment template data and `reference-comments` for
   citation-note backlinks to Comment notes.
-- Use `reference-citation` for the default forward link and
+- Use `reference-citation-note` for the default forward link and
   `reference-annotations` for the citation note's annotation backlinks.
 - Except for the source-key path term above, do not use Source/source for a
   Reference. Preserve those words for unrelated concepts such as template source

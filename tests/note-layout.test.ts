@@ -42,7 +42,7 @@ describe('default note layout', () => {
     ]);
     expect(vault.files.size).toBe(5);
     for (const note of [...annotations.notes, ...commentNotes.notes]) {
-      expect(parseNote(await vault.read(note.path)).document.toJS()['reference-citation']).toBe(`[[${citationPath}]]`);
+      expect(parseNote(await vault.read(note.path)).document.toJS()['reference-citation-note']).toBe(`[[${citationPath}]]`);
     }
   });
 

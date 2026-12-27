@@ -112,7 +112,7 @@ describe('annotation note link properties', () => {
   });
 
   it.each([
-    { propertyName: 'bad\nname' }, { propertyName: 'title' }, { propertyName: 'reference-citation' },
+    { propertyName: 'bad\nname' }, { propertyName: 'title' }, { propertyName: 'reference-citation-note' },
     { propertyName: 'tags' }, { pathTemplate: '../escape' }, { pathTemplate: 'a/../escape' },
     { pathTemplate: '{{ tag.name | unknown_filter }}' }, { titleTemplate: 'bad|title' },
   ])('rejects invalid mapping %j before writing notes or assets', async override => {

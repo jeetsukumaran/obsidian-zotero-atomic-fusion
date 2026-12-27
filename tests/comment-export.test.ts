@@ -29,7 +29,7 @@ it('generates stable Comment destinations, properties, Markdown and citation bac
   const timestamp = String(input.comments[0]!.comment.dateAdded).replace(/[-:T]/g, '');
   const path = result.notes[0]!.path; expect(path).toBe(`Sources/Notes/lovelace2024/lovelace2024--${timestamp}__First research question.md`);
   const note = await vault.read(path); expect(note).toContain('First **research** question');
-  expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation');
+  expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation-note');
   expect(parseNote(note).document.toJS()).toMatchObject({ title: 'First research question', keywords: ['question', 'islands', 'evolution'] });
   const citationNote = await vault.read(result.citationNotes!.notes[0]!.path);
   expect(parseNote(citationNote).document.toJS()['reference-comments']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));

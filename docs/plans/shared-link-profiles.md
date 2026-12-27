@@ -1,6 +1,6 @@
 # Shared link profiles and consistent note settings
 
-Implemented and verified, 2026-12-27. The user authorized implementation on 2026-12-27 and specified `reference-citation` for the forward property. The plan below records the reviewed scope and original diagnosis; the implementation and verification record appears at the end.
+Implemented and verified, 2026-12-27. The user authorized implementation on 2026-12-27. Their final naming correction restores `reference-citation-note` for the forward property while retaining `reference-citation-text` for formatted citation text. The plan below records the reviewed scope and original diagnosis; the implementation and verification record appears at the end.
 
 The recommended change is to make a link profile a reusable vault Markdown file. Citation, Annotation, Comment, and aggregate notes select profiles instead of keeping independent copies of their rules. Template becomes the deterministic creation default. Typed Note Workflows remains available. Configured target properties and backlinks apply to existing targets without an update switch.
 
@@ -114,7 +114,7 @@ Use the following proposed defaults for classification-target backlinks:
 | Citation | `reference-citations` |
 | Compilation | `reference-compilations` |
 
-`reference-citations` follows the plural pattern requested here and replaces the current classification-profile default `reference-citations` within this redesign. The singular forward property `reference-citation` remains the link to the Reference's Citation note. No old-name aliases are required.
+`reference-citations` follows the plural pattern for classification backlinks. The singular forward property `reference-citation-note` remains the link to the Reference's Citation note. No old-name aliases are required.
 
 The classifier backlink display is `predicate (citationKey)` when a predicate is present, and `(citationKey)` otherwise. Use `reference.key` when the citation key is absent. In Liquid, the proposed expression is:
 
@@ -206,7 +206,7 @@ Revalidate the listed findings before implementation, retain the separate comple
 
 Implemented the five internal tranches in the authorized run. Shared vault profiles now supply matching, destinations, content, target properties, and backlinks for Citation, Annotation, Comment, and both compilation outputs. Bindings select metadata and outgoing properties. Template is the default; native Typed Note Workflows remains available. Existing targets receive configured properties and backlinks without an update switch. Their bodies are preserved.
 
-The forward property is `reference-citation`. Annotation notes previously used that name for citation text, so the text property is now `reference-citation-text`. Classification backlinks use `reference-citations`, `reference-annotations`, `reference-comments`, or `reference-compilations` according to the actual originating note.
+The forward property is `reference-citation-note`. The user restored this name after implementation and retained `reference-citation-text` for formatted citation text. Classification backlinks use `reference-citations`, `reference-annotations`, `reference-comments`, or `reference-compilations` according to the actual originating note.
 
 The editor supports Liquid, regex captures/replacements, four saved presets, selection of vault files, new/existing target previews, shared editing, and duplication. Previews execute the same property and relationship logic in a memory overlay. Profile snapshots last one operation; the next operation reloads external edits. Native Typed Note preparation and unmatched-tag decisions remain shared within a clipboard batch.
 
