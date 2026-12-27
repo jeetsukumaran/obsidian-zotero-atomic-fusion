@@ -15,7 +15,7 @@ if (!/^\d+\.\d+\.\d+$/.test(manifest.version) || manifest.version !== pkg.versio
   throw new Error('Manifest, package, and lockfile must share a plain x.y.z release version.');
 }
 if ((await json('versions.json'))[manifest.version] !== manifest.minAppVersion) {
-  throw new Error('versions.json must record the candidate manifest minimum.');
+  throw new Error('versions.json must record the release manifest minimum.');
 }
 const install = join(root, 'dist', manifest.id), destination = join(root, 'dist/release', manifest.version);
 const assets = ['main.js', 'manifest.json', 'styles.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md'];
@@ -48,7 +48,7 @@ try {
   for (const name of ['src', 'tests', 'scripts', 'package.json', 'package-lock.json', 'tsconfig.json', 'vitest.config.ts',
     'esbuild.config.mjs', 'eslint.config.mjs', 'stylelint.config.mjs', 'manifest.json', 'versions.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md',
     'docs',
-    'README.query-filters-export-and-integration.md', 'CONTRIBUTING.md', 'AGENTS.md', 'CHANGELOG.md', 'RELEASING.md', '.node-version',
+    'README.query-filters-export-and-integration.md', 'CONTRIBUTING.md', 'AGENTS.md', 'CHANGELOG.md', '.node-version',
     'DEPENDENCY_SOURCES.json', '.github', '.gitignore', '.obsidian-plugin-release.json']) {
     await cp(join(root, name), join(source, name), { recursive: true });
   }
@@ -69,19 +69,18 @@ try {
   await writeFile(join(source, 'DEPENDENCY_PACKAGES.json'), JSON.stringify(dependencies, null, 2) + '\n');
   await mkdir(join(source, 'upstream'));
   for (const path of upstream) await cp(path, join(source, 'upstream', basename(path)));
-  await writeFile(join(source, 'SOURCE_STATUS.md'), '# Release candidate source bundle\n\nContains plugin source, build/test inputs, lockfiles, notices, exact installed runtime dependency packages, and matching upstream authoring-source archives with build inputs. DEPENDENCY_SOURCES.json records the npm-published Git revisions, matching package versions, and archive checksums. Extract the relevant archive under upstream/ to inspect or rebuild a dependency. Follow RELEASING.md before publishing this candidate.\n');
+  await writeFile(join(source, 'SOURCE_STATUS.md'), '# Release source bundle\n\nContains plugin source, build/test inputs, lockfiles, notices, exact installed runtime dependency packages, and matching upstream authoring-source archives with build inputs. DEPENDENCY_SOURCES.json records the npm-published Git revisions, matching package versions, and archive checksums. Extract the relevant archive under upstream/ to inspect or rebuild a dependency.\n');
   const sourceArchive = join(destination, `${manifest.id}-${manifest.version}-source.tar.gz`);
-  await rm(join(destination, `${manifest.id}-${manifest.version}-source-draft.tar.gz`), { force: true });
   await command('tar', ['-czf', sourceArchive, '-C', stage, 'source']);
   const commit = (await command('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
   const dirty = !!(await command('git', ['status', '--porcelain'], { cwd: root })).stdout.trim();
   await writeFile(join(destination, 'release-status.json'), JSON.stringify({ version: manifest.version, commit, workingTreeDirty: dirty,
-    draft: true, node: process.version, publicationApproved: false, releaseGates: 'RELEASING.md' }, null, 2) + '\n');
+    node: process.version }, null, 2) + '\n');
   await cp(join(root, 'CHANGELOG.md'), join(destination, 'CHANGELOG.md'));
   const hashes = [];
   for (const name of (await readdir(destination)).filter(name => name !== 'SHA256SUMS').sort()) {
     hashes.push(`${createHash('sha256').update(await readFile(join(destination, name))).digest('hex')}  ${name}`);
   }
   await writeFile(join(destination, 'SHA256SUMS'), hashes.join('\n') + '\n');
-  console.log(`Draft review assets: ${resolve(destination)}\nApplication testing and publication approval remain separate gates.`);
+  console.log(`Release assets: ${resolve(destination)}`);
 } finally { await rm(stage, { recursive: true, force: true }); }

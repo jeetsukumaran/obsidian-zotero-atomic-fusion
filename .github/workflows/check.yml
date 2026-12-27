@@ -41,7 +41,7 @@ jobs:
             dist/release/*/styles.css
       - uses: actions/upload-artifact@v7
         with:
-          name: zotero-atomic-fusion-review-assets
+          name: zotero-atomic-fusion-release-assets
           path: dist/release/
           if-no-files-found: error
           retention-days: 14

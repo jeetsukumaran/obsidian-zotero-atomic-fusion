@@ -78,4 +78,3 @@ dependencies, update lockfiles, `THIRD_PARTY_NOTICES.md`, and the verified upstr
 revisions/checksums in `DEPENDENCY_SOURCES.json`. Follow
 [Obsidian's developer policies](https://docs.obsidian.md/community-directory/developer-policies)
 and [plugin guidelines](https://docs.obsidian.md/plugins/releasing/guidelines).
-See [RELEASING.md](RELEASING.md) for publication responsibilities.

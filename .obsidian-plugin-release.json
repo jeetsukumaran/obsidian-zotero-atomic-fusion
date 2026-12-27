@@ -2,7 +2,7 @@
   "repository": "jeetsukumaran/obsidian-zotero-atomic-fusion",
   "releaseBranch": "main",
   "ciWorkflow": "check.yml",
-  "ciArtifact": "zotero-atomic-fusion-review-assets",
+  "ciArtifact": "zotero-atomic-fusion-release-assets",
   "assetsDir": "{version}",
   "assets": [
     "main.js",
