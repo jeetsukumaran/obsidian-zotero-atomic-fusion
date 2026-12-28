@@ -2,7 +2,7 @@ import { scalarText } from '../scalar-text';
 import { ButtonComponent, Modal, Setting, type App } from 'obsidian';
 import { errorMessage, type AnnotationContext, type Settings } from '../types';
 import { defaultFormatting, documentExtension, type DocumentFormat, type DocumentOptions } from '../workbench/documents';
-import { sanitizeFilepath } from '../paths';
+import { sanitizeFilename } from '../paths';
 import { exportFields } from './export-fields';
 import type { ExportTable } from '../workbench/tabular';
 import type { NoteRelationship } from '../note-relationships';
@@ -71,13 +71,13 @@ export class AnnotationActionDialog extends Modal {
   private exportOptions(options: DocumentOptions): void {
     const references = [...new Set(this.contexts.map(context => scalarText(context.reference.citationKey || context.reference.title || 'Annotations')))];
     options.title = references.length === 1 ? `${references[0]} annotations` : `${this.contexts.length} annotations`;
-    options.filename = `${sanitizeFilepath(options.title, 160)}.pdf`;
+    options.filename = `${sanitizeFilename(options.title, 160)}.pdf`;
     let filenameInput: import('obsidian').TextComponent;
     let customFilename = false;
     new Setting(this.contentEl).setClass('zaf-export-field').setName('Title').addText(input => {
       input.inputEl.setAttribute('aria-label', 'Title'); input.setValue(options.title).onChange(value => {
         options.title = value;
-        if (!customFilename) { options.filename = `${sanitizeFilepath(value, 160)}.${documentExtension(options.format)}`; filenameInput.setValue(options.filename); }
+        if (!customFilename) { options.filename = `${sanitizeFilename(value, 160)}.${documentExtension(options.format)}`; filenameInput.setValue(options.filename); }
       });
     });
     new Setting(this.contentEl).setName('Format').addDropdown(dropdown => {

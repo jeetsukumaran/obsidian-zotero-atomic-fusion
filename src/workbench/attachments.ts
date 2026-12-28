@@ -2,7 +2,7 @@ import { copyFile, link, lstat, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sanitizeFilepath } from '../paths';
+import { sanitizeFilename } from '../paths';
 import { errorMessage, stringValue, type AttachmentContext, type ZoteroRecord, type ZoteroSource } from '../types';
 
 export async function attachmentPath(source: ZoteroSource, item: ZoteroRecord): Promise<string> {
@@ -37,7 +37,7 @@ export interface PreparedFileRename { patch: { filename?: string; path?: string 
 
 export function attachmentRenameFilename(path: string, title: string): string {
   const extension = extname(path), stem = title.trim().toLowerCase().endsWith(extension.toLowerCase()) && extension ? title.trim().slice(0, -extension.length) : title.trim();
-  return sanitizeFilepath(stem, 240 - Buffer.byteLength(extension)) + extension;
+  return sanitizeFilename(stem, 240 - Buffer.byteLength(extension)) + extension;
 }
 
 /** Keep the original until Zotero confirms its new path. Unknown writes leave both names intact. */

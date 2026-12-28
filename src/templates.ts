@@ -7,7 +7,7 @@ import { AnnotationContentEmitter, combinedHighlightImageComment, type Annotatio
 import { liquidDate } from './reference-date';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
 import { commentDestination, annotationDestination, noteTemplateScope, prepareAnnotation, citationNoteDestination } from './note-destinations';
-import { resolveVaultPath, sanitizeFilepath, templatePath } from './paths';
+import { resolveVaultPath, sanitizeFilename, sanitizeFilepath, templatePath } from './paths';
 import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
 
 /** Supply the citation-key fallback uniformly to text, files, and typed values. */
@@ -42,6 +42,7 @@ export class Templates {
       },
     });
     this.liquid.registerFilter('sanitizeFilepath', sanitizeFilepath);
+    this.liquid.registerFilter('sanitizeFilename', sanitizeFilename);
     // eslint-disable-next-line @typescript-eslint/no-base-to-string -- Template filters accept custom stringifiable values, including ReferenceDate.
     this.liquid.registerFilter('clip', (value: unknown, size = 80) => Array.from(String(value ?? '')).slice(0, Math.max(0, Number(size))).join('').trim());
     // eslint-disable-next-line @typescript-eslint/no-base-to-string -- Preserve custom Liquid value stringification and array composition.

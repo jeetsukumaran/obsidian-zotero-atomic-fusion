@@ -35,6 +35,15 @@ it('leaves the actual file unchanged when renaming is unchecked', async () => {
   expect(input.records.find(record => record.key === 'ATTACH01')!.data.filename).toBe('paper.pdf');
 });
 
+it('keeps sanitized attachment titles in the original folder with internal spaces and the extension intact', async () => {
+  const input = await setup();
+  const title = ' .~: A/B\\C  D ';
+  const review = await input.writer.review([input.attachments[0]!], { kind: 'set-attachment-title', title, renameFile: true });
+  expect((await input.writer.apply(review, () => {}))[0]?.status).toBe('changed');
+  expect(await readFile(join(input.directory, 'A-B-C  D.pdf'), 'utf8')).toBe('original PDF bytes');
+  expect(input.records.find(record => record.key === 'ATTACH01')!.data.filename).toBe('A-B-C  D.pdf');
+});
+
 it('refuses filename collisions without changing Zotero or replacing the existing file', async () => {
   const input = await setup(); await writeFile(join(input.directory, 'Existing.pdf'), 'keep me');
   const review = await input.writer.review([input.attachments[0]!], { kind: 'set-attachment-title', title: 'Existing', renameFile: true });

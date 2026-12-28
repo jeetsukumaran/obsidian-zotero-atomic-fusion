@@ -14,7 +14,9 @@ describe('Liquid and paths', () => {
     expect(await templates.renderText('{{ title | sanitizeFilepath }}', context)).toBe('x'.repeat(80));
     expect(await templates.renderText('{{ title | sanitizeFilepath: 120 }}', context)).toBe('x'.repeat(120));
     expect(await templates.renderText('{{ title | sanitizeFilepath: 5 }}', { title: 'ééé' })).toBe('éé');
-    expect(await templates.renderText('{{ title | sanitizeFilepath }}', { title: ' A/B: C? ' })).toBe('A-B- C-');
+    expect(await templates.renderText('{{ title | sanitizeFilepath }}', { title: ' A/B: C? ' })).toBe('A/B- C-');
+    expect(await templates.renderText('{{ title | sanitizeFilepath }}', { title: ' .Folder//~. - Name  with  spaces\\:Child ' })).toBe('Folder/Name  with  spaces/Child');
+    expect(await templates.renderText('{{ title | sanitizeFilename }}', { title: ' A/B\\C ' })).toBe('A-B-C');
     await expect(templates.renderText('{{ title | sanitize }}', context)).rejects.toThrow('undefined filter');
     await expect(templates.renderText('{{ title | sanitizeFilepath: 0 }}', context)).rejects.toThrow('positive integer');
   });
@@ -37,7 +39,9 @@ describe('Liquid and paths', () => {
   it('rejects traversal and renders vault-rooted or base-relative paths', async () => {
     expect(resolveVaultPath('/notes/Test', 'Sources/Notes', 'md')).toBe('notes/Test.md');
     expect(resolveVaultPath('nested/Test', 'Sources/Notes', 'md')).toBe('Sources/Notes/nested/Test.md');
-    for (const path of ['../outside', '/.obsidian/data', 'a/../../b', 'C:\\data', 'a//b']) expect(() => resolveVaultPath(path)).toThrow();
+    for (const path of ['../outside', 'a/../../b', 'C:\\data']) expect(() => resolveVaultPath(path)).toThrow();
+    expect(resolveVaultPath('/.obsidian/data')).toBe('obsidian/data');
+    expect(resolveVaultPath('a//b')).toBe('a/b');
     expect(resolveVaultPath('CON/a:b?c', '', 'md')).toBe('_CON/a-b-c.md');
     const templates = new Templates(new MemoryVault());
     await expect(templates.renderText('{% include "../outside" %}', {})).rejects.toThrow();

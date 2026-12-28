@@ -1,11 +1,13 @@
-function cleanFilepathComponent(value: unknown): string {
+function cleanFilepathComponent(value: unknown, maxLength: number | null = null): string {
   // eslint-disable-next-line @typescript-eslint/no-base-to-string -- The filename filter accepts custom stringifiable Liquid values such as ReferenceDate.
-  let text = String(value ?? '').normalize('NFC')
+  let text = String(value ?? '').normalize('NFC').trim()
     // eslint-disable-next-line no-control-regex -- Deliberately reject forbidden control characters in user-provided names and paths.
-    .replace(/[<>:"/\\|?*\x00-\x1f\x7f#[\]^]+/g, '-')
-    .replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '');
+    .replace(/[<>:"/\\|?*~\x00-\x1f\x7f#[\]^]+/g, '-')
+    .replace(/^[.\s-]+|[.\s]+$/g, '');
+  if (maxLength !== null) text = trimBytes(text, maxLength).replace(/[.\s]+$/g, '');
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(text)) text = `_${text}`;
-  return text || 'untitled';
+  text ||= 'untitled';
+  return maxLength === null ? text : trimBytes(text, maxLength);
 }
 
 function trimBytes(text: string, maxLength: number): string {
@@ -20,25 +22,42 @@ function trimBytes(text: string, maxLength: number): string {
   return clipped;
 }
 
-/** Sanitize one filename component, limiting UTF-8 bytes without splitting characters. */
+function filenameByteLimit(value: number): number {
+  const limit = Number(value);
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('The filename byte limit must be a positive integer.');
+  return limit;
+}
+
+function normalizePathSeparators(path: string): string {
+  return path.replace(/[/\\]+/g, '/');
+}
+
+/** Sanitize one filename, replacing separators and limiting UTF-8 bytes. */
+export function sanitizeFilename(value: unknown, maxLength = 80): string {
+  return cleanFilepathComponent(value, filenameByteLimit(maxLength));
+}
+
+/** Sanitize each path component, preserving separators and limiting each component's UTF-8 bytes. */
 export function sanitizeFilepath(value: unknown, maxLength = 80): string {
-  maxLength = Number(maxLength);
-  if (!Number.isSafeInteger(maxLength) || maxLength < 1) throw new Error('sanitizeFilepath maxLength must be a positive integer.');
-  const clipped = trimBytes(cleanFilepathComponent(value), maxLength);
-  return clipped || 'untitled'.slice(0, maxLength);
+  const limit = filenameByteLimit(maxLength);
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- The filename filter accepts custom stringifiable Liquid values such as ReferenceDate.
+  const path = normalizePathSeparators(String(value ?? '').trim());
+  if (!path) return cleanFilepathComponent('', limit);
+  return path.split('/').map(part => part ? cleanFilepathComponent(part, limit) : '').join('/');
 }
 
 /** Leading '/' is vault-rooted. Reject traversal before any sanitization. */
 export function resolveVaultPath(rendered: string, base = '', extension = '', maxFilenameLength: number | null = null, autoSanitize = true): string {
-  const path = rendered.trim();
-  if (!path || path === '/') throw new Error('The path template rendered an empty filename or folder.');
-  if (/^[a-z]:/i.test(path) || path.startsWith('\\') || path.includes('\0')) {
+  const rawPath = rendered.trim();
+  if (/^[a-z]:/i.test(rawPath) || rawPath.startsWith('\\\\') || rawPath.includes('\0')) {
     throw new Error('Use vault paths, not operating-system paths.');
   }
-  const joined = path.startsWith('/') ? path.replace(/^\/+/, '') : [base, path].filter(Boolean).join('/');
+  const path = normalizePathSeparators(rawPath);
+  if (!path || path === '/') throw new Error('The path template rendered an empty filename or folder.');
+  const joined = normalizePathSeparators(path.startsWith('/') ? path.slice(1) : [base.trim(), path].filter(Boolean).join('/'));
   const parts = joined.split('/');
-  if (parts.some(part => part === '..' || part === '.' || part.startsWith('.'))) {
-    throw new Error('Paths cannot traverse parent folders or write to hidden folders.');
+  if (parts.some(part => part.trim() === '..' || part.trim() === '.')) {
+    throw new Error('Paths cannot traverse parent folders or contain dot segments.');
   }
   if (parts.some(part => !part)) throw new Error('Paths cannot contain empty folder names.');
   const cleaned = parts.map(part => {
@@ -52,7 +71,7 @@ export function resolveVaultPath(rendered: string, base = '', extension = '', ma
     if (!Number.isSafeInteger(maxFilenameLength) || maxFilenameLength < 1) throw new Error('Maximum filename length must be a positive integer or left blank.');
     const suffix = extension ? filename.slice(-extension.length - 1) : '';
     const remaining = maxFilenameLength - new TextEncoder().encode(suffix).length;
-    const stem = trimBytes(filename.slice(0, filename.length - suffix.length), remaining).replace(/[. ]+$/g, '');
+    const stem = trimBytes(filename.slice(0, filename.length - suffix.length), remaining).replace(/[.\s]+$/g, '');
     if (!stem) throw new Error(`Maximum filename length (${maxFilenameLength}) is too small to preserve the extension and a filename character.`);
     filename = stem + suffix;
   }
@@ -60,7 +79,8 @@ export function resolveVaultPath(rendered: string, base = '', extension = '', ma
 }
 
 export function resolveVaultFolder(rendered: string): string {
-  return !rendered.trim() || rendered.trim() === '/' ? '' : resolveVaultPath(rendered);
+  const path = rendered.trim().replace(/[/\\]+$/g, '');
+  return path ? resolveVaultPath(path) : '';
 }
 
 /** Template lookup never rewrites a filename: invalid or missing paths fail. */

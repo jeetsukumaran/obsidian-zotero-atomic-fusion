@@ -134,8 +134,22 @@ describe('library-context previews and path sanitization', () => {
     expect((await previewTemplate('filename', settings, vault, example)).result).toBe('Research/éééé.md');
     settings.filenameAutoSanitize = false;
     expect((await previewTemplate('filename', settings, vault, example)).result).toBe('Research/éééé.md');
-    for (const sanitize of [true, false]) for (const path of ['../escape', '.obsidian/config', 'a//b', 'C:\\outside']) {
+    for (const sanitize of [true, false]) for (const path of ['../escape', 'C:\\outside']) {
       expect(() => resolveVaultPath(path, '', 'md', null, sanitize)).toThrow();
+    }
+  });
+
+  it('uses the same component cleanup for explicit filters, previews, and generated notes', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
+    settings.annotationsBase = ' Base// Notes ';
+    settings.headingTemplate = ' .Folder//~. - Name  with  spaces\\:Child ';
+    for (const filename of ['{{ annotation.heading }}', '{{ annotation.heading | sanitizeFilepath }}']) {
+      settings.filenameTemplate = filename;
+      const preview = await previewTemplate('filename', settings, vault, example);
+      expect(preview.result).toBe('Base/Notes/Folder/Name  with  spaces/Child.md');
+      const result = await new AnnotationExporter(vault, settings, async () => []).export([example.annotation]);
+      expect(result.errors).toEqual([]);
+      expect(result.notes[0]!.path).toBe(preview.result);
     }
   });
 
