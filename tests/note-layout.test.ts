@@ -3,12 +3,40 @@ import { buildCatalog } from '../src/catalog';
 import { CitationNoteExporter } from '../src/citation-notes';
 import { CommentExporter } from '../src/comment-exporter';
 import { AnnotationExporter } from '../src/exporter';
+import { buildMetadataNodes } from '../src/metadata-notes';
 import { parseNote } from '../src/note';
+import { NoteOperations, type NoteRoot } from '../src/note-operations';
 import { projectItemContexts } from '../src/workbench/items';
 import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
 
 describe('default note layout', () => {
+  it.each(['citation', 'annotation', 'comment', 'tag', 'collection'] as const)('starts default %s aliases with the exact title property', async kind => {
+    const input = itemFixture(), vault = new MemoryVault();
+    input.records[0]!.data.title = 'A title: "quoted", with commas\nand another line';
+    input.settings.headingTemplate = 'Annotation: "quoted", with commas';
+    input.settings.commentTitleTemplate = 'Comment: "quoted", with commas';
+    input.settings.tagNotes.titleTemplate = 'Tag: "quoted", with commas';
+    input.settings.collectionNotes.titleTemplate = 'Collection: "quoted", with commas';
+    input.settings.noteRelationships.forEach(row => { row.forwardLink = false; row.createDestination = false; row.backlink = false; });
+    const catalog = buildCatalog(input.records, input.collections, input.settings);
+    const metadata = buildMetadataNodes(catalog, input.settings);
+    const roots: Record<typeof kind, NoteRoot> = {
+      citation: { kind: 'citation', context: catalog.references[0]! },
+      annotation: { kind: 'annotation', context: catalog.annotations[0]! },
+      comment: { kind: 'comment', context: projectItemContexts(catalog, input.settings).comments[0]! },
+      tag: { kind: 'tag', id: metadata.tags[0]!.id },
+      collection: { kind: 'collection', id: metadata.collections[0]!.id },
+    };
+    const result = await new NoteOperations(vault, input.settings, catalog, { source: input.source, loadAssets: async () => [] }).execute([roots[kind]]);
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(result.created).toBe(1);
+    const fields = parseNote(await vault.read(result.notes[0]!.path)).document.toJS();
+    expect(fields.title).toBe(kind === 'citation' ? input.records[0]!.data.title : `${kind[0]!.toUpperCase()}${kind.slice(1)}: "quoted", with commas`);
+    expect(fields.aliases).toEqual([fields.title]);
+  });
+
   it.each([true, false])('groups all primary notes by the parent key (citation key available: %s)', async hasCitationKey => {
     const input = itemFixture();
     for (const row of input.settings.noteRelationships) {

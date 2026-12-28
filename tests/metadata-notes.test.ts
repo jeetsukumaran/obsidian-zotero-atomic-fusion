@@ -30,7 +30,6 @@ function classifierSettings() {
     pattern: '^\\s*~\\s*(?<class>[^>]*[^\\s>])\\s*>\\s*(?<name>\\S(?:.*?\\S)?)(?:\\s+:\\s+(?<predicate>.*))?\\s*$', flags: '', replacements: [] };
   settings.filenameTemplate = '{{ match.groups.class | strip | sanitizeFilepath }}/{{ match.groups.name | strip | sanitizeFilepath }}';
   settings.titleTemplate = '{{ match.groups.name | strip }}';
-  settings.properties.push({ name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' });
   return settings;
 }
 
@@ -294,7 +293,7 @@ describe('first-class metadata notes', () => {
     const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });
     write!.preservedProperties = new Set(['reference-citations']);
     await state.notes.write(write!);
-    expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toEqual({ title: 'islands', 'reference-citations': ['[[Manual]]'] });
+    expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toEqual({ title: 'islands', aliases: ['islands'], 'reference-citations': ['[[Manual]]'] });
   });
 
   it('writes the captured metadata settings when live settings change after planning', async () => {

@@ -69,7 +69,10 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
     filenameTemplatePath: '', filenameAutoSanitize: true,
     titleSource: 'inline', titleTemplate: `{{ ${kind}.name }}`, titleTemplatePath: '',
     bodySource: 'inline', bodyTemplate: `# {{ ${note}.title }}\n`, bodyTemplatePath: '',
-    properties: [{ name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' }],
+    properties: [
+      { name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' },
+      { name: 'aliases', type: 'list', template: `{{ ${note}.title | compact }}`, ifExists: 'append' },
+    ],
     expression: { mode: 'template', input: kind === 'collection' ? 'fullPathName' : 'name', pattern: '', flags: '', replacements: [] },
     templateNoteType: '', noteType: '', typeSource: 'fixed', typeMappings: '', typeMappingPath: '', preserveUnmanagedFields: true,
   };

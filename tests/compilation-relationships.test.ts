@@ -27,6 +27,7 @@ describe('compilation relationships', () => {
     const exporter = new AnnotationExporter(vault, settings, async () => []);
     const { path } = await exportDocument(vault, exporter, settings, contexts,
       { title: 'Collected annotations', base: 'Chosen', filename: 'Actual compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, undefined, catalog);
+    expect(properties(await vault.read(path))).toMatchObject({ title: 'Collected annotations', aliases: ['Collected annotations'] });
     expect(properties(await vault.read(path))['reference-tag-notes']).toEqual(['[[Topics/theory]]']);
     expect(properties(await vault.read('Topics/theory.md'))['reference-compilations']).toEqual([
       '[[Chosen/Actual compilation|ANNOT001]]', '[[Chosen/Actual compilation|ANNOT002]]',
@@ -39,6 +40,7 @@ describe('compilation relationships', () => {
     const settings = defaultSettings(), vault = new MemoryVault(), data = itemFixture(settings); compilationTags(settings);
     const exporter = new CommentExporter(vault, settings, data.catalog, data.source);
     const { path } = await exportCommentCompilation(vault, exporter, settings, data.comments, 'Selected/Comments.md', 'Collected comments', undefined, undefined, undefined, data.catalog);
+    expect(properties(await vault.read(path))).toMatchObject({ title: 'Collected comments', aliases: ['Collected comments'] });
     expect(properties(await vault.read(path))['reference-tag-notes']).toEqual(['[[Topics/question]]']);
     expect(properties(await vault.read('Topics/question.md'))['reference-compilations']).toEqual(['[[Selected/Comments|COMMENT1]]']);
     expect(await vault.read(path)).toContain('First **research** question');

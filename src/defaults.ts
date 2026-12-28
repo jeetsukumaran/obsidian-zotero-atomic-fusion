@@ -61,6 +61,7 @@ export function defaultSettings(): Settings {
     commentProperties: [
       { name: '_content-type', template: 'Reference--Comment', type: 'text' },
       { name: 'title', template: '{{ comment.title }}', type: 'text' },
+      { name: 'aliases', template: '{{ comment.title | compact }}', type: 'list' },
       { name: 'comment-key', template: '{{ comment.key }}', type: 'text' },
       { name: 'date-added', template: '{{ comment.dateAdded }}', type: 'datetime' },
       { name: 'date-modified', template: '{{ comment.dateModified }}', type: 'datetime' },
@@ -173,6 +174,7 @@ export function defaultSettings(): Settings {
       { name: 'citation-key', template: '{{ reference.citationKey }}', type: 'text' },
       { name: 'authors', template: '{{ reference.authors.list | default: reference.creators.list }}', type: 'list' },
       { name: 'title', template: '{{ reference.title }}', type: 'text' },
+      { name: 'aliases', template: '{{ reference.title | compact }}', type: 'list' },
       { name: 'year', template: '{{ reference.date.year }}', type: 'number' },
       { name: 'abstract', template: '{{ reference.abstractNote }}', type: 'text' },
       { name: 'citation', template: '{{ reference.citation.apaLong }}', type: 'text' },
@@ -205,6 +207,7 @@ export function defaultSettings(): Settings {
       { name: 'reference-year', template: '{{ reference.date.year }}', type: 'number' },
       { name: 'reference-title', template: '{{ reference.title }}', type: 'text' },
       { name: 'title', template: '{{ annotation.heading }}', type: 'text' },
+      { name: 'aliases', template: '{{ annotation.heading | compact }}', type: 'list' },
       { name: 'annotation-key', template: '{{ annotation.key }}', type: 'text' },
       { name: 'annotation-color', template: '{{ annotation.annotationColor }}', type: 'text' },
       { name: 'annotation-page-label', template: '{{ annotation.annotationPageLabel }}', type: 'text' },

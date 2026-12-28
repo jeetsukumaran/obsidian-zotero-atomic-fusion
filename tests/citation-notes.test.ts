@@ -27,6 +27,7 @@ describe('citation notes', () => {
     const text = await vault.read(result.notes[0]!.path);
     expect(properties(text)).toEqual({
       'citation-key': 'lovelace2024', authors: ['Ada Lovelace'], title: 'The evolution of island diversity',
+      aliases: ['The evolution of island diversity'],
       year: 2024, abstract: 'An abstract: with YAML punctuation.', citation: 'Lovelace, A. (2024). The evolution of island diversity.',
       keywords: ['islands', 'evolution'],
     });
@@ -51,7 +52,7 @@ describe('citation notes', () => {
     records[0]!.data = { itemType: 'book' };
     result = await exporter().export(contexts());
     expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(result.notes[0]!.path))).toEqual({ 'citation-key': '', authors: [], citation: '(N.d.).', keywords: [] });
+    expect(properties(await vault.read(result.notes[0]!.path))).toEqual({ 'citation-key': '', authors: [], aliases: [], citation: '(N.d.).', keywords: [] });
   });
 
   it('renders independent file templates, catalog tags, and resolved paths without annotation values', async () => {
@@ -116,7 +117,7 @@ describe('citation notes', () => {
     expect(loaded.annotationsBase).toBe('Custom');
     expect(loaded.properties).toEqual(saved.properties);
     expect(loaded.citationNotesBase).toBe('Sources/Notes');
-    expect(loaded.citationNoteProperties.map(property => property.name)).toEqual(['citation-key', 'authors', 'title', 'year', 'abstract', 'citation', 'keywords']);
+    expect(loaded.citationNoteProperties.map(property => property.name)).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'keywords']);
     expect(loaded.citationNoteBodyTemplate).toBe('');
     expect(loaded.citationNoteTitleTemplate).toBe('{{ reference.citation.apaLong | default: reference.title | default: reference.key }}');
     expect(loadSettings({ citationNoteTitleTemplate: '{{ reference.citation.apaShort }}' }).citationNoteTitleTemplate).toBe('{{ reference.citation.apaShort }}');

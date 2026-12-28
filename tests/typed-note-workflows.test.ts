@@ -48,7 +48,7 @@ describe('Typed Note Workflows metadata-note creation', () => {
     await state.notes.write(write!);
     const result = parseNote(await state.vault.read(plan.path));
     expect(result.body).toBe('\nNative body\n');
-    expect(result.document.toJS()).toEqual({ fileClass: 'Concept', 'native-default': 'retained', title: 'islands' });
+    expect(result.document.toJS()).toEqual({ fileClass: 'Concept', 'native-default': 'retained', title: 'islands', aliases: ['islands'] });
     expect(plan.preparedNote!.create).toHaveBeenCalledOnce();
   });
 
@@ -206,7 +206,6 @@ describe('Typed Note Workflows metadata-note creation', () => {
     state.settings.tagNotes.expression = { mode: 'regex', input: 'name',
       pattern: '^~(?<class>[^>]+) > (?<name>.+) : (?<predicate>.+)$', flags: '', replacements: [] };
     state.settings.tagNotes.titleTemplate = '{{ match.groups.name }}';
-    state.settings.tagNotes.properties.push({ name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' });
     const node = { ...state.nodes[0]!, name: '~Concept > islands : supports', scope: { tag: { name: '~Concept > islands : supports' } } };
     const plan = (await state.notes.plan(node))!;
     expect(plan.path).toBe('Native/islands.md');

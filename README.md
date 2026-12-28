@@ -180,6 +180,12 @@ Comment filenames use the child note's creation timestamp in the device's local 
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 
+By default, every created note includes an `aliases` list whose first entry
+duplicates its `title` property. This includes Citation, Annotation, Comment,
+Tag, and Collection notes and Compilations. Citation aliases use the Reference
+title stored in frontmatter. Compilations use the title entered in the creation
+dialog. Property templates remain configurable.
+
 The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
 
 ```liquid
