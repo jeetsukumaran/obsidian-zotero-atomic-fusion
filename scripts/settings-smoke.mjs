@@ -44,7 +44,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
     const metadataPages = ['Tag notes', 'Collection notes', 'Relationship link property names'];
-    const homeRows = ['Connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
+    const homeRows = ['Connection', 'Read connection', 'Write connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
     let previousY = -Infinity;
     for (const name of homeRows) {
       await expect(row(name)).toBeVisible();
@@ -235,14 +235,14 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await navigate('Connection');
     const originalConnection = (await current()).connectionMethod;
     const method = row('Connection method').getByRole('combobox');
-    await expect(method.locator('option')).toHaveText(['Local HTTP API', 'Local database (auto-detect)']);
+    await expect(method.locator('option')).toHaveText(['Auto', 'HTTP API']);
     await method.selectOption('http');
     await expect(row('Library ID')).toBeVisible();
     await expect(row('Read mode')).toHaveCount(0);
-    await method.selectOption('database');
+    await method.selectOption('auto');
     await expect(row('Read mode')).toBeVisible();
-    await expect(row('Library ID')).toHaveCount(0);
-    expect((await saved()).connectionMethod).toBe('database');
+    await expect(row('Library ID')).toBeVisible();
+    expect((await saved()).connectionMethod).toBe('auto');
     await settingsPage.screenshot({ path: join(artifacts, 'settings-connection-database.png') });
     const originalDevice = await page.evaluate(id => ({ ...window.app.plugins.plugins[id].device }), pluginID);
     await row('Read mode').getByRole('combobox').selectOption('copy');
@@ -263,7 +263,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].device.dataDirectory, pluginID)).toBe(originalDevice.dataDirectory);
     await method.selectOption(originalConnection);
     expect((await saved()).connectionMethod).toBe(originalConnection);
-    if (originalConnection === 'database') {
+    if (originalConnection === 'auto') {
       await row('Library scope').getByRole('combobox').selectOption('user');
       await page.evaluate(id => window.app.plugins.plugins[id].session.refresh(), pluginID);
       expect(await page.locator('.zaf-library-group').count()).toBe(1);

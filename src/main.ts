@@ -4,7 +4,6 @@ import { TagsWorkbenchView } from './ui/tags-workbench-view';
 import { TagOperations } from './ui/library-tag-operations';
 import { MetadataNoteActions } from './ui/metadata-note-actions';
 import { RecordOperations } from './ui/record-operations';
-import { searchRunningZotero } from './workbench/zotero-search';
 import { confirmBulkOpen } from './ui/bulk-open';
 import { filterCommands } from './filter-commands';
 import { validateGlobalFilters } from './filters';
@@ -18,10 +17,11 @@ import { propertyErrorDecision } from './ui/property-error-dialog';
 import { AnnotationExporter } from './exporter';
 import { ObsidianStore } from './obsidian-store';
 import { Templates } from './templates';
-import { libraryKey, errorMessage, isObject, type Catalog, type DatabaseReadMode, type DeviceSettings, type LibraryChoice, type Settings, type ZoteroSource } from './types';
+import { libraryKey, errorMessage, isObject, type Catalog, type DatabaseReadMode, type DeviceSettings, type Settings, type ZoteroSource } from './types';
 import { AtomicFusionSettingsTab } from './ui/settings-tab';
 import { TemplateFieldsView, TEMPLATE_FIELDS_VIEW } from './ui/template-fields-view';
-import { ZoteroClient, localEndpoint, type HttpRequest } from './zotero';
+import type { HttpRequest } from './zotero';
+import { ZoteroBackend } from './zotero-backend';
 import { WorkbenchView } from './ui/workbench-view';
 import { ItemOperations } from './ui/item-operations';
 import { ReferenceOperations } from './ui/reference-operations';
@@ -37,13 +37,11 @@ import { AnnotationActionDialog, confirmCreateAnnotationNote, type AnnotationAct
 import { reviewOperation } from './ui/review-dialog';
 import { annotationReview, annotationResults } from './ui/annotation-review';
 import { planZoteroOpen, type ZoteroOpenKind } from './workbench/zotero-open';
-import { ZoteroWriteClient } from './workbench/write-client';
+import type { ZoteroWriteClient } from './workbench/write-client';
 import { AnnotationWriter, type TagOrDeleteWrite } from './workbench/writes';
 import { exportDocument } from './workbench/documents';
 import { printPDF } from './workbench/pdf';
 import type { AnnotationContext, NoteLinkContext } from './types';
-import { ZoteroDatabase } from './zotero-database';
-import { resolveZoteroLocation, type ZoteroLocation } from './zotero-profile';
 
 const DEVICE_KEY = 'zotero-atomic-fusion-device';
 const EXPORT_DIRECTORY_KEY = 'zotero-atomic-fusion-export-directory';
@@ -51,10 +49,10 @@ const EXPORT_DIRECTORY_KEY = 'zotero-atomic-fusion-export-directory';
 export default class AtomicFusionPlugin extends Plugin {
   override settings: Settings = defaultSettings();
   device: DeviceSettings = { profileDirectory: '', dataDirectory: '', readMode: 'auto' };
-  location: ZoteroLocation | undefined;
-  locationError = '';
-  libraries: LibraryChoice[] = [];
-  activeReadMode = '';
+  get location() { return this.backend.location; }
+  get locationError() { return this.backend.locationError; }
+  get libraries() { return this.backend.libraries; }
+  get activeReadMode() { return this.backend.activeReadMode; }
   connectionStatus = '';
   readonly session = new WorkbenchSession(async () => {
     const settings = structuredClone(this.settings);
@@ -74,34 +72,27 @@ export default class AtomicFusionPlugin extends Plugin {
   readonly imageActions = new AnnotationImageActions();
   readonly tagOperations = new TagOperations(this);
   readonly metadataNoteActions = new MetadataNoteActions(this);
-  readonly http: HttpRequest = async (url, options) => {
+  private readonly http: HttpRequest = async (url, options) => {
     // Zotero closes browser-style Electron requests unless the application opts in with this header.
     const response = await requestUrl({ url, method: options?.method ?? 'GET', body: options?.body,
       headers: { 'Zotero-API-Version': '3', 'Zotero-Allowed-Request': '1', Accept: 'application/json', ...(options?.body ? { 'Content-Type': 'application/json' } : {}), ...options?.headers }, throw: false });
     return { status: response.status, headers: response.headers, text: response.text };
   };
-  private readonly writeClients = new Map<string, ZoteroWriteClient>();
+  readonly backend = new ZoteroBackend(this.http, () => ({ settings: this.settings, device: this.device }), () => { if (this.active) this.settingsTab?.update(); });
   writeClient(endpoint: string): ZoteroWriteClient {
-    const origin = localEndpoint(endpoint);
-    let client = this.writeClients.get(origin);
-    if (!client) {
-      client = new ZoteroWriteClient(origin, this.http, () => this.settings.zoteroWriteIntervalSeconds);
-      this.writeClients.set(origin, client);
-    }
-    return client;
+    return this.backend.writeClient(endpoint);
   }
   private busy = false;
   private readonly writers = new Map<string, AnnotationWriter>();
   private settingsTab!: AtomicFusionSettingsTab;
   private saveQueue: Promise<void> = Promise.resolve();
-  private locationGeneration = 0;
   private active = false;
   private exportDirectory = '';
   private openingTemplateFields?: Promise<void>;
 
   override async onload(): Promise<void> {
     this.active = true;
-    this.register(() => { this.active = false; this.locationGeneration++; });
+    this.register(() => { this.active = false; this.backend.reset(); });
     this.register(() => this.imageActions.dispose());
     this.settings = loadSettings(await this.loadData() as Partial<Settings> | null);
     const exportDirectory: unknown = this.app.loadLocalStorage(EXPORT_DIRECTORY_KEY);
@@ -173,37 +164,34 @@ export default class AtomicFusionPlugin extends Plugin {
   }
 
   searchReferences(snapshot: WorkbenchSnapshot, text: string, mode: ReferenceMode, library?: string): Promise<string[]> {
-    return searchRunningZotero(snapshot.catalog, snapshot.settings, this.http, text, mode, library);
+    return this.backend.search(snapshot.catalog, snapshot.settings, text, mode, library);
   }
 
   async saveDevice(): Promise<void> {
     this.app.saveLocalStorage(DEVICE_KEY, this.device);
-    this.libraries = []; this.activeReadMode = ''; this.connectionStatus = '';
+    this.invalidateConnection();
     await this.refreshLocation();
   }
 
   async refreshLocation(): Promise<void> {
-    const generation = ++this.locationGeneration;
-    try {
-      const location = await resolveZoteroLocation({ ...this.device });
-      if (generation === this.locationGeneration) { this.location = location; this.locationError = ''; }
-    } catch (error) {
-      if (generation === this.locationGeneration) { this.location = undefined; this.locationError = errorMessage(error); }
-    }
+    await this.backend.refreshLocation();
+  }
+
+  invalidateConnection(): void {
+    this.backend.reset(); this.connectionStatus = ''; this.session.invalidate();
   }
 
   private async client(settings: Settings): Promise<ZoteroSource> {
-    await this.refreshLocation();
-    if (settings.connectionMethod === 'database') {
-      if (!this.location) throw new Error(this.locationError);
-      return new ZoteroDatabase(settings, this.location, this.device.readMode);
-    }
-    return new ZoteroClient(settings, this.http, this.location?.dataDirectory);
+    this.connectionStatus = '';
+    return this.backend.source(settings);
   }
 
   private async catalog(client: ZoteroSource): Promise<Catalog> {
-    const catalog = await client.loadCatalog();
-    if (client instanceof ZoteroDatabase) { this.libraries = client.libraries; this.activeReadMode = client.activeReadMode ?? ''; }
+    this.connectionStatus = '';
+    return this.recordCatalog(await client.loadCatalog());
+  }
+
+  private recordCatalog(catalog: Catalog): Catalog {
     const owners = referenceOwners(catalog.items);
     let comments = 0, attachments = 0;
     for (const item of catalog.items) {
@@ -212,15 +200,16 @@ export default class AtomicFusionPlugin extends Plugin {
       if (item.data.itemType === 'attachment') attachments++;
       if (item.data.itemType === 'note' && owner !== id) comments++;
     }
-    this.connectionStatus = `${catalog.references.length} references, ${comments} comments, ${attachments} attachments, ${catalog.annotations.length} annotations, and ${catalog.collections.length} collections`;
+    this.connectionStatus = `${catalog.references.length} references, ${comments} child notes, ${attachments} attachments, ${catalog.annotations.length} annotations, and ${catalog.collections.length} collections`;
+    this.settingsTab?.update();
     return catalog;
   }
 
   async testConnection(): Promise<void> {
     await this.guarded(async () => {
-      const catalog = await this.catalog(await this.client(structuredClone(this.settings)));
-      this.settingsTab.update();
-      new Notice(`Connected: ${this.connectionStatus}.`, 6000);
+      this.connectionStatus = '';
+      const catalog = this.recordCatalog(await this.backend.checkConnection(structuredClone(this.settings)));
+      new Notice(`Reads connected: ${this.connectionStatus}. HTTP writes: ${this.backend.writeStatus.state === 'working' ? 'API reachable' : 'unavailable'}.`, 6000);
       if (catalog.warnings.length) this.report('Connection details', catalog.warnings);
     });
   }

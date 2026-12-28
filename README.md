@@ -49,7 +49,7 @@ then connect them to Citation, Annotation, and Comment notes through configurabl
 - **Hierarchical views for rediscovery.** Browse collection trees, expand References into their related records, and expand tags into assigned materials organized by type. Group tag names to bring related topics together.
 - **Naming and tag management.** Control generated note titles, folders, and filenames; preview Zotero tag renames, find-and-replace operations, deletions, and color changes.
 - **Selections across papers.** Combine filters, queries, previews, and flags to gather material, then generate notes and documents. Copy citations and bibliographies; export Markdown, HTML, PDF, slides, CSV, and JSON where supported.
-- **Local access.** Use Zotero's local HTTP API, or select local database access to browse with Zotero closed. No other Obsidian plugin is required.
+- **Local access.** Auto reads a detected local Zotero database, including with Zotero closed, and otherwise uses the local HTTP API. All Zotero changes use HTTP. No other Obsidian plugin is required.
 
 <details>
 <summary>How this compares with ZotLit and ZotFlow</summary>
@@ -141,9 +141,11 @@ Install through Obsidian's [community plugins](https://obsidian.md/help/communit
 2. Select **Browse** and search for **Zotero Atomic Fusion**.
 3. Open the plugin's listing, select **Install**, then **Enable**.
 4. In Zotero's advanced settings, enable **Allow other applications on this computer to communicate with Zotero** and keep Zotero running.
-5. Open the plugin settings. Under **Connection**, keep the default **Local HTTP API** and select **Connect / refresh** to load your library.
+5. Open the plugin settings. Under **Connection**, keep the default **Auto** and select **Connect / refresh** to load your library and check HTTP availability.
 
-**Backup connection:** Select **Local database (auto-detect)** under **Connection** to browse your library while Zotero is closed. This mode requires a recent Obsidian desktop installer. Changes to Zotero still require Zotero to be running with API access enabled.
+**Connection methods:** **Auto** reads the detected local database; if no database is detected, it reads the local HTTP API. **HTTP API** always reads HTTP. Database reads use **Library scope**; HTTP reads use the configured **Library type** and **Library ID**, including when Auto falls back. A detected database that fails to read reports an error; select HTTP API to use HTTP instead. Database reading requires a recent Obsidian desktop installer.
+
+The main settings page shows **Read connection** and **Write connection**, including the active method and the result of the latest check or operation. **Connect / refresh** checks both independently, so database browsing can work while HTTP writes are unavailable. A reachable HTTP API does not grant write permission: Zotero requests authorization when changes are applied. All writes, their live record/version checks, and explicitly selected **Running Zotero** searches use the local HTTP API and require Zotero to be running with API access enabled.
 
 ### Quick start
 

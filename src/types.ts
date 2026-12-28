@@ -265,7 +265,7 @@ export interface Settings {
   annotationWorkbenchSearchTarget: SearchTarget;
   annotationWorkbenchReferenceMode: ReferenceMode;
   annotationWorkbenchSearchEngine: SearchEngine;
-  connectionMethod: 'database' | 'http';
+  connectionMethod: 'auto' | 'http';
   databaseLibrary: string;
   endpoint: string;
   zoteroWriteIntervalSeconds: number;

@@ -1,13 +1,27 @@
 import type { SettingDefinition, SettingDefinitionPage } from 'obsidian';
 import type { DatabaseReadMode, DeviceSettings } from '../../types';
+import type { ConnectionHealth } from '../../zotero-backend';
 import { run, toggle, type SettingsContext } from './context';
 
 const READ_MODES = { auto: 'Auto', reflink: 'Reflink clone', copy: 'Full copy', immutable: 'Immutable snapshot (main file only)' };
 
+export function connectionHealth(ctx: SettingsContext): SettingDefinition[] {
+  const describe = (health: ConnectionHealth, write = false): string => {
+    const method = health.method === 'database' ? 'Local database' : health.method === 'http' ? 'Local HTTP API' : 'Auto';
+    const states = { unchecked: 'Not checked', checking: 'Checking…', working: write ? 'Reachable' : 'Working', error: 'Failed' };
+    return `${method} · ${states[health.state]}${health.detail ? `. ${health.detail}` : ''}`;
+  };
+  return [
+    { name: 'Read connection', desc: describe(ctx.owner.backend.readStatus) },
+    { name: 'Write connection', desc: describe(ctx.owner.backend.writeStatus, true) },
+  ];
+}
+
 export function connectionStatus(ctx: SettingsContext): SettingDefinition {
   return {
-    name: 'Test connection', desc: ctx.owner.connectionStatus || 'Read Zotero to check the connection and discover libraries.',
-    render: setting => void setting.addButton(button => button.setButtonText('Connect / refresh').onClick(() => run(ctx, async () => {
+    name: 'Test connection', desc: ctx.owner.connectionStatus || 'Check read access, discover libraries, and check HTTP write availability.',
+    render: setting => void setting.addButton(button => button.setButtonText('Connect / refresh')
+      .setDisabled(ctx.owner.backend.readStatus.state === 'checking' || ctx.owner.backend.writeStatus.state === 'checking').onClick(() => run(ctx, async () => {
       button.setDisabled(true);
       try { await ctx.owner.testConnection(); } finally { button.setDisabled(false); }
     }))),
@@ -16,7 +30,7 @@ export function connectionStatus(ctx: SettingsContext): SettingDefinition {
 
 export function connectionPage(ctx: SettingsContext): SettingDefinitionPage {
   const plugin = ctx.owner;
-  const database = () => plugin.settings.connectionMethod === 'database';
+  const auto = () => plugin.settings.connectionMethod === 'auto';
   const deviceChange = async <K extends keyof DeviceSettings>(key: K, value: DeviceSettings[K]): Promise<void> => {
     const previous = plugin.device[key]; plugin.device[key] = value;
     try { await plugin.saveDevice(); }
@@ -29,14 +43,14 @@ export function connectionPage(ctx: SettingsContext): SettingDefinitionPage {
   }
   return {
     type: 'page', name: 'Connection', desc: 'Choose a Zotero library and configure access.', items: [
-      { name: 'Connection method', desc: 'Use Zotero\'s local HTTP API by default; select the local database as a backup.',
-        control: { type: 'dropdown', key: 'connectionMethod', options: { http: 'Local HTTP API', database: 'Local database (auto-detect)' } } },
-      { name: 'Zotero URL', desc: 'Local HTTP address for tag changes and deletions, and for HTTP reads.', control: { type: 'text', key: 'endpoint' } },
+      { name: 'Connection method', desc: 'Auto reads the local database when detected, otherwise the local HTTP API. HTTP API uses HTTP for all reads. Both methods write through the local HTTP API.',
+        control: { type: 'dropdown', key: 'connectionMethod', options: { auto: 'Auto', http: 'HTTP API' } } },
+      { name: 'Zotero URL', desc: 'Local HTTP address for all Zotero changes, live search, and HTTP reads.', control: { type: 'text', key: 'endpoint' } },
       { name: 'Seconds between Zotero write batches', desc: 'Default: 25 seconds. Each batch contains up to 50 items in one library. Set 0 to disable this delay; permission prompt limits and server retry delays still apply.',
         control: { type: 'number', key: 'zoteroWriteIntervalSeconds', min: 0, step: 1, validate: value => Number.isFinite(value) && value >= 0 ? undefined : 'Enter zero or a positive number.' } },
-      connectionStatus(ctx),
+      ...connectionHealth(ctx), connectionStatus(ctx),
       {
-        type: 'group', heading: 'Local database', visible: database, items: [
+        type: 'group', heading: 'Local database', visible: auto, items: [
           { name: 'Zotero database', desc: plugin.location?.databasePath || plugin.locationError || 'Resolving Zotero profile…',
             render: setting => void setting.addExtraButton(button => button.setIcon('refresh-cw').setTooltip('Refresh Zotero location')
               .onClick(() => run(ctx, async () => { await plugin.refreshLocation(); ctx.update(); }))) },
@@ -51,7 +65,8 @@ export function connectionPage(ctx: SettingsContext): SettingDefinitionPage {
         ],
       },
       {
-        type: 'group', heading: 'Local HTTP API', visible: () => !database(), items: [
+        type: 'group', heading: 'Local HTTP API', items: [
+          { name: 'HTTP library', desc: 'Used for reads in HTTP API mode and when Auto cannot detect a database. Database library scope applies only to database reads.' },
           { name: 'Library type', control: { type: 'dropdown', key: 'libraryType', options: { user: 'Personal library', group: 'Group library' } } },
           { name: 'Library ID', desc: 'Use 0 for the local personal library, or the Zotero group ID.', control: { type: 'text', key: 'libraryID' } },
           toggle('Use Better BibTeX citation keys', 'betterBibtex', 'Requires Better BibTeX in the running Zotero instance.'),

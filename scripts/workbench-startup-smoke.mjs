@@ -15,7 +15,7 @@ await mkdir(pluginDirectory, { recursive: true });
 await mkdir(profile);
 for (const file of ['main.js', 'manifest.json', 'styles.css']) await cp(file, join(pluginDirectory, file));
 const settings = process.env.ZAF_SETTINGS ? JSON.parse(await readFile(process.env.ZAF_SETTINGS, 'utf8')) : {};
-await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify({ ...settings, connectionMethod: 'database' }));
+await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify({ ...settings, connectionMethod: 'auto' }));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));
 await writeFile(join(profile, 'obsidian.json'), JSON.stringify({ vaults: { startup: { path: vault, ts: Date.now(), open: true } } }));
 const child = spawn(executable, ['--no-sandbox', '--disable-gpu', '--ozone-platform=headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`]);

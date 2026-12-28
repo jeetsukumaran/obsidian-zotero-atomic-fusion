@@ -146,7 +146,7 @@ export function defaultSettings(): Settings {
     annotationWorkbenchSearchTarget: 'references',
     annotationWorkbenchReferenceMode: 'titleCreatorYear',
     annotationWorkbenchSearchEngine: 'snapshot',
-    connectionMethod: 'http',
+    connectionMethod: 'auto',
     databaseLibrary: 'all',
     endpoint: 'http://127.0.0.1:23119',
     zoteroWriteIntervalSeconds: DEFAULT_WRITE_INTERVAL_SECONDS,
@@ -233,6 +233,7 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   saved = migrateCitationSettings(saved) as typeof saved;
   const defaults = defaultSettings();
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved?.[key as keyof Settings] ?? value])) as unknown as Settings;
+  if (!['auto', 'http'].includes(settings.connectionMethod)) settings.connectionMethod = defaults.connectionMethod;
   if (!['stop', 'ask', 'skip-log', 'skip-warn', 'skip-silent'].includes(settings.propertyErrorPolicy)) settings.propertyErrorPolicy = defaults.propertyErrorPolicy;
   if (!Number.isFinite(settings.zoteroWriteIntervalSeconds) || settings.zoteroWriteIntervalSeconds < 0) settings.zoteroWriteIntervalSeconds = defaults.zoteroWriteIntervalSeconds;
   settings.tagNotes = loadMetadataNoteSettings(settings.tagNotes, 'tag');

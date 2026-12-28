@@ -27,7 +27,8 @@ export class ZoteroWriteClient {
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(endpoint: string, private readonly request: HttpRequest,
-    private readonly intervalSeconds: () => number = () => DEFAULT_WRITE_INTERVAL_SECONDS) {
+    private readonly intervalSeconds: () => number = () => DEFAULT_WRITE_INTERVAL_SECONDS,
+    private readonly observe?: () => (error?: Error, wrote?: boolean) => void) {
     this.origin = localEndpoint(endpoint);
   }
 
@@ -71,6 +72,7 @@ export class ZoteroWriteClient {
     let response: HttpResponse;
     let cancel: (() => void) | undefined;
     this.checkCancelled(signal);
+    const report = this.observe?.();
     try {
       response = await Promise.race([this.request(url, { method: options?.method ?? 'GET', ...options,
         headers: { ...options?.headers, ...(!connect && this.server ? { 'Zotero-Server-ID': this.server } : {}) } }),
@@ -82,22 +84,27 @@ export class ZoteroWriteClient {
     } catch (error) {
       if (error instanceof WriteCancelled) throw error;
       this.key = '';
-      throw new WriteStoppedError(`Could not communicate with Zotero at ${this.origin}. Make sure Zotero is open and “Allow other applications on this computer to communicate with Zotero” is enabled in Zotero Settings → Advanced. Check “Zotero URL” in the plugin settings. Details: ${errorMessage(error)}`);
+      const failure = new WriteStoppedError(`Could not communicate with Zotero at ${this.origin}. Make sure Zotero is open and “Allow other applications on this computer to communicate with Zotero” is enabled in Zotero Settings → Advanced. Check “Zotero URL” in the plugin settings. Details: ${errorMessage(error)}`);
+      report?.(failure); throw failure;
     } finally { timers.clearTimeout(timer); if (cancel) signal?.removeEventListener('abort', cancel); }
     const server = responseHeader(response, 'Zotero-Server-ID');
     if (server && !connect && this.server && server !== this.server) {
       this.key = '';
-      throw new WriteStoppedError('The Zotero instance changed. Refresh and preview again.');
+      const failure = new WriteStoppedError('The Zotero instance changed. Refresh and preview again.');
+      report?.(failure); throw failure;
     }
     // Zotero's HTTP router omits API headers on errors such as an unsupported endpoint.
     // Preserve the HTTP failure for callers; a successful response still requires identity.
     if (!server) {
-      if (response.status >= 400) return response;
+      if (response.status >= 400) { report?.(new Error(`Zotero returned HTTP ${response.status}.`)); return response; }
       this.key = '';
-      throw new WriteStoppedError('Zotero returned a successful response without its server identity. Local writes cannot be verified.');
+      const failure = new WriteStoppedError('Zotero returned a successful response without its server identity. Local writes cannot be verified.');
+      report?.(failure); throw failure;
     }
     if (server !== this.server) this.key = '';
     this.server = server;
+    report?.(response.status >= 400 ? new Error(`Zotero returned HTTP ${response.status}.`) : undefined,
+      !!options && options.method !== 'GET' && !url.endsWith('/authorize'));
     return response;
   }
 

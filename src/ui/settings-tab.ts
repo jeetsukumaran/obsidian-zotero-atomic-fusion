@@ -2,7 +2,8 @@ import { Notice, PluginSettingTab, type App, type SettingDefinitionItem } from '
 import { PROPERTY_ERROR_POLICIES } from '../property-processing';
 import type AtomicFusionPlugin from '../main';
 import { errorMessage, type Settings } from '../types';
-import { connectionPage, connectionStatus } from './settings/connection';
+import { connectionPage, connectionStatus, connectionHealth } from './settings/connection';
+import { CONNECTION_SETTINGS } from '../zotero-backend';
 import type { SettingsContext } from './settings/context';
 import { NotePreviewSession } from './settings/note-preview';
 import { annotationNotesPage, citationNotesPage, commentNotesPage, compilationsPage } from './settings/notes';
@@ -30,6 +31,7 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
     return [
       { type: 'group', items: [
         connectionPage(ctx),
+        ...connectionHealth(ctx),
         connectionStatus(ctx),
         { name: 'Template variables', desc: 'Open the template variables reference in a separate window.', render: setting => {
           setting.addButton(button => button.setButtonText('Template variables').onClick(() => { void this.owner.openTemplateFields(); }));
@@ -68,7 +70,7 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
         if (key === `${prefix}SearchEngine` && value === 'snapshot' && this.owner.settings[`${prefix}ReferenceMode`] === 'everything') values[`${prefix}ReferenceMode`] = 'titleCreatorYear';
       }
       await this.patch(values);
-      if (['connectionMethod', 'databaseLibrary', 'endpoint', 'annotationWorkbenchReferenceMode', 'annotationWorkbenchSearchEngine', 'referenceWorkbenchReferenceMode', 'referenceWorkbenchSearchEngine', 'commentWorkbenchReferenceMode', 'commentWorkbenchSearchEngine', 'attachmentWorkbenchReferenceMode', 'attachmentWorkbenchSearchEngine'].includes(key)) this.update();
+      if ([...CONNECTION_SETTINGS, 'annotationWorkbenchReferenceMode', 'annotationWorkbenchSearchEngine', 'referenceWorkbenchReferenceMode', 'referenceWorkbenchSearchEngine', 'commentWorkbenchReferenceMode', 'commentWorkbenchSearchEngine', 'attachmentWorkbenchReferenceMode', 'attachmentWorkbenchSearchEngine'].includes(key)) this.update();
     } catch (error) {
       new Notice(`Could not save settings: ${errorMessage(error)}`);
       this.update();
@@ -93,7 +95,7 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
       }
       throw error;
     }
-    if ('connectionMethod' in values || 'databaseLibrary' in values || 'endpoint' in values) this.owner.connectionStatus = '';
+    if (CONNECTION_SETTINGS.some(key => key in values)) this.owner.invalidateConnection();
     this.context.previews.invalidate();
   }
 }

@@ -66,6 +66,15 @@ Optional SQLite loading uses Node's `getBuiltinModule`: Obsidian evaluates the
 plugin as CommonJS without a dynamic-import callback. The snapshot tests exercise
 that evaluation environment and the missing-SQLite error.
 
+`ZoteroBackend` in `src/zotero-backend.ts` selects read adapters and supplies the
+shared HTTP write client. Workbenches, settings, templates, and exports obtain
+their readers through this service. Auto selects a detected database or falls
+back to HTTP; HTTP API forces HTTP reads. Live Zotero search and write preparation
+also go through the service and use HTTP. Keep adapter construction in this
+module, preserve one write queue per endpoint, and never write to Zotero SQLite.
+Connection checks must distinguish database reads from HTTP write availability
+and must not request write authorization or mutate records.
+
 For reports, include plugin and Obsidian versions, installer/Electron/Node
 versions, operating system, connection method, reproduction steps, and a small
 redacted fixture where possible. Do not attach a real Zotero database or private

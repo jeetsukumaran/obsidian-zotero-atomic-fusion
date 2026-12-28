@@ -1,4 +1,6 @@
-import { searchRunningZotero } from '../src/workbench/zotero-search';
+import { ZoteroBackend } from '../src/zotero-backend';
+import type { Catalog, Settings } from '../src/types';
+import type { ReferenceMode } from '../src/workbench/reference-search';
 import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
@@ -7,11 +9,16 @@ import { projectAnnotationCatalog } from '../src/workbench/model';
 import { searchWorkbench, type WorkbenchQuery } from '../src/workbench/query';
 import { projectReferences } from '../src/workbench/reference-search';
 import { matchText, parseSearch } from '../src/workbench/text-search';
-import { ZoteroClient, type HttpResponse } from '../src/zotero';
+import { ZoteroClient, type HttpRequest, type HttpResponse } from '../src/zotero';
 import { fixture, MemoryVault } from './fixtures';
 
 const query: WorkbenchQuery = { text: 'lewis', rules: [], join: 'all' };
 const response = (items: unknown): HttpResponse => ({ status: 200, headers: {}, text: JSON.stringify(items) });
+
+function searchRunningZotero(catalog: Catalog, settings: Settings, http: HttpRequest, text: string, mode: ReferenceMode, library?: string) {
+  const backend = new ZoteroBackend(http, () => ({ settings, device: { profileDirectory: '', dataDirectory: '', readMode: 'auto' } }));
+  return backend.search(catalog, settings, text, mode, library);
+}
 
 async function sample() {
   const settings = defaultSettings();

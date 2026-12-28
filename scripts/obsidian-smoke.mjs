@@ -206,8 +206,8 @@ if (process.env.OBSIDIAN_TYPED_NOTES_ONLY === '1') {
   await writeFile(join(destination, 'data.json'), JSON.stringify({ noteTypesPath: 'Types', schemaSource: 'standalone',
     propertyNames: { noteType: 'content-type', title: 'title' }, pathMappings: [['.*', 'Typed']], filenameMappings: [['.*', '{{ title }}']] }));
 }
-// Leave the connection method unset so HTTP fixture reads exercise the installation default.
-await writeFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), JSON.stringify({ endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
+// Fixture-only HTTP mode avoids discovering a real Zotero library on this machine.
+await writeFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), JSON.stringify({ connectionMethod: 'http', endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify(process.env.OBSIDIAN_TYPED_NOTES_ONLY === '1' ? [pluginID, 'typed-note-workflows'] : [pluginID]));
 await writeFile(join(vault, '.obsidian/app.json'), JSON.stringify({ showInlineTitle: false, propertiesInDocument: 'hidden', alwaysUpdateLinks: true }));
 await writeFile(join(profile, 'obsidian.json'), JSON.stringify({ vaults: { smoke: { path: vault, ts: Date.now(), open: true } } }));
@@ -246,7 +246,14 @@ try {
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
   expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
-  if (process.env.OBSIDIAN_METADATA_NOTES_ONLY === '1') {
+  if (process.env.OBSIDIAN_CONNECTION_ONLY === '1') {
+    const database = createDatabaseFixture(join(data, 'zotero.sqlite')); database.close();
+    const { verifyConnections } = await import('./connection-smoke.mjs');
+    await verifyConnections({ page, context, pluginID, data, artifacts, checks, offline: value => { dropAPIConnections = value; }, writeControls, mutations });
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    await writeFile(join(artifacts, 'connection-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_METADATA_NOTES_ONLY === '1') {
     const { verifyMetadataNotes } = await import('./metadata-notes-smoke.mjs');
     await verifyMetadataNotes({ page, context, pluginID, vault, artifacts, checks, records });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
@@ -1310,7 +1317,7 @@ try {
   // A library remains selectable when it has no collections.
   databaseWriter.exec('DELETE FROM collectionItems WHERE collectionID = 11; DELETE FROM collections WHERE collectionID = 11');
   await page.evaluate(async ({ id, zoteroProfile }) => {
-    const plugin = window.app.plugins.plugins[id]; plugin.settings.connectionMethod = 'database';
+    const plugin = window.app.plugins.plugins[id]; plugin.settings.connectionMethod = 'auto';
     plugin.settings.annotationsBase = 'database-annotations'; plugin.settings.zoteroDataDirectory = '';
     plugin.device.profileDirectory = zoteroProfile; await plugin.saveDevice(); await plugin.saveSettings();
     await plugin.session.refresh();

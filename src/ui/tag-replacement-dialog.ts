@@ -103,14 +103,14 @@ export class TagReplacementDialog extends Modal {
     this.status.removeClass('zaf-error'); this.status.setText('Loading Zotero tags…');
     const generation = this.generation;
     try {
-      if (this.owner.session.needsRefresh || !this.owner.session.snapshot && !this.owner.libraries.length && this.owner.settings.connectionMethod === 'database') await this.owner.session.refresh();
+      if (this.owner.session.needsRefresh || !this.owner.session.snapshot && !this.owner.libraries.length && this.owner.settings.connectionMethod === 'auto') await this.owner.session.refresh();
       if (this.closed || generation !== this.generation) return;
       if (this.tagSelection.tags) this.tags = this.tagSelection.tags;
       else {
         const snapshot = this.owner.session.snapshot;
         const libraries = new Map([...(snapshot?.catalog.items ?? []).flatMap(record => record.library ? [record.library] : []),
           ...snapshot?.catalog.tagLibraries?.map(entry => entry.library) ?? []].map(library => [libraryKey(library, ''), library]));
-        if (!libraries.size && this.owner.settings.connectionMethod === 'database') {
+        if (!libraries.size && this.owner.settings.connectionMethod === 'auto') {
           for (const choice of this.owner.libraries) {
             if (this.owner.settings.databaseLibrary !== 'all' && this.owner.settings.databaseLibrary !== choice.value) continue;
             const library = { type: choice.value === 'user' ? 'user' as const : 'group' as const, id: choice.value === 'user' ? 0 : Number(choice.value.slice(6)), name: choice.name };
