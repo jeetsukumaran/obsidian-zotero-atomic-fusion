@@ -1,8 +1,8 @@
 import { buildTagRecords } from './workbench/tags';
 import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
-import { evaluateNoteMatches } from './note-expression-evaluator';
-import { compileMetadataNoteFilters, validateMetadataNoteSettings, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
+import { evaluateNoteMatches, evaluateNoteReplacement } from './note-expression-evaluator';
+import { compileMetadataNoteFilters, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
 import { parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
@@ -32,6 +32,7 @@ export interface MetadataNotePlan {
   id: string;
   kind: MetadataNoteKind;
   path: string;
+  baseDirectory: string;
   title: string;
   scope: Record<string, unknown>;
   body: string;
@@ -192,11 +193,18 @@ export class MetadataNotes {
     const scope = (read: (name: string) => Promise<string>) => ({ ...input, [noteField]: {
       title: () => read('title'), vaultNotePath: () => read('path'),
     } });
+    const renderField = (field: MetadataNoteExpressionField, read: (name: string) => Promise<string>): Promise<string> => {
+      const expression = settings[`${field}Expression`];
+      if (expression.mode === 'regex') return evaluateNoteReplacement(node.kind === 'tag' ? node.name : stringValue(collection?.fullPathName), expression, signal);
+      return field === 'baseDirectory' ? this.templates.renderText(settings.baseDirectory, scope(read))
+        : this.templates.renderTextSource(settings[`${field}Source`], settings[`${field}Template`], settings[`${field}TemplatePath`], scope(read));
+    };
     const { read } = derivedFields({
       title: async read => {
-        const title = (mappedTitle ?? await this.templates.renderTextSource(settings.titleSource, settings.titleTemplate, settings.titleTemplatePath, scope(read))).trim();
+        const title = (mappedTitle ?? await renderField('title', read)).trim();
         validateTitle(title); return title;
       },
+      baseDirectory: async read => resolveVaultFolder(await renderField('baseDirectory', read)),
       path: async read => {
         if (settings.creationMode === 'typed-note-workflows') {
           const title = await read('title'), key = JSON.stringify([noteType, title]);
@@ -207,16 +215,17 @@ export class MetadataNotes {
           this.destinationTypes.set(preparedNote.path, noteType);
           return preparedNote.path;
         }
-        const base = resolveVaultFolder(await this.templates.renderText(settings.baseDirectory, scope(read)));
-        return resolveVaultPath(await this.templates.renderTextSource(settings.filenameSource, settings.filenameTemplate, settings.filenameTemplatePath, scope(read)),
+        const base = await read('baseDirectory');
+        return resolveVaultPath(await renderField('filename', read),
           base, 'md', maxFilenameLength, settings.filenameAutoSanitize);
       },
     });
     const title = await read('title'), path = await read('path');
+    const baseDirectory = settings.creationMode === 'template' ? await read('baseDirectory') : path.slice(0, Math.max(0, path.lastIndexOf('/')));
     this.checkCancelled(signal);
     const resolved = { ...input, [noteField]: { title, vaultNotePath: path } };
     const typeAssignment = noteType ? { property: propertyName(client!.getNoteTypePropertyName()), value: noteType } : undefined;
-    const plan: MetadataNotePlan = { node, id: node.id, kind: node.kind, path, title, scope: resolved, body: '', bodyPrepared: false, properties: {},
+    const plan: MetadataNotePlan = { node, id: node.id, kind: node.kind, path, baseDirectory, title, scope: resolved, body: '', bodyPrepared: false, properties: {},
       propertyRules: [], settings, typeAssignment, preparedNote };
     return options.content === false ? plan : this.content(plan, processing, signal);
   }

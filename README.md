@@ -240,6 +240,50 @@ inherit Reference data from an arbitrarily chosen member. A relationship with a
 particular Citation, Annotation, or Comment note provides that record's context
 for its link property and display title.
 
+### Directory, filename, and title expressions
+
+Open **Edit** beside **Base directory**, **Filename template**, or **Title
+template**, then choose **Template** or **Regular expression**. Each field has
+its own choice, pattern, replacement, and flags. Switching modes retains the
+other mode's values; Restore defaults resets only the field being edited.
+Template mode retains the existing LiquidJS controls, including vault template
+files for filenames and titles.
+
+Regex mode transforms the raw `tag.name` for Tag notes or
+`collection.fullPathName` for Collection notes. The full collection path includes
+all parent names separated by `/`. Enter a JavaScript regex without `/`
+delimiters. Replacement strings support `$1`, `$2`, `$<name>`, `$&`, and `$$`
+for a literal dollar sign. Use `i` to ignore case and `g` to replace every match.
+Unmatched text remains unchanged; anchor with `^` and `$` when replacing the
+whole input. Replacement output is literal text, so Liquid expressions in that
+output are not evaluated.
+
+For the tag `~Subject > Network science :textbook`, choose Regular expression
+for all three fields and use the pattern
+`^~(?<category>[^ ]+) > (?<name>.+?) :.*$` with these replacements:
+
+| Field | Replacement | Result |
+| --- | --- | --- |
+| Base directory | `Topics/$<category>` | `Topics/Subject` |
+| Filename template | `$<name>` | `Network science.md` |
+| Title template | `$<name>` | `Network science` |
+
+The note is written to `Topics/Subject/Network science.md`. For the collection
+path `Ecology/Island biogeography`, the pattern
+`^(?<category>[^/]+)/(?<name>.*)$` with the same replacements produces
+`Topics/Ecology/Island biogeography.md`, titled `Island biogeography`.
+
+Live previews use the selected library record and the same plan used for note
+creation and relationship links. Normal path validation and filename
+sanitization apply after replacement. An empty base directory uses the vault
+root; empty filenames and titles report errors. A pattern that does not match
+keeps the original input. Use **Mapping filters** or **Matching rules and
+captures** to exclude inputs instead.
+
+With Typed Note Workflows, the title still supports either expression type;
+that plugin supplies the directory and filename. An explicit title in a
+note-type mapping retains precedence over the configured title expression.
+
 ### Mapping filters
 
 Each note type's **Mapping filters** page has independently enabled inclusion

@@ -4,7 +4,6 @@ import { MetadataNotes, type MetadataNotePlan, type MetadataNode } from '../../m
 import { evaluateNoteMatches } from '../../note-expression-evaluator';
 import { renderNote } from '../../note';
 import { ObsidianStore } from '../../obsidian-store';
-import { resolveVaultFolder } from '../../paths';
 import { PropertyProcessing } from '../../property-processing';
 import { Templates } from '../../templates';
 import { isObject, stringValue, type TemplateSource } from '../../types';
@@ -54,43 +53,69 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     if (field === 'type') return note.typeAssignment ? `${note.typeAssignment.property}: ${note.typeAssignment.value}` : 'No note type assigned.';
     if (field === 'filename') return note.path;
     if (field === 'title') return note.title;
-    if (field === 'baseDirectory') return draft.creationMode === 'template'
-      ? resolveVaultFolder(await templates.renderText(draft.baseDirectory, note.scope)) || '(vault root)'
-      : note.path.includes('/') ? note.path.slice(0, note.path.lastIndexOf('/')) : '(vault root)';
+    if (field === 'baseDirectory') return note.baseDirectory || '(vault root)';
     if (draft.creationMode !== 'template') return `Supplied by the “${note.typeAssignment?.value ?? draft.noteType}” note type. Typed Note Workflows does not expose a body preview.`;
     return templates.renderTextSource(draft.bodySource, draft.bodyTemplate, draft.bodyTemplatePath, note.scope);
   };
-  const field = (name: string, field: 'filename' | 'title' | 'body'): SettingDefinitionRender => ({
-    name, desc: preview(read()[`${field}Source`] === 'file' ? read()[`${field}TemplatePath`] : read()[`${field}Template`]),
+  type EditableField = 'baseDirectory' | 'filename' | 'title' | 'body';
+  const fieldSettings = (settings: MetadataNoteSettings, field: EditableField): Partial<MetadataNoteSettings> => ({
+    ...(field === 'baseDirectory' ? { baseDirectory: settings.baseDirectory } : {
+      [`${field}Source`]: settings[`${field}Source`], [`${field}Template`]: settings[`${field}Template`],
+      [`${field}TemplatePath`]: settings[`${field}TemplatePath`],
+    }),
+    ...(field === 'body' ? {} : { [`${field}Expression`]: settings[`${field}Expression`] }),
+    ...(field === 'filename' ? { filenameAutoSanitize: settings.filenameAutoSanitize } : {}),
+  });
+  const field = (name: string, field: EditableField): SettingDefinitionRender => ({
+    name, desc: field !== 'body' && read()[`${field}Expression`].mode === 'regex'
+      ? `Regular expression: ${preview(read()[`${field}Expression`].pattern)}`
+      : field === 'baseDirectory' ? 'Vault-relative folder or LiquidJS template. Edit to use a regular expression.'
+        : preview(read()[`${field}Source`] === 'file' ? read()[`${field}TemplatePath`] : read()[`${field}Template`]),
+    aliases: field === 'body' ? ['LiquidJS'] : ['LiquidJS', 'regex', 'regular expression', 'replacement'],
     render: setting => {
       const binding = bindPreview(ctx, setting.infoEl, () => result(field), `${name} result`);
+      if (field === 'baseDirectory' && read().baseDirectoryExpression.mode === 'template') setting.addText(input => {
+        input.inputEl.setAttribute('aria-label', 'Base directory');
+        input.setValue(read().baseDirectory).onChange(value => run(ctx, () => save({ ...read(), baseDirectory: value }, false)));
+      });
       setting.addButton(button => button.setButtonText('Edit').onClick(() => {
         new SettingsEditor(ctx.owner.app, `${label} note ${name.toLowerCase()}`, read(), {
-          defaults: () => {
-            const defaults = defaultMetadataNoteSettings(kind);
-            return { ...read(), [`${field}Source`]: defaults[`${field}Source`], [`${field}Template`]: defaults[`${field}Template`],
-              [`${field}TemplatePath`]: defaults[`${field}TemplatePath`], ...(field === 'filename' ? { filenameAutoSanitize: defaults.filenameAutoSanitize } : {}) };
-          },
+          defaults: () => ({ ...read(), ...fieldSettings(defaultMetadataNoteSettings(kind), field) }),
           render: (container, draft, validate) => {
             const editor = container.createDiv();
             const output = bindPreview(ctx, container, () => result(field, draft), 'Predicted result');
             container.createEl('p', { cls: 'setting-item-description', text: `Using the selected library ${kind}. Change Preview input on the settings page to try another.` });
             const change = (): void => { validate(); output.refresh(); };
-            const source = editor.createDiv(), value = editor.createDiv();
-            const renderValue = (): void => {
-              value.empty();
-              if (draft[`${field}Source`] === 'file') textField(value, 'Template note path', draft[`${field}TemplatePath`], text => { draft[`${field}TemplatePath`] = text; change(); }, 'Vault-relative path or Liquid template.');
-              else textField(value, 'Template text', draft[`${field}Template`], text => { draft[`${field}Template`] = text; change(); }, `Use ${kind}.name${kind === 'collection' ? ', collection.fullPathName' : ''}, match.groups, and match.values.`, field === 'body' ? 12 : 4);
+            const mode = editor.createDiv(), fields = editor.createDiv();
+            const renderFields = (): void => {
+              fields.empty();
+              if (field !== 'body' && draft[`${field}Expression`].mode === 'regex') {
+                const expression = draft[`${field}Expression`];
+                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'tag' ? 'tag.name (the raw Zotero tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. A nonmatch keeps the original input. Replacement results are not evaluated as Liquid.` });
+                textField(fields, 'Regex pattern', expression.pattern, value => { expression.pattern = value; change(); }, 'JavaScript regular expression without / delimiters. Use ^ and $ to match the entire input.', 3);
+                textField(fields, 'Replacement', expression.replacement, value => { expression.replacement = value; change(); }, 'Use $1, $2, $<name>, $& or $$ for a literal $. Empty replacement removes the match.', 3);
+                textField(fields, 'Regex flags', expression.flags, value => { expression.flags = value; change(); }, 'For example, i ignores case; g replaces every match.');
+              } else if (field === 'baseDirectory') {
+                textField(fields, 'Template text', draft.baseDirectory, value => { draft.baseDirectory = value; change(); }, 'Vault-relative folder or LiquidJS template. Blank uses the vault root.', 4);
+              } else {
+                const source = fields.createDiv(), value = fields.createDiv();
+                const renderValue = (): void => {
+                  value.empty();
+                  if (draft[`${field}Source`] === 'file') textField(value, 'Template note path', draft[`${field}TemplatePath`], text => { draft[`${field}TemplatePath`] = text; change(); }, 'Vault-relative path or Liquid template.');
+                  else textField(value, 'Template text', draft[`${field}Template`], text => { draft[`${field}Template`] = text; change(); }, `Use ${kind}.name${kind === 'collection' ? ', collection.fullPathName' : ''}, match.groups, and match.values.`, field === 'body' ? 12 : 4);
+                };
+                selectField(source, 'Template source', draft[`${field}Source`], { inline: 'Inline text', file: 'Note in this vault' }, value => { draft[`${field}Source`] = value as TemplateSource; renderValue(); change(); });
+                renderValue();
+              }
             };
-            selectField(source, 'Template source', draft[`${field}Source`], { inline: 'Inline text', file: 'Note in this vault' }, value => { draft[`${field}Source`] = value as TemplateSource; renderValue(); change(); });
-            renderValue();
+            if (field !== 'body') selectField(mode, 'Expression type', draft[`${field}Expression`].mode, { template: 'Template', regex: 'Regular expression' }, value => {
+              draft[`${field}Expression`].mode = value as 'template' | 'regex'; renderFields(); change();
+            });
+            renderFields();
             if (field === 'filename') toggleField(editor, 'Auto-sanitize result', draft.filenameAutoSanitize, value => { draft.filenameAutoSanitize = value; change(); }).setDesc('Clean filename characters after rendering. Slashes remain folder separators; .md is added automatically.');
             return output.dispose;
           },
-          validate: draft => validateMetadataNoteSettings(draft, kind), save: draft => save({ ...read(),
-            [`${field}Source`]: draft[`${field}Source`], [`${field}Template`]: draft[`${field}Template`],
-            [`${field}TemplatePath`]: draft[`${field}TemplatePath`], ...(field === 'filename' ? { filenameAutoSanitize: draft.filenameAutoSanitize } : {}),
-          }),
+          validate: draft => validateMetadataNoteSettings(draft, kind), save: draft => save({ ...read(), ...fieldSettings(draft, field) }),
         }).open();
       }));
       return binding.dispose;
@@ -151,14 +176,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
         }
       } },
       ...(template ? [
-        { name: 'Base directory', desc: 'Vault-relative folder or LiquidJS template.', render: setting => {
-          const binding = bindPreview(ctx, setting.infoEl, () => result('baseDirectory'), 'Base directory result');
-          setting.addText(input => {
-            input.inputEl.setAttribute('aria-label', 'Base directory');
-            input.setValue(read().baseDirectory).onChange(value => run(ctx, () => save({ ...read(), baseDirectory: value }, false)));
-          });
-          return binding.dispose;
-        } } satisfies SettingDefinitionRender,
+        field('Base directory', 'baseDirectory'),
         field('Filename template', 'filename'),
       ] : [typedSettings, suppliedField('Base directory', 'baseDirectory'), suppliedField('Filename template', 'filename')]),
     ] },

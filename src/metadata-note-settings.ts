@@ -17,10 +17,27 @@ export interface NoteExpression {
   replacements: { name: string; replacement: string }[];
 }
 
+export interface NoteTextExpression {
+  mode: 'template' | 'regex';
+  pattern: string;
+  replacement: string;
+  flags: string;
+}
+
+export type MetadataNoteExpressionField = 'baseDirectory' | 'filename' | 'title';
+export const METADATA_NOTE_EXPRESSION_FIELDS = { baseDirectory: 'Base directory', filename: 'Filename', title: 'Title' } as const;
+
+function defaultTextExpression(): NoteTextExpression {
+  return { mode: 'template', pattern: '^([\\s\\S]*)$', replacement: '$1', flags: '' };
+}
+
 export interface MetadataNoteSettings {
   filters: TargetFilters;
   creationMode: 'template' | 'typed-note-workflows';
   baseDirectory: string;
+  baseDirectoryExpression: NoteTextExpression;
+  filenameExpression: NoteTextExpression;
+  titleExpression: NoteTextExpression;
   filenameSource: TemplateSource;
   filenameTemplate: string;
   filenameTemplatePath: string;
@@ -47,6 +64,7 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
   return {
     filters: { inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } },
     creationMode: 'template', baseDirectory: kind === 'tag' ? 'Sources/Tags' : 'Sources/Collections',
+    baseDirectoryExpression: defaultTextExpression(), filenameExpression: defaultTextExpression(), titleExpression: defaultTextExpression(),
     filenameSource: 'inline', filenameTemplate: kind === 'tag' ? '{{ tag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}',
     filenameTemplatePath: '', filenameAutoSanitize: true,
     titleSource: 'inline', titleTemplate: `{{ ${kind}.name }}`, titleTemplatePath: '',
@@ -103,6 +121,19 @@ export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kin
     if (!['inline', 'file'].includes(settings[field])) throw new Error(`Choose inline text or a vault file for ${field}.`);
   }
   if (typeof settings.filenameAutoSanitize !== 'boolean' || typeof settings.preserveUnmanagedFields !== 'boolean') throw new Error('Metadata note switches must be true or false.');
+  for (const field of Object.keys(METADATA_NOTE_EXPRESSION_FIELDS) as MetadataNoteExpressionField[]) {
+    const expression = settings[`${field}Expression`];
+    const label = `${kind === 'tag' ? 'Tag' : 'Collection'} note ${METADATA_NOTE_EXPRESSION_FIELDS[field].toLowerCase()}`;
+    if (!isObject(expression) || !['template', 'regex'].includes(expression.mode)
+      || typeof expression.pattern !== 'string' || typeof expression.replacement !== 'string' || typeof expression.flags !== 'string') {
+      throw new Error(`${label}: choose a template or regular expression with text pattern, replacement, and flags.`);
+    }
+    if (expression.mode === 'regex' && (field === 'title' || settings.creationMode === 'template')) {
+      if (!expression.pattern.trim()) throw new Error(`${label}: enter a regular expression.`);
+      try { new RegExp(expression.pattern, expression.flags); }
+      catch (error) { throw new Error(`${label}: invalid regular expression or flags (${String(error)}).`); }
+    }
+  }
   const expression = settings.expression;
   if (!isObject(expression) || !['template', 'regex'].includes(expression.mode) || !['name', 'fullPathName'].includes(expression.input)
     || typeof expression.pattern !== 'string' || typeof expression.flags !== 'string' || !Array.isArray(expression.replacements)) throw new Error('Choose a supported note expression.');

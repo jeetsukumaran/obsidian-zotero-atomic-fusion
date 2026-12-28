@@ -52,6 +52,23 @@ describe('Typed Note Workflows metadata-note creation', () => {
     expect(plan.preparedNote!.create).toHaveBeenCalledOnce();
   });
 
+  it.each(['tag', 'collection'] as const)('uses a regex title for native %s preparation and ignores inactive destination expressions', async kind => {
+    const state = setup(), settings = state.settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
+    settings.creationMode = 'typed-note-workflows'; settings.noteType = 'Concept';
+    settings.titleExpression = { mode: 'regex', pattern: '^([\\s\\S]*)$', replacement: 'Topic $1', flags: '' };
+    settings.baseDirectoryExpression = { mode: 'regex', pattern: '[', replacement: 'unused', flags: '' };
+    settings.filenameExpression = { mode: 'regex', pattern: '[', replacement: 'unused', flags: '' };
+    const index = buildMetadataNodes(state.catalog, state.settings);
+    const node = kind === 'tag' ? index.tags[0]! : index.collections.find(node => node.key === 'COLLECT2')!;
+    const title = kind === 'tag' ? `Topic ${node.name}` : 'Topic Ecology/Island biogeography';
+    const plan = await state.notes.plan(node);
+    expect(plan).toMatchObject({ title, path: `Native/${title}.md` });
+    expect(state.client.prepareNote).toHaveBeenCalledExactlyOnceWith({ noteType: 'Concept', title });
+    expect(state.vault.writes).toBe(0);
+    settings.creationMode = 'template';
+    await expect(state.notes.plan(node)).rejects.toThrow('base directory: invalid regular expression');
+  });
+
   it('updates existing native destinations without calling native creation or replacing their body', async () => {
     const state = setup(), plan = (await state.notes.plan(state.nodes[0]!))!;
     state.vault.files.set(plan.path, '---\nmanual: retained\n---\nExisting body');

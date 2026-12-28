@@ -19,6 +19,12 @@ creation, custom capture naming, and the `reference-tag-notes` and
   body templates. Native creation uses Typed Note Workflows for the destination
   and initial body, with summaries in the same sections. Title stays editable
   under Content. Properties, matching rules, and mapping filters are common.
+- Base directory, filename, and title each select Template or Regular expression
+  independently. Regex mode uses the raw tag name or full collection path and
+  retains unmatched input. Replacements support JavaScript captures and remain
+  literal text. Each editor retains inactive values and resets only its own
+  field. Native creation still supplies paths; its configured title supports
+  either mode, with explicit mapping titles retaining precedence.
 - `templateNoteType` stores Template's optional type assignment; `noteType` stores
   the native fixed type. `validateTypedNoteSettings` selects and validates only
   the active method's configured type, and `MetadataNotes.plan` consumes that
@@ -69,6 +75,12 @@ creation, custom capture naming, and the `reference-tag-notes` and
 `MetadataNotes` in `src/metadata-notes.ts` resolves Tag and Collection identities,
 members, templates, native preparation, shared-path conflicts, and metadata-note
 writes. `metadata-note-settings.ts` supplies and validates their settings.
+`MetadataNotes.plan` renders each field through its selected expression mode
+and returns the resolved base directory for settings previews. The previews
+must not rerender that directory independently. `evaluateNoteReplacement` in
+`note-expression-evaluator.ts` adapts field replacements to `evaluateNoteMatches`
+and its existing cancellable worker. Path validation and sanitization remain in
+`paths.ts`; replacement results never become Liquid template text.
 
 `NoteOperations` in `src/note-operations.ts` resolves operation roots, direct
 relationships, destination scheduling, collision checks, writes, and final link
@@ -84,6 +96,14 @@ links during reconciliation. Forward and backlink controls are independent.
 template reads. It no longer discovers or loads shared profiles.
 
 ## Verification
+
+The field-expression revision passes `npm run check` on Node 26.15.1, including
+all 901 unit tests, and the README HTML build. The isolated Obsidian 1.16.2
+metadata-note smoke run passes with no renderer errors; both settings pages
+and the narrow regex editor screenshots were inspected. Logs are
+`/tmp/zaf-regex-check.log`, `/tmp/zaf-regex-docs.log`, and
+`/tmp/zaf-regex-obsidian.log`. Application artifacts are in
+`/tmp/zaf-obsidian-smoke-7PXfy8/artifacts/`.
 
 The preceding creation-tab and mapping-filter revision passed all 749 unit tests, source
 and CSS lint, type checking, query-engine checks, and the production build.
@@ -117,6 +137,15 @@ field previews, mapping-filter editing, and filtered note creation. They also ve
 the three Metadata pages belong to
 their own group, rather than Notes, and capture the Metadata group on the home
 screen. Passing helper tests alone is insufficient.
+
+Field-expression regressions in `tests/metadata-note-expressions.test.ts` cover
+all combinations of directory, filename, and title modes for both note kinds,
+direct and linked creation, raw collection hierarchy, literal replacements,
+nonmatches, invalid expressions, cancellation, empty output, and path validation.
+`tests/typed-note-workflows.test.ts` covers regex titles with native destinations.
+`scripts/metadata-notes-smoke.mjs` exercises all six editors, cancellation,
+validation, retained values, defaults, selected library records, narrow dialogs,
+and actual creation at the previewed paths in an isolated vault.
 
 The new relationship ledger is `note-relationships.json`, schema version 2.
 Obsolete shared-profile configuration and tracking files are not imported.

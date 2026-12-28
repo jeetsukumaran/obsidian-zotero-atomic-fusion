@@ -409,4 +409,108 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(await exists('Sources/Collections/Island biogeography.md')).toBe(false);
   await expect(collectionButton).toBeVisible();
   checks.push('Collection sidebar actions respect Collection mapping filters during direct creation while retaining the collection in the sidebar.');
+
+  for (const [kind, key, selected, pattern, category, title] of [
+    ['tag', 'tagNotes', '~Concept > islands : supports', '^~(?<category>[^ ]+) > (?<name>.+?) :.*$', 'Concept', 'islands'],
+    ['collection', 'collectionNotes', 'Ecology/Island biogeography', '^(?<category>[^/]+)/(?<name>.*)$', 'Ecology', 'Island biogeography'],
+  ]) {
+    const before = await saved();
+    await page.evaluate(async ({ id, key }) => {
+      const plugin = window.app.plugins.plugins[id], settings = plugin.settings[key];
+      settings.filters = { inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } };
+      settings.expression.mode = 'template';
+      settings.titleSource = 'inline'; settings.titleTemplate = key === 'tagNotes' ? '{{ tag.name }}' : '{{ collection.name }}';
+      settings.filenameSource = 'inline'; settings.filenameTemplate = key === 'tagNotes' ? '{{ tag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}';
+      await plugin.saveSettings(); plugin.settingsTab.update();
+    }, { id: pluginID, key });
+    await page.evaluate(id => { window.app.setting.open(); window.app.setting.openTabById(id); }, pluginID);
+    await expect.poll(async () => {
+      for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) return true;
+      return false;
+    }).toBe(true);
+    for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) ui = candidate;
+    ui.setDefaultTimeout(15000); await ui.setViewportSize({ width: 1300, height: 1000 });
+    await home(); await row(kind === 'tag' ? 'Tag notes' : 'Collection notes').click();
+    await selectPreview(ui, selected);
+    for (const [name, field, replacement, expected] of [
+      ['Base directory', 'baseDirectory', 'Regex/$<category>', `Regex/${category}`],
+      ['Filename template', 'filename', '$<name>', `Regex/${category}/${title}.md`],
+      ['Title template', 'title', '$<name>', title],
+    ]) {
+      const prior = (await saved())[key];
+      await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
+      await editor().getByLabel('Expression type', { exact: true }).selectOption('regex');
+      await editor().getByLabel('Regex pattern', { exact: true }).fill('[');
+      await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+      await editor().getByLabel('Regex pattern', { exact: true }).fill(pattern);
+      await editor().getByLabel('Replacement', { exact: true }).fill(replacement);
+      await editor().getByLabel('Regex flags', { exact: true }).fill('ii');
+      await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+      await editor().getByLabel('Regex flags', { exact: true }).fill('');
+      await expect(editor().getByLabel('Predicted result', { exact: true })).toHaveText(expected);
+      await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+      expect((await saved())[key]).toEqual(prior);
+      await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
+      await editor().getByLabel('Expression type', { exact: true }).selectOption('regex');
+      await editor().getByLabel('Regex pattern', { exact: true }).fill(pattern);
+      await editor().getByLabel('Replacement', { exact: true }).fill(replacement);
+      await expect(editor().getByLabel('Predicted result', { exact: true })).toHaveText(expected);
+      if (field === 'filename') {
+        await ui.setViewportSize({ width: 780, height: 720 });
+        const button = await editor().getByRole('button', { name: 'Save', exact: true }).boundingBox();
+        expect(button.y + button.height).toBeLessThanOrEqual(720);
+        expect(await editor().evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        await ui.screenshot({ path: join(artifacts, `${kind}-regex-filename-narrow.png`) });
+        await ui.setViewportSize({ width: 1300, height: 1000 });
+      }
+      await save();
+      await expect(row(name).getByLabel(`${name} result`, { exact: true })).toHaveText(expected);
+      expect((await saved())[key][`${field}Expression`]).toEqual({ mode: 'regex', pattern, replacement, flags: '' });
+      for (const other of ['baseDirectory', 'filename', 'title'].filter(other => other !== field)) {
+        expect((await saved())[key][`${other}Expression`]).toEqual(prior[`${other}Expression`]);
+      }
+      await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
+      await editor().getByLabel('Expression type', { exact: true }).selectOption('template');
+      await editor().getByLabel('Expression type', { exact: true }).selectOption('regex');
+      await expect(editor().getByLabel('Regex pattern', { exact: true })).toHaveValue(pattern);
+      await expect(editor().getByLabel('Replacement', { exact: true })).toHaveValue(replacement);
+      await editor().getByRole('button', { name: 'Restore defaults', exact: true }).click();
+      await expect(editor().getByLabel('Expression type', { exact: true })).toHaveValue('template');
+      await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+      expect((await saved())[key][`${field}Expression`].mode).toBe('regex');
+    }
+    await expect(row('Body template').getByLabel('Body template result')).toContainText(`# ${title}`);
+    await row('Preview input').scrollIntoViewIfNeeded();
+    await ui.screenshot({ path: join(artifacts, `${kind}-regex-settings.png`), animations: 'disabled' });
+    if (kind === 'tag') {
+      await selectPreview(ui, '~Method > natural experiment : compares populations');
+      await expect(row('Base directory').getByLabel('Base directory result')).toHaveText('Regex/Method');
+      await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Regex/Method/natural experiment.md');
+      await expect(row('Title template').getByLabel('Title template result')).toHaveText('natural experiment');
+      await selectPreview(ui, selected);
+    }
+    expect((await saved())[kind === 'tag' ? 'collectionNotes' : 'tagNotes']).toEqual(before[kind === 'tag' ? 'collectionNotes' : 'tagNotes']);
+    if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
+    await page.evaluate(async ({ id, kind, selected }) => {
+      const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+      plugin.settings.noteRelationships = plugin.settings.noteRelationships.map(row => ({ ...row, forwardLink: false, createDestination: false, backlink: false }));
+      if (kind === 'tag') plugin.metadataNoteActions.tags([{ name: selected, library: snapshot.catalog.annotations[0].raw.annotation.library }], snapshot);
+      else { const collection = snapshot.catalog.collections.find(item => item.key === 'COLLECT2'); plugin.metadataNoteActions.collection(`${collection.library.type}-${collection.library.id}:${collection.key}`, snapshot); }
+    }, { id: pluginID, kind, selected });
+    const create = page.locator('.zaf-settings-editor:visible').last();
+    await expect(create).toContainText('1 selected notes');
+    await create.getByRole('button', { name: 'Create notes', exact: true }).click();
+    await expect(create).toHaveCount(0);
+    await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
+    const path = `Regex/${category}/${title}.md`;
+    await expect.poll(() => exists(path)).toBe(true);
+    expect((await frontmatter(path)).title).toBe(title);
+    expect(await readFile(join(vault, path), 'utf8')).toContain(`# ${title}`);
+    await page.evaluate(async ({ id, key, settings, relationships }) => {
+      const plugin = window.app.plugins.plugins[id]; plugin.settings[key] = settings; plugin.settings.noteRelationships = relationships;
+      await plugin.saveSettings();
+    }, { id: pluginID, key, settings: before[key], relationships: before.noteRelationships });
+  }
+  checks.push('Tag and Collection base directory, filename, and title regex modes independently validate, preview, persist, cancel, retain drafts, and create the exact previewed notes. Narrow editors and changing library records are covered.');
+
 }
