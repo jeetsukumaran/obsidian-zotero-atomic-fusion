@@ -58,3 +58,19 @@ export function createDatabaseFixture(path: string): DatabaseSync {
   `);
   return db;
 }
+
+/** Zotero can mark only the Reference as deleted while retaining unmarked descendants. */
+export function addTrashedReferenceFixture(db: DatabaseSync): void {
+  db.exec(`
+    INSERT INTO itemTypesCombined VALUES (4,'note');
+    INSERT INTO items(itemID,itemTypeID,libraryID,key) VALUES
+      (101,1,1,'TRASHREF'),(102,2,1,'TRASHPDF'),(103,3,1,'TRASHANN'),
+      (104,4,1,'TRASHNOT'),(105,2,1,'TRASHIMG');
+    INSERT INTO itemAttachments VALUES
+      (102,101,0,'application/pdf','storage:trashed.pdf'),
+      (105,104,4,'image/png','storage:embedded.png');
+    INSERT INTO itemAnnotations(itemID,parentItemID,type,text) VALUES (103,102,1,'Trashed highlight');
+    INSERT INTO itemNotes VALUES (104,101,'<p>Trashed child note</p>');
+    INSERT INTO deletedItems VALUES (101);
+  `);
+}

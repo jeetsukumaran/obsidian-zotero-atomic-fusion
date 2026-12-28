@@ -7,7 +7,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { buildCatalog } from './catalog';
 import { openSnapshot } from './database-snapshot';
-import { stringValue, type Catalog, type DatabaseReadMode, type Fields, type LibraryChoice, type Settings, type ZoteroRecord, type ZoteroSource, type QueryContent } from './types';
+import { libraryKey, stringValue, type Catalog, type DatabaseReadMode, type Fields, type LibraryChoice, type Settings, type ZoteroRecord, type ZoteroSource, type QueryContent } from './types';
 import type { ZoteroLocation } from './zotero-profile';
 
 type Row = Record<string, SQLOutputValue>;
@@ -29,6 +29,23 @@ export interface DatabaseRecords {
   collections: ZoteroRecord[];
   libraries: LibraryChoice[];
   tagLibraries: import('./types').TagLibrary[];
+}
+
+/** Match Zotero.Search._deletedItemsSQL: a trashed ancestor hides its descendants too. */
+function excludeTrashedItems(items: Map<number, ZoteroRecord>): void {
+  const children = new Map<string, ZoteroRecord[]>(), pending: ZoteroRecord[] = [];
+  for (const item of items.values()) {
+    if (item.data.deleted) pending.push(item);
+    if (typeof item.data.parentItem !== 'string' || !item.data.parentItem) continue;
+    const parent = libraryKey(item.library, item.data.parentItem);
+    const siblings = children.get(parent) ?? [];
+    siblings.push(item); children.set(parent, siblings);
+  }
+  for (let index = 0; index < pending.length; index++) {
+    const item = pending[index]!;
+    if (!items.delete(item.local!.itemID)) continue;
+    for (const child of children.get(libraryKey(item.library, item.key)) ?? []) pending.push(child);
+  }
 }
 
 /** Follow Zotero.Item.toJSON(): source fields only, with type-specific members. */
@@ -137,6 +154,9 @@ export function readDatabaseRecords(db: DatabaseSync, scope: string): DatabaseRe
     const values = relations[predicate] as string[] | undefined;
     relations[predicate] = [...(values ?? []), String(row.object)];
   }
+  // Resolve all parents first so removed ancestors cannot turn their children into standalone References.
+  // Genuine missing parents and cycles stay available for catalog diagnostics.
+  excludeTrashedItems(items);
   const collections = new Map<number, ZoteroRecord>();
   // Zotero hides an entire deleted branch, even when a descendant has no deletion marker.
   const deleted = hasTable('deletedCollections') ? `WHERE c.collectionID NOT IN (

@@ -79,7 +79,7 @@ if (process.env.OBSIDIAN_SNAPSHOT_ONLY === '1') {
   collections.splice(0, collections.length, ...large.collections);
 }
 await build({ entryPoints: ['tests/database-fixture.ts'], outfile: join(temporary, 'database-fixture.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [fixtureWorkers] });
-const { createDatabaseFixture } = createRequire(import.meta.url)(join(temporary, 'database-fixture.cjs'));
+const { createDatabaseFixture, addTrashedReferenceFixture } = createRequire(import.meta.url)(join(temporary, 'database-fixture.cjs'));
 await writeFile(join(data, 'cache/library/ANNOT002.png'), png);
 const mutations = [];
 const writeControls = { remember: true, grant: false, authorizationRequests: 0, rejectAuthorizations: 0, retryAfter: 2, batches: [] };
@@ -271,7 +271,8 @@ try {
     await writeFile(join(artifacts, 'snapshot-progress-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_CONNECTION_ONLY === '1') {
-    const database = createDatabaseFixture(join(data, 'zotero.sqlite')); database.close();
+    const database = createDatabaseFixture(join(data, 'zotero.sqlite'));
+    addTrashedReferenceFixture(database); database.close();
     const { verifyConnections } = await import('./connection-smoke.mjs');
     await verifyConnections({ page, context, pluginID, data, artifacts, checks, offline: value => { dropAPIConnections = value; }, writeControls, mutations, editorReads,
       holdCatalog: () => {

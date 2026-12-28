@@ -75,6 +75,13 @@ module, preserve one write queue per endpoint, and never write to Zotero SQLite.
 Connection checks must distinguish database reads from HTTP write availability
 and must not request write authorization or mutate records.
 
+Database ingestion excludes trashed items and their descendants after resolving
+parent relationships, matching the visibility rules in Zotero's
+[`Zotero.Search._deletedItemsSQL`](https://github.com/zotero/zotero/blob/main/chrome/content/zotero/xpcom/data/search.js).
+Do not remove parents alone, promote their children to standalone References,
+or suppress genuine orphan diagnostics. Library boundaries and attachment-stored
+notes must retain their existing ownership semantics.
+
 Full catalog reads from the local HTTP API use pages of up to 1000 items or
 collections. Better BibTeX citation-key lookups use batches of up to 1000 keys.
 Keep pagination version checks, duplicate detection, and incremental progress

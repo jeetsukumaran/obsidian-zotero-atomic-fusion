@@ -33,7 +33,7 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
     await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].busy, pluginID)).toBe(false);
     for (const candidate of context.pages()) {
       const details = candidate.locator('.modal').filter({ has: candidate.locator('.modal-title').getByText('Connection details', { exact: true }) });
-      if (await details.isVisible()) await details.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(details).not.toBeVisible();
     }
   };
   const connect = async () => {
@@ -63,6 +63,11 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   await expect(status('Read connection')).toContainText('Local database · Working');
   await expect(status('Write connection')).toContainText('Local HTTP API · Reachable');
   await expect(status('Write connection')).toContainText('permission is checked');
+  expect(await page.evaluate(id => {
+    const catalog = window.app.plugins.plugins[id].session.snapshot.catalog;
+    return { annotations: catalog.annotations.length, warnings: catalog.warnings,
+      includesTrashed: catalog.items.some(item => item.key.startsWith('TRASH')) };
+  }, pluginID)).toEqual({ annotations: 3, warnings: [], includesTrashed: false });
   await screenshot('connection-auto-database.png');
   await row('Connection').click();
   await expect(row('Read mode')).toBeVisible();
@@ -129,6 +134,7 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   expect(mutations).toEqual([]);
   checks.push('Auto database reads, forced HTTP reads, missing-database HTTP fallback, and independent HTTP write failure/recovery render on the main settings page at wide and narrow widths.');
   checks.push('Connection checks neither request Zotero write permission nor modify fixture records.');
+  checks.push('Database connection excludes a trashed Reference and its unmarked descendants, retains all live annotations, and opens no misleading Connection details dialog.');
   checks.push('Compact connection summary shows configured mode, scope, endpoint, immediate loading feedback, and independent read/write status.');
   checks.push('Connect / refresh populates the shared snapshot: opening and editing Tag notes and opening Citation notes makes no further catalog requests; background status updates preserve input focus.');
 }
