@@ -37,6 +37,9 @@ await Promise.all([mkdir(join(vault, '.obsidian/plugins'), { recursive: true }),
 await build({ entryPoints: ['tests/fixtures.ts'], outfile: join(temporary, 'fixtures.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [fixtureWorkers] });
 const { fixture, png, schema } = createRequire(import.meta.url)(join(temporary, 'fixtures.cjs'));
 const { records, collections } = fixture();
+if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
+  records.find(record => record.key === 'ANNOT001').data.annotationText = `${'a'.repeat(119)}\\lambda = 1`;
+}
 records.push({ ...structuredClone(records[0]), key: 'NOANNOT1', data: { itemType: 'book', title: 'Lewis without annotations', creators: [{ name: 'Lewis', creatorType: 'author' }], tags: [], collections: [] } });
 if (process.env.OBSIDIAN_TAGS_ONLY === '1') {
   for (const record of records.slice(0, 4)) record.data.tags = [{ tag: 'Topic/A' }, { tag: 'topic/a', type: 1 }];
@@ -256,7 +259,13 @@ try {
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
   expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
-  if (process.env.OBSIDIAN_RELATIONSHIPS_ONLY === '1') {
+  if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
+    const { verifyCitationPaths } = await import('./citation-paths-smoke.mjs');
+    await verifyCitationPaths({ page, pluginID, vault, artifacts, checks });
+    expect(errors).toEqual([]);
+    await writeFile(join(artifacts, 'citation-paths-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_RELATIONSHIPS_ONLY === '1') {
     const { verifyNoteRelationshipControls } = await import('./note-relationship-controls-smoke.mjs');
     await verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks });
     expect(errors).toEqual([]);

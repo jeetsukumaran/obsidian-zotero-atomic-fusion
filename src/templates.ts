@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { scalarText } from './scalar-text';
-import { Context, filters, Liquid, toPromise } from 'liquidjs';
+import { Context, filters, Liquid, toPromise, toValue } from 'liquidjs';
 import { listItems, propertyText, propertyValue, validateBacklinkProperty } from './properties';
 import { TemplateValue } from './template-value';
 import { AnnotationContentEmitter, combinedHighlightImageComment, type AnnotationContent } from './annotation-content';
@@ -42,7 +42,10 @@ export class Templates {
       },
     });
     this.liquid.registerFilter('sanitizeFilepath', sanitizeFilepath);
-    this.liquid.registerFilter('sanitizeFilename', sanitizeFilename);
+    this.liquid.registerFilter('sanitizeFilename', (value: unknown, maxLength?: unknown) => {
+      const limit: unknown = toValue(maxLength);
+      return sanitizeFilename(value, limit === null ? null : limit === undefined ? undefined : Number(limit));
+    });
     // eslint-disable-next-line @typescript-eslint/no-base-to-string -- Template filters accept custom stringifiable values, including ReferenceDate.
     this.liquid.registerFilter('clip', (value: unknown, size = 80) => Array.from(String(value ?? '')).slice(0, Math.max(0, Number(size))).join('').trim());
     // eslint-disable-next-line @typescript-eslint/no-base-to-string -- Preserve custom Liquid value stringification and array composition.

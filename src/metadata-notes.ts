@@ -219,7 +219,7 @@ export class MetadataNotes {
         return resolveVaultPath(await renderField('filename', read),
           base, 'md', maxFilenameLength, settings.filenameAutoSanitize);
       },
-    });
+    }, `${node.kind === 'tag' ? 'Tag' : 'Collection'} note ${JSON.stringify(node.name)} (${node.libraryIdentity}${node.key ? `, ${node.key}` : ''})`);
     const title = await read('title'), path = await read('path');
     const baseDirectory = settings.creationMode === 'template' ? await read('baseDirectory') : path.slice(0, Math.max(0, path.lastIndexOf('/')));
     this.checkCancelled(signal);

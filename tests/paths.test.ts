@@ -42,6 +42,11 @@ describe('filepath sanitization', () => {
   it('replaces separators when a single filename is required', () => {
     expect(sanitizeFilename(' .~: A/B\\C  D ')).toBe('A-B-C  D');
     expect(sanitizeFilename('ab/cd', 3)).toBe('ab-');
+    expect(sanitizeFilename(`${'é'.repeat(120)}/ratio\\`, null)).toBe(`${'é'.repeat(120)}-ratio-`);
+  });
+
+  it.each(['folder/', 'folder\\'])('reports the rendered filename and base for a trailing separator: %j', path => {
+    expect(() => resolveVaultPath(path, 'Notes', 'md')).toThrow(`Rendered path: ${JSON.stringify(path)}; base directory: "Notes"`);
   });
 
   it.each(['~name', '-name', '.name', 'folder/ name ', 'folder/name~value'])('rejects %j when automatic sanitization is disabled', path => {

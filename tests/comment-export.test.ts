@@ -61,6 +61,17 @@ it('detects destination collisions and circular templates before writing notes',
   await expect(exporter.destination(input.comments[0]!)).rejects.toThrow('Circular');
 });
 
+it('keeps slash and backslash text in one Comment filename component without truncating its title', async () => {
+  const input = itemFixture(), vault = new MemoryVault();
+  const comment = input.comments[0]!;
+  const title = `${'a'.repeat(100)}/ratio\\`;
+  comment.comment.note = `<p>${title}</p>`;
+  const destination = await new CommentExporter(vault, input.settings, input.catalog, input.source).destination(comment);
+  expect(destination.title).toBe(title);
+  expect(destination.path.split('/')).toHaveLength(4);
+  expect(destination.path).toContain(`__${'a'.repeat(100)}-ratio-.md`);
+});
+
 it('copies only images owned by the Comment, reports missing images, and embeds clipboard images without writes', async () => {
   const input = itemFixture(), vault = new MemoryVault();
   const directory = await mkdtemp(join(tmpdir(), 'zaf-comment-')); directories.push(directory);

@@ -34,6 +34,22 @@ function classifierSettings() {
 }
 
 describe('first-class metadata notes', () => {
+  it.each(['tag', 'collection'] as const)('identifies a failing related %s filename expression during citation generation', async kind => {
+    const state = setup();
+    const options = state.settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
+    options.filenameExpression = { mode: 'regex', pattern: '.*', replacement: 'invalid/', flags: '' };
+    state.settings.noteRelationships = defaultNoteRelationships().map(row => ({ ...row,
+      forwardLink: false, backlink: false, createDestination: row.origin === 'citation' && row.destination === kind }));
+    const result = await new NoteOperations(state.vault, state.settings, state.catalog)
+      .execute([{ kind: 'citation', context: state.catalog.references[0]! }]);
+    const error = result.errors.join('\n');
+    expect(error).toContain(kind === 'tag' ? 'Tag note "islands"' : 'Collection note "Island biogeography"');
+    expect(error).toContain('path:');
+    expect(error).toContain('Rendered path: "invalid/"');
+    expect(error).toContain(`base directory: "${options.baseDirectory}"`);
+    expect(state.vault.writes).toBe(0);
+  });
+
   it('loads independent Template defaults and only current settings fields', () => {
     const defaults = defaultSettings();
     expect(defaults.tagNotes.creationMode).toBe('template');

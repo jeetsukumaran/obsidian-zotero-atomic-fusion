@@ -189,12 +189,16 @@ dialog. Property templates remain configurable.
 The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
 
 ```liquid
-{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading }}
+{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}
 ```
 
 Filename and asset-path editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering. Both `/` and `\` separate folders, including separators supplied by template values; repeated separators collapse to `/`. Invalid characters, including `~` and `:`, become `-`. Leading dots, hyphens, and whitespace are trimmed after replacement, as are trailing dots and whitespace. Internal spaces are preserved, including repeated spaces. Components emptied by cleanup become `untitled`.
 
 The explicit `sanitizeFilepath` filter applies the same component cleanup and preserves folder separators. For example, ` .Folder//~Name: title ` becomes `Folder/Name- title`. Use `sanitizeFilename` when a value must become one filename component; this filter replaces separators with `-`. With automatic sanitization disabled, invalid component names report an error. Vault destinations reject `.` and `..` path components and operating-system drive or UNC paths. Neither mode writes into hidden folders: automatic sanitization trims leading dots, while disabling it rejects those names.
+
+The default Annotation and Comment filename templates use `sanitizeFilename: null` for their heading or title. This keeps slashes and LaTeX backslashes inside one filename component without truncating that value. It also prevents a heading clipped at a backslash from becoming a path with an empty filename. The note heading and title retain their original text.
+
+Citation-note creation also resolves the related notes enabled in **Links and related notes**. A failure in one of those destinations stops planning before notes are written. Destination errors identify the affected note and derived field; path-validation errors include the rendered path and base directory. Check that note type's filename template or expression when the error reports a trailing folder separator.
 
 Note settings use a **Preview input** selected from your loaded Zotero library.
 The field previews and template editors share that selection; use **Reload
@@ -208,7 +212,7 @@ File templates and their includes are read from the vault; unavailable files or
 invalid templates show an error. A preview illustrates the selected record's
 output and does not check for existing destination files or collisions.
 
-Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter defaults to an 80-byte limit per component; `sanitizeFilepath: 120` changes that limit to 120 bytes per component. `sanitizeFilename` accepts the same limit for its single component. Neither filter splits UTF-8 characters. **Restore defaults** loads the simplified templates and enabled sanitizer into the editor; **Save** applies the draft.
+Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter defaults to an 80-byte limit per component; `sanitizeFilepath: 120` changes that limit to 120 bytes per component. `sanitizeFilename` accepts the same limit for its single component, or `null` to leave it unlimited. Neither filter splits UTF-8 characters. **Restore defaults** loads the default templates and enabled sanitizer into the editor; **Save** applies the draft.
 
 ## Tag and Collection notes
 

@@ -84,7 +84,7 @@ describe('library-context previews and path sanitization', () => {
     const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
     const before = JSON.stringify(example);
     const preview = await previewTemplate('filename', settings, vault, example);
-    expect(preview.rendered).toBe('lovelace2024/lovelace2024__ATTACH01__00012|000001__Diversity: isolation matters?');
+    expect(preview.rendered).toBe('lovelace2024/lovelace2024__ATTACH01__00012|000001__Diversity- isolation matters-');
     expect(preview.result).toBe('Sources/Notes/lovelace2024/lovelace2024__ATTACH01__00012-000001__Diversity- isolation matters-.md');
     expect(vault.writes).toBe(0);
     const result = await new AnnotationExporter(vault, settings, async () => []).export([example.annotation]);

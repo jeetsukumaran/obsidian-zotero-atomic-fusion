@@ -195,6 +195,13 @@ describe('Typed Note Workflows metadata-note creation', () => {
     expect(state.vault.writes).toBe(0);
   });
 
+  it('preserves cancellation during native destination preparation when adding template diagnostics', async () => {
+    const state = setup(), cancelled = new MetadataNoteCreationCancelled();
+    state.client.prepareNote = async () => { throw cancelled; };
+    await expect(state.notes.plan(state.nodes[0]!)).rejects.toBe(cancelled);
+    expect(state.vault.writes).toBe(0);
+  });
+
   it('protects the native type property from configured rows', async () => {
     const state = setup(); state.settings.tagNotes.properties = [{ name: 'fileClass', type: 'text', template: 'Wrong' }];
     await expect(state.notes.plan(state.nodes[0]!, new PropertyProcessing('stop'))).rejects.toThrow('assigned note type');

@@ -1,13 +1,14 @@
 import { resolveVaultFolder, resolveVaultPath } from './paths';
 import type { Templates } from './templates';
-import { stringValue, type CommentContext, type AnnotationContext, type NoteLinkContext, type ReferenceContext, type Settings } from './types';
+import { errorMessage, stringValue, type CommentContext, type AnnotationContext, type NoteLinkContext, type ReferenceContext, type Settings } from './types';
 import { parseReferenceDate } from './reference-date';
+import { MetadataNoteCreationCancelled } from './typed-note-workflows';
 
 type Renderer = Pick<Templates, 'renderText' | 'renderTextTemplate'>;
 type ReadField = (name: string) => Promise<string>;
 
 /** Resolve actual template dependencies, including file templates, without retaining promises in contexts. */
-export function derivedFields(definitions: Record<string, (read: ReadField) => Promise<string>>) {
+export function derivedFields(definitions: Record<string, (read: ReadField) => Promise<string>>, description: string) {
   const values = new Map<string, string>();
   const read = async (name: string, chain: string[]): Promise<string> => {
     if (chain.includes(name)) throw new Error(`Circular note-template dependency: ${[...chain, name].join(' → ')}`);
@@ -15,9 +16,14 @@ export function derivedFields(definitions: Record<string, (read: ReadField) => P
     if (cached !== undefined) return cached;
     const definition = definitions[name];
     if (!definition) throw new Error(`Unknown note-template field: ${name}`);
-    const value = await definition(next => read(next, [...chain, name]));
-    values.set(name, value);
-    return value;
+    try {
+      const value = await definition(next => read(next, [...chain, name]));
+      values.set(name, value);
+      return value;
+    } catch (error) {
+      if (error instanceof MetadataNoteCreationCancelled || error instanceof Error && error.name === 'AbortError') throw error;
+      throw new Error(`${description}, ${name}: ${errorMessage(error)}`, { cause: error });
+    }
   };
   return { read: (name: string) => read(name, []), values };
 }
@@ -51,7 +57,7 @@ function citationNoteResolution(renderer: Renderer, settings: Settings, input: N
     'citationNote.vaultNotePath': async read => resolveVaultPath(
       await renderer.renderTextTemplate('citationNoteFilename', settings, scope(read)),
       await read('citationNotesBase'), 'md', settings.maxFilenameLength, settings.citationNoteFilenameAutoSanitize),
-  });
+  }, `Citation note for Reference ${context.zt.referenceKey}`);
   return {
     scope: () => scope(read),
     context: (): ReferenceContext => ({ ...context, citationNotesBase: values.get('citationNotesBase'), citationNote: {
@@ -83,7 +89,7 @@ function annotationResolution(renderer: Renderer, settings: Settings, context: A
     'annotation.vaultNotePath': async read => resolveVaultPath(
       await renderer.renderTextTemplate('filename', settings, scope(read)),
       await read('annotationsBase'), 'md', settings.maxFilenameLength, settings.filenameAutoSanitize),
-  });
+  }, `Annotation note ${stringValue(context.annotation.key)} (Reference ${context.zt.referenceKey || 'unavailable'})`);
   const prepare = async (): Promise<AnnotationContext> => {
     const blockID = await read('zt.blockID');
     const heading = await read('annotation.heading');
@@ -113,7 +119,7 @@ function commentResolution(renderer: Renderer, settings: Settings, input: Commen
     commentsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.commentsBase, scope(read))),
     'comment.vaultNotePath': async read => resolveVaultPath(await renderer.renderTextTemplate('commentFilename', settings, scope(read)),
       await read('commentsBase'), 'md', settings.maxFilenameLength, settings.commentFilenameAutoSanitize),
-  });
+  }, `Comment note ${input.comment.key} (Reference ${input.zt.referenceKey})`);
   return { scope: () => scope(read), destination: async () => {
     const title = await read('comment.title'), path = await read('comment.vaultNotePath'), commentsBase = await read('commentsBase');
     const citationNoteDestination = await citationNote.destination();

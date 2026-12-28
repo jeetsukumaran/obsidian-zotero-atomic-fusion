@@ -5,6 +5,7 @@ import { defaultSettings, loadSettings } from '../src/defaults';
 import { parseNote } from '../src/note';
 import { CitationNoteExporter, citationNoteTargets } from '../src/citation-notes';
 import { fixture, MemoryVault } from './fixtures';
+import { Templates } from '../src/templates';
 
 const properties = (text: string): Record<string, unknown> => parse(text.split('---\n')[1]!);
 
@@ -19,6 +20,48 @@ function setup() {
 }
 
 describe('citation notes', () => {
+  it.each([false, true])('creates related annotations when a math heading is clipped at a backslash (createOnly=%s)', async createOnly => {
+    const settings = defaultSettings(), vault = new MemoryVault();
+    settings.importImages = false;
+    const { records, collections } = fixture(settings);
+    // The 120-character heading ends at the first character of a LaTeX command.
+    const prefix = 'a'.repeat(119);
+    records[2]!.data.annotationText = `${prefix}\\lambda = 1`;
+    const catalog = buildCatalog(records, collections, settings);
+    const result = await new CitationNoteExporter(vault, settings).export(catalog.references, { catalog, createOnly });
+    expect(result.errors).toEqual([]);
+    const citation = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const annotation = `Sources/Notes/lovelace2024/lovelace2024__ATTACH01__00012-000001__${prefix}-.md`;
+    expect(vault.exists(citation)).toBe(true);
+    expect(vault.exists(annotation)).toBe(true);
+    expect(properties(await vault.read(citation))['reference-annotations']).toContain(`[[${annotation.slice(0, -3)}]]`);
+    expect(properties(await vault.read(annotation))['reference-citation-note']).toContain(`[[${citation.slice(0, -3)}]]`);
+  });
+
+  it('identifies the related annotation, mapping, and rendered path when a custom filename is invalid', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault();
+    settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';
+    const { catalog } = fixture(settings);
+    const result = await new CitationNoteExporter(vault, settings).export(catalog.references, { catalog });
+    const error = result.errors.join('\n');
+    expect(error).toContain('Annotation note ANNOT001');
+    expect(error).toContain('PARENT01');
+    expect(error).toContain('annotation.vaultNotePath');
+    expect(error).toContain('"lovelace2024/ANNOT001/"');
+    expect(error).toContain('"Sources/Notes"');
+    expect(error).toContain('empty filename');
+    expect(vault.writes).toBe(0);
+  });
+
+  it('retains the failing nested field when a filename depends on an invalid citation destination', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault();
+    settings.citationNotesBase = '../outside';
+    settings.filenameTemplate = '{{ citationNote.vaultNotePath }}';
+    const { catalog } = fixture(settings);
+    await expect(new Templates(vault, settings).annotationDestination(catalog.annotations[0]!, settings))
+      .rejects.toThrow(/Annotation note ANNOT001[\s\S]*citationNotesBase[\s\S]*cannot traverse/);
+  });
+
   it('creates one note per parent reference with the requested defaults and no annotation assets', async () => {
     const { exporter, contexts, vault } = setup();
     const result = await exporter().export(contexts());

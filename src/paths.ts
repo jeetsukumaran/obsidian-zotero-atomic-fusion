@@ -32,9 +32,9 @@ function normalizePathSeparators(path: string): string {
   return path.replace(/[/\\]+/g, '/');
 }
 
-/** Sanitize one filename, replacing separators and limiting UTF-8 bytes. */
-export function sanitizeFilename(value: unknown, maxLength = 80): string {
-  return cleanFilepathComponent(value, filenameByteLimit(maxLength));
+/** Sanitize one filename; null leaves byte limiting to the final destination. */
+export function sanitizeFilename(value: unknown, maxLength: number | null = 80): string {
+  return cleanFilepathComponent(value, maxLength === null ? null : filenameByteLimit(maxLength));
 }
 
 /** Sanitize each path component, preserving separators and limiting each component's UTF-8 bytes. */
@@ -48,31 +48,36 @@ export function sanitizeFilepath(value: unknown, maxLength = 80): string {
 
 /** Leading '/' is vault-rooted. Reject traversal before any sanitization. */
 export function resolveVaultPath(rendered: string, base = '', extension = '', maxFilenameLength: number | null = null, autoSanitize = true): string {
+  const invalid = (message: string): never => {
+    throw new Error(`${message} Rendered path: ${JSON.stringify(rendered)}; base directory: ${JSON.stringify(base)}.`);
+  };
   const rawPath = rendered.trim();
   if (/^[a-z]:/i.test(rawPath) || rawPath.startsWith('\\\\') || rawPath.includes('\0')) {
-    throw new Error('Use vault paths, not operating-system paths.');
+    invalid('Use vault paths, not operating-system paths.');
   }
   const path = normalizePathSeparators(rawPath);
-  if (!path || path === '/') throw new Error('The path template rendered an empty filename or folder.');
+  if (!path || path === '/') invalid('The path template rendered an empty filename or folder.');
   const joined = normalizePathSeparators(path.startsWith('/') ? path.slice(1) : [base.trim(), path].filter(Boolean).join('/'));
   const parts = joined.split('/');
   if (parts.some(part => part.trim() === '..' || part.trim() === '.')) {
-    throw new Error('Paths cannot traverse parent folders or contain dot segments.');
+    invalid('Paths cannot traverse parent folders or contain dot segments.');
   }
-  if (parts.some(part => !part)) throw new Error('Paths cannot contain empty folder names.');
+  if (parts.some(part => !part)) invalid(path.endsWith('/')
+    ? 'The filename template or expression ends with a folder separator, leaving an empty filename. Use sanitizeFilename for text that must stay in one filename component.'
+    : 'Paths cannot contain empty folder names. Check the base directory and filename template or expression.');
   const cleaned = parts.map(part => {
     const clean = cleanFilepathComponent(part);
-    if (!autoSanitize && clean !== part) throw new Error(`Invalid filename or folder: ${part}. Enable Auto-sanitize result or update the template.`);
+    if (!autoSanitize && clean !== part) invalid(`Invalid filename or folder: ${part}. Enable Auto-sanitize result or update the template.`);
     return autoSanitize ? clean : part;
   });
   let filename = cleaned.pop()!;
   if (extension && !filename.toLowerCase().endsWith(`.${extension.toLowerCase()}`)) filename += `.${extension}`;
   if (maxFilenameLength !== null) {
-    if (!Number.isSafeInteger(maxFilenameLength) || maxFilenameLength < 1) throw new Error('Maximum filename length must be a positive integer or left blank.');
+    if (!Number.isSafeInteger(maxFilenameLength) || maxFilenameLength < 1) invalid('Maximum filename length must be a positive integer or left blank.');
     const suffix = extension ? filename.slice(-extension.length - 1) : '';
     const remaining = maxFilenameLength - new TextEncoder().encode(suffix).length;
     const stem = trimBytes(filename.slice(0, filename.length - suffix.length), remaining).replace(/[.\s]+$/g, '');
-    if (!stem) throw new Error(`Maximum filename length (${maxFilenameLength}) is too small to preserve the extension and a filename character.`);
+    if (!stem) invalid(`Maximum filename length (${maxFilenameLength}) is too small to preserve the extension and a filename character.`);
     filename = stem + suffix;
   }
   return [...cleaned, filename].join('/');
