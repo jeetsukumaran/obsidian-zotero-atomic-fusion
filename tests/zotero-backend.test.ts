@@ -165,7 +165,7 @@ describe('shared Zotero backend', () => {
   it('rejects the complete connection check if settings change after reads finish but before the HTTP probe finishes', async () => {
     let finish!: (response: HttpResponse) => void;
     const { backend, settings } = await databaseSetup(() => new Promise(resolve => { finish = resolve; }));
-    const pending = backend.checkConnection(settings);
+    const pending = backend.checkConnection(async () => (await backend.source(settings)).loadCatalog());
     const rejected = expect(pending).rejects.toThrow('settings changed');
     await vi.waitFor(() => expect(backend.readStatus.state).toBe('working'));
     settings.connectionMethod = 'http'; backend.reset();

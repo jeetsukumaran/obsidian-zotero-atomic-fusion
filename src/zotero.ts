@@ -56,7 +56,7 @@ export class ZoteroClient {
     }
   }
 
-  private async list(resource: 'items' | 'collections', search?: { text: string; mode: string }): Promise<ZoteroRecord[]> {
+  private async list(resource: 'items' | 'collections', search?: { text: string; mode: string }, progress?: (count: number) => void): Promise<ZoteroRecord[]> {
     const records: ZoteroRecord[] = [];
     const seen = new Set<string>();
     let version: string | undefined;
@@ -75,6 +75,7 @@ export class ZoteroClient {
         seen.add(record.key);
         records.push(record);
       }
+      progress?.(records.length);
       if (payload.length < 100) return records;
     }
   }
@@ -83,8 +84,18 @@ export class ZoteroClient {
     return this.list('items', { text, mode });
   }
 
-  async loadCatalog(): Promise<Catalog> {
-    const [items, collections] = await Promise.all([this.list('items'), this.list('collections')]);
+  async loadCatalog(progress: (message: string) => void = () => {}): Promise<Catalog> {
+    const counts = { items: 0, collections: 0 };
+    const loaded = (resource: 'items' | 'collections', count: number): void => {
+      counts[resource] = count;
+      progress(`Loading library: ${counts.items} Zotero items, ${counts.collections} collections received…`);
+    };
+    progress('Loading Zotero items and collections…');
+    const [items, collections] = await Promise.all([
+      this.list('items', undefined, count => loaded('items', count)),
+      this.list('collections', undefined, count => loaded('collections', count)),
+    ]);
+    progress('Loading item-type metadata…');
     const queryFields = new Set<string>();
     const queryFieldsByType: Record<string, string[]> = {};
     const queryFieldMappings: Record<string, Record<string, string>> = {};
@@ -110,9 +121,10 @@ export class ZoteroClient {
     }
     const warnings: string[] = [];
     if (this.settings.betterBibtex) {
-      try { await this.addCitationKeys(items); }
+      try { await this.addCitationKeys(items, progress); }
       catch (error) { warnings.push(`Better BibTeX: ${errorMessage(error)} Citation Key fields in Extra and filename fallbacks remain available.`); }
     }
+    progress('Preparing library snapshot…');
     const catalog = buildCatalog(items, collections, this.settings);
     catalog.queryFields = [...queryFields];
     catalog.queryFieldsByType = queryFieldsByType; catalog.queryFieldMappings = queryFieldMappings;
@@ -129,11 +141,12 @@ export class ZoteroClient {
     return [{ library, colors: parseTagColors(data.value) }];
   }
 
-  private async addCitationKeys(items: ZoteroRecord[]): Promise<void> {
+  private async addCitationKeys(items: ZoteroRecord[], progress: (message: string) => void): Promise<void> {
     if (this.settings.libraryType === 'group' && !/^\d+$/.test(this.settings.betterBibtexLibraryID)) {
       throw new Error('Set the group’s local Better BibTeX library ID to retrieve citation keys.');
     }
     const parents = items.filter(item => !['annotation', 'attachment', 'note'].includes(scalarText(item.data.itemType)));
+    progress(`Loading citation keys: 0 / ${parents.length}…`);
     for (let start = 0; start < parents.length; start += 100) {
       const batch = parents.slice(start, start + 100);
       const keys = batch.map(item => this.settings.betterBibtexLibraryID ? `${this.settings.betterBibtexLibraryID}:${item.key}` : item.key);
@@ -146,6 +159,7 @@ export class ZoteroClient {
         const matches = Object.entries(payload.result).filter(([key, value]) => (key === item.key || key.endsWith(`:${item.key}`)) && typeof value === 'string');
         if (matches.length === 1) item.citationKey = matches[0]![1] as string;
       }
+      progress(`Loading citation keys: ${start + batch.length} / ${parents.length}…`);
     }
   }
 

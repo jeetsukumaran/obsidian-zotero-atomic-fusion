@@ -24,6 +24,7 @@ export class NotePreviewSession {
   private metadata: { tags: MetadataNode[]; collections: MetadataNode[] } = { tags: [], collections: [] };
   private readonly choices = new Map<PreviewNoteKind, NotePreviewSelection[]>();
   private readonly selected = new Map<PreviewNoteKind, string>();
+  private readonly scopes = new Map<PreviewNoteKind, { settings: string; promise: Promise<object> }>();
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribe: () => void;
   private loading?: Promise<void>;
@@ -32,6 +33,7 @@ export class NotePreviewSession {
     this.unsubscribe = owner.session.subscribe(() => {
       if (owner.session.snapshot && owner.session.snapshot !== this.snapshot) this.adopt(owner.session.snapshot);
       if (owner.session.refreshing) this.status = 'loading';
+      else if (!this.loading && owner.session.needsRefresh) { this.status = 'idle'; this.error = ''; }
       else if (!this.loading && this.snapshot && !owner.session.needsRefresh) { this.status = 'ready'; this.error = ''; }
       this.publish();
     });
@@ -42,12 +44,12 @@ export class NotePreviewSession {
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   dispose(): void { this.unsubscribe(); this.listeners.clear(); }
   /** Re-render fields after settings change while retaining the library snapshot and selection. */
-  invalidate(): void { this.publish(); }
+  invalidate(): void { this.scopes.clear(); this.publish(); }
   options(kind: PreviewNoteKind): readonly NotePreviewSelection[] { return this.choices.get(kind) ?? []; }
   selection(kind: PreviewNoteKind): NotePreviewSelection | undefined { return this.options(kind).find(option => option.id === this.selected.get(kind)); }
   select(kind: PreviewNoteKind, id: string): void {
     if (!this.options(kind).some(option => option.id === id)) throw new Error(`The selected ${labels[kind]} record is no longer in the loaded library.`);
-    this.selected.set(kind, id); this.publish();
+    this.selected.set(kind, id); this.scopes.delete(kind); this.publish();
   }
 
   async ensure(): Promise<void> {
@@ -89,6 +91,17 @@ export class NotePreviewSession {
   async scope(kind: PreviewNoteKind, settings: Settings = this.owner.settings): Promise<object> {
     await this.ensure();
     if (!this.selection(kind)) throw new Error(`No ${labels[kind]} are available in the loaded Zotero library. Refresh the library or choose another note kind.`);
+    const key = JSON.stringify(settings), pending = this.scopes.get(kind);
+    if (pending?.settings === key) return pending.promise;
+    // Fields share in-flight preparation, then release it so later renders reread vault templates.
+    const promise = this.prepareScope(kind, structuredClone(settings)).finally(() => {
+      if (this.scopes.get(kind)?.promise === promise) this.scopes.delete(kind);
+    });
+    this.scopes.set(kind, { settings: key, promise });
+    return promise;
+  }
+
+  private async prepareScope(kind: PreviewNoteKind, settings: Settings): Promise<object> {
     const vault = new ObsidianStore(this.owner.app);
     if (kind === 'tag' || kind === 'collection') {
       const notes = new MetadataNotes(vault, new Templates(vault, settings), settings, {
@@ -103,6 +116,7 @@ export class NotePreviewSession {
   }
 
   private adopt(snapshot: WorkbenchSnapshot): void {
+    this.scopes.clear();
     const catalog = snapshot.catalog;
     this.comments = catalog.comments ?? projectItemContexts(catalog, snapshot.settings).comments;
     this.metadata = buildMetadataNodes(catalog, snapshot.settings);

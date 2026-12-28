@@ -45,6 +45,7 @@ export function bindPreview(ctx: SettingsContext, container: HTMLElement, render
     void (async () => {
       try {
         await ctx.previews.ensure();
+        if (!active || current !== revision || !root.isConnected) return;
         const value = await render();
         if (!active || current !== revision || !root.isConnected) return;
         output.setText(value || '(empty)'); status.empty();

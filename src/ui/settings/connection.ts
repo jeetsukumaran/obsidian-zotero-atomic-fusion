@@ -5,26 +5,61 @@ import { run, toggle, type SettingsContext } from './context';
 
 const READ_MODES = { auto: 'Auto', reflink: 'Reflink clone', copy: 'Full copy', immutable: 'Immutable snapshot (main file only)' };
 
-export function connectionHealth(ctx: SettingsContext): SettingDefinition[] {
-  const describe = (health: ConnectionHealth, write = false): string => {
-    const method = health.method === 'database' ? 'Local database' : health.method === 'http' ? 'Local HTTP API' : 'Auto';
-    const states = { unchecked: 'Not checked', checking: 'Checking…', working: write ? 'Reachable' : 'Working', error: 'Failed' };
-    return `${method} · ${states[health.state]}${health.detail ? `. ${health.detail}` : ''}`;
-  };
-  return [
-    { name: 'Read connection', desc: describe(ctx.owner.backend.readStatus) },
-    { name: 'Write connection', desc: describe(ctx.owner.backend.writeStatus, true) },
-  ];
+function describe(health: ConnectionHealth, write = false): string {
+  const method = health.method === 'database' ? 'Local database' : health.method === 'http' ? 'Local HTTP API' : 'Auto';
+  const states = { unchecked: 'Not checked', checking: 'Checking…', working: write ? 'Reachable' : 'Working', error: 'Failed' };
+  return `${method} · ${health.state === 'checking' && health.detail ? health.detail : states[health.state] + (health.detail ? `. ${health.detail}` : '')}`;
+}
+
+function fillSummary(element: HTMLElement, ctx: SettingsContext): void {
+  const { settings, device, backend, libraries } = ctx.owner;
+  const library = `${settings.libraryType === 'user' ? 'Personal' : 'Group'} library (${settings.libraryID})`;
+  const scope = settings.databaseLibrary === 'all' ? 'All libraries' : settings.databaseLibrary === 'user' ? 'My library only'
+    : libraries.find(value => value.value === settings.databaseLibrary)?.name ?? settings.databaseLibrary;
+  element.empty();
+  element.createDiv({ cls: 'zaf-connection-setup', text: settings.connectionMethod === 'auto'
+    ? `Setup: Auto · ${scope} · Snapshot: ${READ_MODES[device.readMode]}`
+    : `Setup: HTTP API · ${library}` });
+  element.createDiv({ text: settings.connectionMethod === 'auto' ? `HTTP fallback: ${library} · ${settings.endpoint}` : settings.endpoint });
+  element.createDiv({ cls: 'zaf-connection-read', text: `Read: ${describe(backend.readStatus)}` });
+  element.createDiv({ cls: 'zaf-connection-write', text: `Write: ${describe(backend.writeStatus, true)}` });
+}
+
+function connectionSummary(ctx: SettingsContext): DocumentFragment {
+  const fragment = createFragment();
+  fillSummary(fragment.createDiv({ cls: 'zaf-connection-summary' }), ctx);
+  return fragment;
+}
+
+function checking(ctx: SettingsContext): boolean {
+  return ctx.owner.connectionRefreshing || ctx.owner.backend.readStatus.state === 'checking' || ctx.owner.backend.writeStatus.state === 'checking';
+}
+
+function snapshotDescription(ctx: SettingsContext): string {
+  return ctx.owner.connectionStatus || (checking(ctx) ? 'Refreshing library snapshot…' : 'Load once; reused by workbenches and previews until refreshed.');
+}
+
+/** Update only connection text and controls; library progress must not rebuild template previews. */
+export function updateConnectionStatus(ctx: SettingsContext, root: HTMLElement): void {
+  for (const summary of root.findAll('.zaf-connection-summary')) fillSummary(summary, ctx);
+  for (const row of root.findAll('.zaf-connection-refresh')) {
+    row.find('.setting-item-description')?.setText(snapshotDescription(ctx));
+    const button = row.querySelector<HTMLButtonElement>('button');
+    if (button) { button.disabled = checking(ctx); button.setText(checking(ctx) ? 'Refreshing…' : 'Connect / refresh'); }
+  }
 }
 
 export function connectionStatus(ctx: SettingsContext): SettingDefinition {
   return {
-    name: 'Test connection', desc: ctx.owner.connectionStatus || 'Check read access, discover libraries, and check HTTP write availability.',
-    render: setting => void setting.addButton(button => button.setButtonText('Connect / refresh')
-      .setDisabled(ctx.owner.backend.readStatus.state === 'checking' || ctx.owner.backend.writeStatus.state === 'checking').onClick(() => run(ctx, async () => {
-      button.setDisabled(true);
-      try { await ctx.owner.testConnection(); } finally { button.setDisabled(false); }
-    }))),
+    name: 'Library snapshot', desc: snapshotDescription(ctx),
+    render: setting => {
+      setting.settingEl.addClass('zaf-connection-refresh');
+      setting.addButton(button => button.setButtonText(checking(ctx) ? 'Refreshing…' : 'Connect / refresh')
+        .setDisabled(checking(ctx)).onClick(() => run(ctx, async () => {
+          button.setDisabled(true);
+          try { await ctx.owner.testConnection(); } finally { ctx.update(); }
+        })));
+    },
   };
 }
 
@@ -42,13 +77,13 @@ export function connectionPage(ctx: SettingsContext): SettingDefinitionPage {
     libraries[plugin.settings.databaseLibrary] = plugin.settings.databaseLibrary;
   }
   return {
-    type: 'page', name: 'Connection', desc: 'Choose a Zotero library and configure access.', items: [
+    type: 'page', name: 'Connection', desc: connectionSummary(ctx), items: [
       { name: 'Connection method', desc: 'Auto reads the local database when detected, otherwise the local HTTP API. HTTP API uses HTTP for all reads. Both methods write through the local HTTP API.',
         control: { type: 'dropdown', key: 'connectionMethod', options: { auto: 'Auto', http: 'HTTP API' } } },
       { name: 'Zotero URL', desc: 'Local HTTP address for all Zotero changes, live search, and HTTP reads.', control: { type: 'text', key: 'endpoint' } },
       { name: 'Seconds between Zotero write batches', desc: 'Default: 25 seconds. Each batch contains up to 50 items in one library. Set 0 to disable this delay; permission prompt limits and server retry delays still apply.',
         control: { type: 'number', key: 'zoteroWriteIntervalSeconds', min: 0, step: 1, validate: value => Number.isFinite(value) && value >= 0 ? undefined : 'Enter zero or a positive number.' } },
-      ...connectionHealth(ctx), connectionStatus(ctx),
+      { name: 'Connection status', desc: connectionSummary(ctx) }, connectionStatus(ctx),
       {
         type: 'group', heading: 'Local database', visible: auto, items: [
           { name: 'Zotero database', desc: plugin.location?.databasePath || plugin.locationError || 'Resolving Zotero profile…',

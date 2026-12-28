@@ -2,7 +2,7 @@ import { Notice, PluginSettingTab, type App, type SettingDefinitionItem } from '
 import { PROPERTY_ERROR_POLICIES } from '../property-processing';
 import type AtomicFusionPlugin from '../main';
 import { errorMessage, type Settings } from '../types';
-import { connectionPage, connectionStatus, connectionHealth } from './settings/connection';
+import { connectionPage, connectionStatus, updateConnectionStatus } from './settings/connection';
 import { CONNECTION_SETTINGS } from '../zotero-backend';
 import type { SettingsContext } from './settings/context';
 import { NotePreviewSession } from './settings/note-preview';
@@ -31,7 +31,6 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
     return [
       { type: 'group', items: [
         connectionPage(ctx),
-        ...connectionHealth(ctx),
         connectionStatus(ctx),
         { name: 'Template variables', desc: 'Open the template variables reference in a separate window.', render: setting => {
           setting.addButton(button => button.setButtonText('Template variables').onClick(() => { void this.owner.openTemplateFields(); }));
@@ -60,6 +59,8 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
   override getControlValue(key: string): unknown {
     return Object.hasOwn(this.owner.settings, key) ? this.owner.settings[key as keyof Settings] : undefined;
   }
+
+  updateConnectionStatus(): void { updateConnectionStatus(this.context, this.containerEl); }
 
   override async setControlValue(key: string, value: unknown): Promise<void> {
     if (!Object.hasOwn(this.owner.settings, key)) throw new Error(`Unknown setting: ${key}`);

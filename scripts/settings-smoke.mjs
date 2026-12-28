@@ -44,7 +44,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
     const metadataPages = ['Tag notes', 'Collection notes', 'Relationship link property names'];
-    const homeRows = ['Connection', 'Read connection', 'Write connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
+    const homeRows = ['Connection', 'Library snapshot', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
     let previousY = -Infinity;
     for (const name of homeRows) {
       await expect(row(name)).toBeVisible();

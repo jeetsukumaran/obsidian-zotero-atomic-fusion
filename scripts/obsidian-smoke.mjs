@@ -86,6 +86,7 @@ let nativeSearchRecords;
 const searches = [];
 const editorReads = [];
 let holdTagLoad;
+let holdCatalog;
 const server = createServer(async (request, response) => {
   // Match Zotero's server.js: browser-style requests without the application header are closed.
   const browserRequest = request.headers['user-agent']?.startsWith('Mozilla/') || 'origin' in request.headers;
@@ -96,6 +97,7 @@ const server = createServer(async (request, response) => {
   if (request.method === 'GET') editorReads.push(url.toString());
   if (url.pathname.endsWith('/tags') && holdTagLoad) await holdTagLoad;
   if (url.pathname === '/api/' && holdAPIReview) await holdAPIReview;
+  if (url.pathname === '/api/schema' && holdCatalog) await holdCatalog;
   const start = Number(url.searchParams.get('start'));
   response.setHeader('Content-Type', 'application/json');
   response.setHeader('Last-Modified-Version', '1');
@@ -249,7 +251,11 @@ try {
   if (process.env.OBSIDIAN_CONNECTION_ONLY === '1') {
     const database = createDatabaseFixture(join(data, 'zotero.sqlite')); database.close();
     const { verifyConnections } = await import('./connection-smoke.mjs');
-    await verifyConnections({ page, context, pluginID, data, artifacts, checks, offline: value => { dropAPIConnections = value; }, writeControls, mutations });
+    await verifyConnections({ page, context, pluginID, data, artifacts, checks, offline: value => { dropAPIConnections = value; }, writeControls, mutations, editorReads,
+      holdCatalog: () => {
+        let release; holdCatalog = new Promise(resolve => { release = resolve; });
+        return () => { holdCatalog = undefined; release(); };
+      } });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'connection-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));

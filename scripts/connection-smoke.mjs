@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 
 /** Exercise actual settings rendering and both adapters against isolated fixture data. */
-export async function verifyConnections({ page, context, pluginID, data, artifacts, checks, offline, writeControls, mutations }) {
+export async function verifyConnections({ page, context, pluginID, data, artifacts, checks, offline, writeControls, mutations, holdCatalog, editorReads }) {
   await writeFile(join(data, 'prefs.js'), '');
   await page.evaluate(async ({ id, data }) => {
     const plugin = window.app.plugins.plugins[id];
@@ -18,7 +18,7 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) settingsPage = candidate;
   await settingsPage.setViewportSize({ width: 1300, height: 900 });
   const row = name => settingsPage.locator('.setting-item:visible').filter({ has: settingsPage.locator('.setting-item-name').getByText(name, { exact: true }) });
-  const status = name => row(name).locator('.setting-item-description');
+  const status = name => row('Connection').locator(name === 'Read connection' ? '.zaf-connection-read' : '.zaf-connection-write');
   const screenshot = async name => {
     await expect(settingsPage.locator('.notice')).toHaveCount(0, { timeout: 10000 });
     await settingsPage.screenshot({ path: join(artifacts, name) });
@@ -29,13 +29,16 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
     await expect(row('Connection')).toBeVisible();
     await settingsPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
   };
-  const connect = async () => {
-    await row('Test connection').getByRole('button', { name: 'Connect / refresh' }).click();
+  const finishConnection = async () => {
     await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].busy, pluginID)).toBe(false);
     for (const candidate of context.pages()) {
       const details = candidate.locator('.modal').filter({ has: candidate.locator('.modal-title').getByText('Connection details', { exact: true }) });
       if (await details.isVisible()) await details.getByRole('button', { name: 'Close', exact: true }).click();
     }
+  };
+  const connect = async () => {
+    await row('Library snapshot').getByRole('button', { name: 'Connect / refresh' }).click();
+    await finishConnection();
   };
   const method = async value => {
     await home(); await row('Connection').click();
@@ -50,6 +53,12 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
 
   await expect(status('Read connection')).toContainText('Not checked');
   await expect(status('Write connection')).toContainText('Not checked');
+  await expect(row('Read connection')).toHaveCount(0);
+  await expect(row('Write connection')).toHaveCount(0);
+  await expect(row('Connection')).toContainText('Setup: Auto · All libraries · Snapshot: Auto');
+  await expect(row('Connection')).toContainText('HTTP fallback: Personal library (0)');
+  await expect(row('Connection')).toContainText(await page.evaluate(id => window.app.plugins.plugins[id].settings.endpoint, pluginID));
+  await screenshot('connection-unchecked.png');
   await connect();
   await expect(status('Read connection')).toContainText('Local database · Working');
   await expect(status('Write connection')).toContainText('Local HTTP API · Reachable');
@@ -62,10 +71,41 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
 
   await method('http');
   await expect(status('Read connection')).toContainText('Not checked');
-  await connect();
-  await expect(status('Read connection')).toHaveText('Local HTTP API · Working');
+  await expect(row('Connection')).toContainText('Setup: HTTP API · Personal library (0)');
+  const release = holdCatalog();
+  try {
+    await row('Library snapshot').getByRole('button', { name: 'Connect / refresh' }).click();
+    await expect(settingsPage.locator('.notice').filter({ hasText: 'Connecting to Zotero and refreshing' })).toBeVisible();
+    await expect(row('Library snapshot').getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
+    await expect(status('Read connection')).toContainText('Loading item-type metadata');
+    await expect(status('Write connection')).toContainText('Reachable');
+    await screenshot('connection-http-loading.png');
+  } finally { release(); }
+  await finishConnection();
+  await expect(status('Read connection')).toHaveText('Read: Local HTTP API · Working');
   await expect(status('Write connection')).toContainText('Reachable');
   await screenshot('connection-http.png');
+
+  const catalogReads = () => editorReads.filter(url => /\/(items|collections|schema)(?:\?|$)/.test(url)).length;
+  const readsBeforePreviews = catalogReads();
+  await row('Tag notes').click();
+  await expect(row('Base directory').locator('.zaf-preview-result')).toHaveText('Sources/Tags');
+  await expect(row('Title template').locator('.zaf-preview-result')).not.toBeEmpty();
+  await expect(row('Body template').locator('.zaf-preview-result')).not.toBeEmpty();
+  const input = row('Base directory').getByRole('textbox');
+  await input.fill('Preview/Tags');
+  await expect(row('Base directory').locator('.zaf-preview-result')).toHaveText('Preview/Tags');
+  await expect(input).toBeFocused();
+  // Background connection progress must preserve the visible preview DOM and editor focus.
+  await input.evaluate(element => { element.dataset.connectionFocus = 'retained'; });
+  await page.evaluate(async id => { await window.app.plugins.plugins[id].backend.checkWrites(); }, pluginID);
+  await expect(input).toHaveAttribute('data-connection-focus', 'retained');
+  await expect(input).toBeFocused();
+  await screenshot('connection-shared-tag-preview.png');
+  await home(); await row('Citation notes').click();
+  await expect(settingsPage.locator('.zaf-inline-preview .zaf-preview-result').first()).not.toBeEmpty();
+  expect(catalogReads()).toBe(readsBeforePreviews);
+  await home();
 
   await method('auto'); await directory(join(data, 'missing'));
   await connect();
@@ -89,4 +129,6 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   expect(mutations).toEqual([]);
   checks.push('Auto database reads, forced HTTP reads, missing-database HTTP fallback, and independent HTTP write failure/recovery render on the main settings page at wide and narrow widths.');
   checks.push('Connection checks neither request Zotero write permission nor modify fixture records.');
+  checks.push('Compact connection summary shows configured mode, scope, endpoint, immediate loading feedback, and independent read/write status.');
+  checks.push('Connect / refresh populates the shared snapshot: opening and editing Tag notes and opening Citation notes makes no further catalog requests; background status updates preserve input focus.');
 }

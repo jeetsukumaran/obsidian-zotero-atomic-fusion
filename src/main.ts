@@ -54,6 +54,7 @@ export default class AtomicFusionPlugin extends Plugin {
   get libraries() { return this.backend.libraries; }
   get activeReadMode() { return this.backend.activeReadMode; }
   connectionStatus = '';
+  connectionRefreshing = false;
   readonly session = new WorkbenchSession(async () => {
     const settings = structuredClone(this.settings);
     const source = await this.client(settings);
@@ -78,7 +79,7 @@ export default class AtomicFusionPlugin extends Plugin {
       headers: { 'Zotero-API-Version': '3', 'Zotero-Allowed-Request': '1', Accept: 'application/json', ...(options?.body ? { 'Content-Type': 'application/json' } : {}), ...options?.headers }, throw: false });
     return { status: response.status, headers: response.headers, text: response.text };
   };
-  readonly backend = new ZoteroBackend(this.http, () => ({ settings: this.settings, device: this.device }), () => { if (this.active) this.settingsTab?.update(); });
+  readonly backend = new ZoteroBackend(this.http, () => ({ settings: this.settings, device: this.device }), () => { if (this.active) this.settingsTab?.updateConnectionStatus(); });
   writeClient(endpoint: string): ZoteroWriteClient {
     return this.backend.writeClient(endpoint);
   }
@@ -201,16 +202,25 @@ export default class AtomicFusionPlugin extends Plugin {
       if (item.data.itemType === 'note' && owner !== id) comments++;
     }
     this.connectionStatus = `${catalog.references.length} references, ${comments} child notes, ${attachments} attachments, ${catalog.annotations.length} annotations, and ${catalog.collections.length} collections`;
-    this.settingsTab?.update();
+    this.settingsTab?.updateConnectionStatus();
     return catalog;
   }
 
   async testConnection(): Promise<void> {
     await this.guarded(async () => {
       this.connectionStatus = '';
-      const catalog = this.recordCatalog(await this.backend.checkConnection(structuredClone(this.settings)));
-      new Notice(`Reads connected: ${this.connectionStatus}. HTTP writes: ${this.backend.writeStatus.state === 'working' ? 'API reachable' : 'unavailable'}.`, 6000);
-      if (catalog.warnings.length) this.report('Connection details', catalog.warnings);
+      this.connectionRefreshing = true;
+      this.settingsTab?.updateConnectionStatus();
+      new Notice('Connecting to Zotero and refreshing the library snapshot…');
+      try {
+        const catalog = await this.backend.checkConnection(async () => {
+          await this.session.refresh();
+          if (!this.session.snapshot || this.session.needsRefresh) throw new Error('Zotero connection settings changed. Connect again to refresh the library.');
+          return this.session.snapshot.catalog;
+        });
+        new Notice(`Reads connected: ${this.connectionStatus}. HTTP writes: ${this.backend.writeStatus.state === 'working' ? 'API reachable' : 'unavailable'}.`, 6000);
+        if (catalog.warnings.length) this.report('Connection details', catalog.warnings);
+      } finally { this.connectionRefreshing = false; this.settingsTab?.updateConnectionStatus(); }
     });
   }
 

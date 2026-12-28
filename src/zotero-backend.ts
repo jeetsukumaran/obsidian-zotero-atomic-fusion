@@ -20,10 +20,11 @@ export class ZoteroBackend {
   locationError = '';
   libraries: LibraryChoice[] = [];
   activeReadMode: Exclude<DatabaseReadMode, 'auto'> | undefined;
-  private reads: ConnectionHealth = { method: null, state: 'unchecked', detail: 'Connect to detect the read connection.' };
-  private writes: ConnectionHealth = { method: 'http', state: 'unchecked', detail: 'Connection not checked.' };
+  private reads: ConnectionHealth = { method: null, state: 'unchecked', detail: '' };
+  private writes: ConnectionHealth = { method: 'http', state: 'unchecked', detail: '' };
   private readonly writers = new Map<string, ZoteroWriteClient>();
   private generation = 0;
+  private readOperation = 0;
   private locationGeneration = 0;
   private configuration = '';
 
@@ -45,8 +46,8 @@ export class ZoteroBackend {
     this.configuration = this.signature();
     this.generation++; this.locationGeneration++;
     this.location = undefined; this.locationError = ''; this.libraries = []; this.activeReadMode = undefined;
-    this.reads = { method: this.current().settings.connectionMethod === 'http' ? 'http' : null, state: 'unchecked', detail: 'Connection not checked.' };
-    this.writes = { method: 'http', state: 'unchecked', detail: 'Connection not checked.' };
+    this.reads = { method: this.current().settings.connectionMethod === 'http' ? 'http' : null, state: 'unchecked', detail: '' };
+    this.writes = { method: 'http', state: 'unchecked', detail: '' };
   }
 
   get readStatus(): ConnectionHealth { this.synchronize(); return this.reads; }
@@ -78,6 +79,7 @@ export class ZoteroBackend {
     const device = { ...this.current().device };
     const signature = this.signature(settings, device);
     if (signature !== this.configuration) throw new Error('Zotero connection settings changed. Refresh the workbench before continuing.');
+    ++this.readOperation;
     this.publish('reads', { method: settings.connectionMethod === 'http' ? 'http' : null, state: 'checking', detail: 'Resolving the read connection…' }, generation);
     // Resolve independently so concurrent sources never borrow another operation's location.
     let location: ZoteroLocation | undefined;
@@ -98,16 +100,21 @@ export class ZoteroBackend {
     try {
       reader = method === 'database' && location ? new ZoteroDatabase(settings, location, device.readMode) : new ZoteroClient(settings, this.http, location?.dataDirectory);
     } catch (error) { report('error', errorMessage(error)); throw error; }
-    const read = async <T>(operation: () => Promise<T>, checkHealth = true): Promise<T> => {
+    const read = async <T>(operation: (progress: (message: string) => void) => Promise<T>, checkHealth = true): Promise<T> => {
       assertCurrent();
+      const operationID = checkHealth ? ++this.readOperation : this.readOperation;
+      let pending = true;
+      const progress = (message: string): void => { if (pending && checkHealth && operationID === this.readOperation) report('checking', message); };
       if (checkHealth) report('checking');
-      try { const value = await operation(); assertCurrent(); if (checkHealth) report('working'); return value; }
-      catch (error) { if (checkHealth) report('error', errorMessage(error)); throw error; }
+      try { const value = await operation(progress); assertCurrent(); if (checkHealth && operationID === this.readOperation) report('working'); return value; }
+      catch (error) { if (checkHealth && operationID === this.readOperation) report('error', errorMessage(error)); throw error; }
+      finally { pending = false; }
     };
     return {
       dataDirectory: reader.dataDirectory,
-      loadCatalog: () => read(async () => {
-        const catalog = await reader.loadCatalog();
+      loadCatalog: () => read(async progress => {
+        progress(method === 'database' ? 'Loading library snapshot from the local database…' : 'Loading library snapshot over HTTP…');
+        const catalog = await (reader instanceof ZoteroClient ? reader.loadCatalog(progress) : reader.loadCatalog());
         if (current() && reader instanceof ZoteroDatabase) { this.libraries = reader.libraries; this.activeReadMode = reader.activeReadMode; }
         return catalog;
       }),
@@ -151,11 +158,11 @@ export class ZoteroBackend {
   }
 
   /** Check availability without requesting authorization or changing any Zotero record. */
-  async checkConnection(settings: Settings): Promise<Catalog> {
+  async checkConnection(loadCatalog: () => Promise<Catalog>): Promise<Catalog> {
     this.synchronize();
     const generation = this.generation;
     const [read] = await Promise.allSettled([
-      this.source(settings).then(source => source.loadCatalog()),
+      loadCatalog(),
       this.checkWrites(),
     ]);
     this.synchronize();

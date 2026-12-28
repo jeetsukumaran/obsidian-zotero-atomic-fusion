@@ -2465,6 +2465,8 @@ SOFTWARE.
 .zaf-settings-entry .setting-item-info { min-width: 120px; }
 .zaf-settings-entry .setting-item-description { overflow-wrap: anywhere; }
 .zaf-settings-entry .setting-item-control { flex-wrap: wrap; gap: 4px; }
+.zaf-connection-summary { overflow-wrap: anywhere; }
+.zaf-connection-refresh { padding-block: 8px; }
 .zaf-property-table-setting { display: block; }
 .zaf-property-table-setting .setting-item-control { display: block; }
 .zaf-property-table-scroll { max-width: 100%; overflow-x: auto; margin: 12px 0; }

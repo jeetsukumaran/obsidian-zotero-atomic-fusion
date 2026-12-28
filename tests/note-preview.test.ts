@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type AtomicFusionPlugin from '../src/main';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
+import { Templates } from '../src/templates';
 import { NotePreviewSession } from '../src/ui/settings/note-preview';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
 import { MemoryVault } from './fixtures';
@@ -94,6 +95,57 @@ describe('live library note preview session', () => {
     expect(listener).toHaveBeenCalledOnce(); expect(state.load).not.toHaveBeenCalled();
     expect(state.previews.metadataNode('tag')).toBe(node);
     expect(await state.previews.scope('tag')).toMatchObject({ tagNote: { vaultNotePath: 'Changed/islands.md' } });
+    state.previews.dispose();
+  });
+
+  it('shares concurrent destination preparation but rereads edited vault templates on later renders', async () => {
+    const state = setup(), destination = vi.spyOn(Templates.prototype, 'citationNoteDestination');
+    state.settings.citationNoteTitleSource = 'file'; state.settings.citationNoteTitleTemplatePath = 'Title.md';
+    vault.files.set('Title.md', 'Initial title');
+    try {
+      const results = await Promise.all(Array.from({ length: 8 }, () => state.previews.scope('citation')));
+      expect(destination).toHaveBeenCalledOnce();
+      for (const result of results) expect(result).toMatchObject({ citationNote: { title: 'Initial title' } });
+      vault.files.set('Title.md', 'Edited title');
+      expect(await state.previews.scope('citation')).toMatchObject({ citationNote: { title: 'Edited title' } });
+      expect(destination).toHaveBeenCalledTimes(2);
+      expect(state.load).not.toHaveBeenCalled(); expect(vault.writes).toBe(0);
+    } finally { destination.mockRestore(); state.previews.dispose(); }
+  });
+
+  it('does not reuse in-flight destination preparation after selection or settings change', async () => {
+    const state = setup(), pending: Array<() => void> = [];
+    const prepareNote = vi.fn(({ title }: { title: string }) => new Promise(resolve => {
+      pending.push(() => resolve({ path: `Topics/${title}.md`, create: vi.fn() }));
+    }));
+    Object.assign(state.owner.app, { plugins: { plugins: { 'typed-note-workflows': { api: {
+      version: 1, getNoteTypes: () => ['Topic'], getNoteTypePropertyName: () => 'type', prepareNote,
+    } } } } });
+    state.settings.tagNotes.creationMode = 'typed-note-workflows'; state.settings.tagNotes.noteType = 'Topic';
+    const first = state.previews.scope('tag');
+    await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(1));
+    state.previews.select('tag', state.previews.options('tag').find(option => option.label.startsWith('theory ·'))!.id);
+    const second = state.previews.scope('tag');
+    await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(2));
+    state.settings.tagNotes.titleTemplate = 'Changed {{ tag.name }}';
+    const third = state.previews.scope('tag');
+    await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(3));
+    pending.forEach(resolve => resolve());
+    await expect(first).resolves.toMatchObject({ tagNote: { title: 'islands', vaultNotePath: 'Topics/islands.md' } });
+    await expect(second).resolves.toMatchObject({ tagNote: { title: 'theory', vaultNotePath: 'Topics/theory.md' } });
+    await expect(third).resolves.toMatchObject({ tagNote: { title: 'Changed theory', vaultNotePath: 'Topics/Changed theory.md' } });
+    state.previews.dispose();
+  });
+
+  it('retries preview loading when the connection is invalidated after an error', async () => {
+    const state = setup(false);
+    state.load.mockRejectedValueOnce(new Error('Old connection failed'));
+    await expect(state.previews.ensure()).rejects.toThrow('Old connection failed');
+    state.session.invalidate();
+    expect(state.previews.status).toBe('idle'); expect(state.previews.error).toBe('');
+    await state.previews.ensure();
+    expect(state.load).toHaveBeenCalledTimes(2);
+    expect(state.previews.status).toBe('ready'); expect(state.previews.catalog).toBe(state.data.catalog);
     state.previews.dispose();
   });
 

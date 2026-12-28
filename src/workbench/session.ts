@@ -17,6 +17,7 @@ export class WorkbenchSession {
   snapshot?: WorkbenchSnapshot;
   busy = false;
   needsRefresh = false;
+  private generation = 0;
   private loading?: Promise<void>;
   get refreshing(): boolean { return this.loading !== undefined; }
   private readonly listeners = new Set<(options?: WorkbenchRefreshOptions) => void>();
@@ -70,7 +71,11 @@ export class WorkbenchSession {
     snapshot[ROW_KEYS[kind]] = rows;
   }
   private update(load: () => Promise<WorkbenchSnapshot>, options?: WorkbenchRefreshOptions): Promise<void> {
-    this.loading = load().then(snapshot => { this.snapshot = snapshot; this.needsRefresh = false; this.publish(options); })
+    const generation = this.generation;
+    this.loading = load().then(snapshot => {
+      if (generation !== this.generation) throw new Error('Workbench settings changed during loading. Refresh again to load the current library.');
+      this.snapshot = snapshot; this.needsRefresh = false; this.publish(options);
+    })
       .catch(error => { this.needsRefresh = true; throw error; })
       .finally(() => { this.loading = undefined; this.publish(); });
     this.publish();
@@ -95,9 +100,10 @@ export class WorkbenchSession {
     this.busy = true; this.publish();
     try {
       await change();
+      this.generation++;
       this.snapshot = undefined; this.needsRefresh = true;
     } finally { this.busy = false; this.publish(); }
     if (reload) await this.refresh();
   }
-  invalidate(): void { this.needsRefresh = true; this.publish(); }
+  invalidate(): void { this.generation++; this.needsRefresh = true; this.publish(); }
 }
