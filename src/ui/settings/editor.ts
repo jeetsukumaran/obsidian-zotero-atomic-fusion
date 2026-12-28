@@ -5,9 +5,10 @@ import { errorMessage } from '../../types';
 export class SettingsEditor<T extends object> extends Modal {
   private draft: T;
   private readonly controller = new AbortController();
+  private cleanup?: () => void;
 
   constructor(app: App, title: string, value: T, private readonly options: {
-    render: (container: HTMLElement, draft: T, validate: () => void) => void;
+    render: (container: HTMLElement, draft: T, validate: () => void) => void | (() => void);
     save: (draft: T, signal: AbortSignal) => Promise<void>;
     validate?: (draft: T) => void;
     defaults?: () => T;
@@ -29,7 +30,7 @@ export class SettingsEditor<T extends object> extends Modal {
       catch (cause) { error.setText(errorMessage(cause)); save.setDisabled(true); return false; }
     };
     const reset = this.options.defaults ? new ButtonComponent(actions).setButtonText('Restore defaults').onClick(() => {
-      this.draft = this.options.defaults!(); fields.empty(); this.options.render(fields, this.draft, validate); validate();
+      this.cleanup?.(); this.draft = this.options.defaults!(); fields.empty(); this.cleanup = this.options.render(fields, this.draft, validate) || undefined; validate();
     }) : undefined;
     const clear = this.options.clear ? new ButtonComponent(actions).setButtonText('Clear').onClick(() => apply(() => this.options.clear!(this.controller.signal), false)) : undefined;
     const cancel = new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
@@ -45,10 +46,10 @@ export class SettingsEditor<T extends object> extends Modal {
       }
     };
     const save = new ButtonComponent(actions).setButtonText(this.options.saveLabel ?? 'Save').setCta().onClick(() => apply(() => this.options.save(structuredClone(this.draft), this.controller.signal)));
-    this.options.render(fields, this.draft, validate); validate();
+    this.cleanup = this.options.render(fields, this.draft, validate) || undefined; validate();
   }
 
-  override onClose(): void { this.controller.abort(); this.contentEl.empty(); }
+  override onClose(): void { this.controller.abort(); this.cleanup?.(); this.cleanup = undefined; this.contentEl.empty(); }
 }
 
 export function textField(container: HTMLElement, name: string, value: string, change: (value: string) => void,

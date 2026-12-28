@@ -44,14 +44,14 @@ export class AnnotationActionDialog extends Modal {
     let submit: ButtonComponent | undefined;
     if (this.action === 'annotation-notes') {
       this.contentEl.createEl('p', { text: 'Generate one note per annotation in this operation. Existing notes at the configured paths have their bodies and generated properties replaced.' });
-      text('Annotation base folder', options.baseOverride, value => { options.baseOverride = value; });
+      text('Base directory', options.baseOverride, value => { options.baseOverride = value; });
       new Setting(this.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(options.preserveUnmanagedFields).onChange(value => { options.preserveUnmanagedFields = value; }));
       new Setting(this.contentEl).setName('Missing images').addDropdown(dropdown => dropdown.addOptions({ abort: 'Skip annotation', export: 'Export without image' }).setValue(options.missingImagePolicy).onChange(value => { options.missingImagePolicy = value as Settings['missingImagePolicy']; }));
       noteRelationshipControls(this.contentEl, options.relationships, ['annotation']);
     } else if (this.action === 'markdown') {
-      text('Title', options.document.title, value => { options.document.title = value; });
-      text('Base folder', options.document.base, value => { options.document.base = value; });
+      text('Base directory', options.document.base, value => { options.document.base = value; });
       text('Filename template', options.document.filename, value => { options.document.filename = value; });
+      text('Title', options.document.title, value => { options.document.title = value; });
       this.contentEl.createEl('p', { text: 'Combine the annotation body templates directly in one note, with their assets. Existing destinations are not overwritten.' });
       noteRelationshipControls(this.contentEl, options.relationships, ['compilation']);
     } else if (this.action === 'export') {

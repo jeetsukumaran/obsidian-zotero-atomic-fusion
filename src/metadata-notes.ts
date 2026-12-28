@@ -155,8 +155,7 @@ export class MetadataNotes {
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
     const input = { ...node.scope, [node.kind]: { ...fields, match }, match }, noteField = node.kind === 'tag' ? 'tagNote' : 'collectionNote';
     const client = this.typedNotes?.client();
-    validateTypedNoteSettings(settings, client);
-    let noteType = settings.noteType, mappedTitle: string | undefined;
+    let noteType = validateTypedNoteSettings(settings, client), mappedTitle: string | undefined;
     if (settings.creationMode === 'typed-note-workflows' && settings.typeSource !== 'fixed') {
       const rulesKey = JSON.stringify([settings.typeSource, settings.typeMappings, settings.typeMappingPath]);
       let rules = this.rules.get(rulesKey);
@@ -175,7 +174,7 @@ export class MetadataNotes {
         if (!choice.noteType) return undefined;
         noteType = choice.noteType;
       }
-      validateTypedNoteSettings({ ...settings, noteType, typeSource: 'fixed' }, client);
+      noteType = validateTypedNoteSettings({ ...settings, noteType, typeSource: 'fixed' }, client);
     }
     let preparedNote: PreparedTypedNote | undefined;
     const scope = (read: (name: string) => Promise<string>) => ({ ...input, [noteField]: {

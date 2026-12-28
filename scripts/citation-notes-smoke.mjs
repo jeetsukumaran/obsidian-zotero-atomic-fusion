@@ -19,7 +19,7 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
   await revealWorkbenchAction(page, 'Generate citation notes');
   await menuItem.click();
   await expect(modal).toContainText('1 reference');
-  await expect(modal.getByLabel('Citation note base directory')).toHaveValue('Sources/Notes');
+  await expect(modal.getByLabel('Base directory')).toHaveValue('Sources/Notes');
   await page.screenshot({ path: join(artifacts, 'citation-note-action.png') });
   // Settings changed after opening must not alter this operation's captured defaults.
   const original = await page.evaluate(id => {

@@ -59,9 +59,12 @@ export function typedNoteWorkflowsClient(app: App): TypedNoteWorkflowsClient | u
   };
 }
 
-export function validateTypedNoteSettings(settings: Pick<MetadataNoteSettings, 'creationMode' | 'noteType' | 'typeSource'>, client?: TypedNoteWorkflowsClient): void {
-  if (settings.creationMode === 'template' && !settings.noteType) return;
-  if (!client) throw new Error('Enable a Typed Note Workflows build with integration API version 1, or choose the template protocol without a type.');
-  if (settings.creationMode === 'typed-note-workflows' && settings.typeSource !== 'fixed') return;
-  if (!settings.noteType || !client.getNoteTypes().includes(settings.noteType)) throw new Error('Choose an available metadata note type.');
+/** Resolve only the active method's configured type; native mappings resolve their type later. */
+export function validateTypedNoteSettings(settings: Pick<MetadataNoteSettings, 'creationMode' | 'templateNoteType' | 'noteType' | 'typeSource'>, client?: TypedNoteWorkflowsClient): string {
+  const template = settings.creationMode === 'template', noteType = template ? settings.templateNoteType : settings.noteType;
+  if (template && !noteType) return '';
+  if (!client) throw new Error('Enable a Typed Note Workflows build with integration API version 1, or choose Template without assigning a type.');
+  if (!template && settings.typeSource !== 'fixed') return '';
+  if (!noteType || !client.getNoteTypes().includes(noteType)) throw new Error('Choose an available metadata note type.');
+  return noteType;
 }

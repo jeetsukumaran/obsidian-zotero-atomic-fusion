@@ -4,6 +4,7 @@ import type AtomicFusionPlugin from '../main';
 import { errorMessage, type Settings } from '../types';
 import { connectionPage, connectionStatus } from './settings/connection';
 import type { SettingsContext } from './settings/context';
+import { NotePreviewSession } from './settings/note-preview';
 import { annotationNotesPage, citationNotesPage, commentNotesPage, compilationsPage } from './settings/notes';
 import { metadataNotesPage } from './settings/metadata-notes';
 import { noteRelationshipsPage } from './settings/note-relationships';
@@ -19,7 +20,9 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
   constructor(app: App, private readonly owner: AtomicFusionPlugin) {
     super(app, owner);
     this.containerEl.addClass('zaf-settings');
-    this.context = { owner, patch: values => this.patch(values), update: () => this.update() };
+    const previews = new NotePreviewSession(owner);
+    owner.register(() => previews.dispose());
+    this.context = { owner, previews, patch: values => this.patch(values), update: () => this.update() };
   }
 
   override getSettingDefinitions(): SettingDefinitionItem[] {
@@ -91,5 +94,6 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
       throw error;
     }
     if ('connectionMethod' in values || 'databaseLibrary' in values || 'endpoint' in values) this.owner.connectionStatus = '';
+    this.context.previews.invalidate();
   }
 }

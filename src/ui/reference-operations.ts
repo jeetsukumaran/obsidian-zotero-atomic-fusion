@@ -145,7 +145,7 @@ export class ReferenceOperations {
     modal.contentEl.createEl('p', { text: `${contexts.length} ${contexts.length === 1 ? 'reference' : 'references'} · ${scope}` });
     let baseOverride = settings.citationNotesBase, preserveUnmanagedFields = settings.citationNotePreserveUnmanagedFields;
     modal.contentEl.createEl('p', { text: 'Generate one note per reference. Existing notes have their bodies and generated properties replaced.' });
-    new Setting(modal.contentEl).setName('Citation note base directory').addText(input => { input.setValue(baseOverride).onChange(value => { baseOverride = value; }); input.inputEl.setAttribute('aria-label', 'Citation note base directory'); });
+    new Setting(modal.contentEl).setName('Base directory').addText(input => { input.setValue(baseOverride).onChange(value => { baseOverride = value; }); input.inputEl.setAttribute('aria-label', 'Base directory'); });
     new Setting(modal.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(preserveUnmanagedFields).onChange(value => { preserveUnmanagedFields = value; }));
     const relationships = structuredClone(settings.noteRelationships);
     noteRelationshipControls(modal.contentEl, relationships, ['citation']);

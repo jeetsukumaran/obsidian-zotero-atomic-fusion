@@ -179,24 +179,43 @@ The built-in `sourceKey` variable supplies the citation key or Zotero item key w
 
 Filename and asset-path editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering; `/` remains a folder separator, including slashes supplied by template values. With sanitization disabled, invalid names report an error. Paths cannot escape the vault or write into hidden folders in either mode. Use `sanitizeFilepath` explicitly when a value containing slashes must become a single filename component.
 
-Every template editor shows a live **Example preview** using fixed example records, without a Zotero connection or file writes. Path previews include the configured base folder, extension, sanitization, and maximum filename length. The expandable raw result shows the text before path processing. File templates and their includes are read from the vault; unavailable files or invalid templates show an error. The example illustrates template behavior and does not check for existing destination files or collisions.
+Note settings use a **Preview input** selected from your loaded Zotero library.
+The field previews and template editors share that selection; use **Reload
+library** to refresh the available records. Previews render the selected record
+without creating notes or copying assets. If the library is unavailable or has
+no matching records, the preview explains why it cannot render.
+
+Path previews include the configured base folder, extension, sanitization, and
+maximum filename length. The raw result shows the text before path processing.
+File templates and their includes are read from the vault; unavailable files or
+invalid templates show an error. A preview illustrates the selected record's
+output and does not check for existing destination files or collisions.
 
 Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter still defaults to an 80-byte limit. **Restore defaults** loads the simplified templates and enabled sanitizer into the editor; **Save** applies the draft.
 
 ## Tag and Collection notes
 
 Each Zotero keyword tag and collection can have a corresponding Obsidian note.
-**Metadata → Tag notes** and **Metadata → Collection notes** each have two creation
-tabs. **Template**, selected by default, shows the base directory, filename, and
-body settings. Liquid fields can use inline text or Markdown template files in
-the vault; default folders are `Sources/Tags` and `Sources/Collections`.
-**Typed note** shows the Typed Note Workflows settings, whose native creation API
-supplies the destination and initial body. The selected tab is saved as the
-creation method. Switching tabs retains each method's settings.
+**Metadata → Tag notes** and **Metadata → Collection notes** follow the same
+**Destination → Content → Properties** order as other note settings, followed
+by **Input rules**. Choose the **Creation method** under Destination.
+**Template**, selected by default, uses the configured base directory, filename,
+and body. Liquid fields can use inline text or Markdown template files in the
+vault; default folders are `Sources/Tags` and `Sources/Collections`.
 
-Title, properties, matching rules, and mapping filters apply to both methods.
+**Typed Note Workflows** supplies the destination and initial body through its
+native creation API. The sections remain in place and identify which values
+come from that plugin. The title remains editable under Content. Properties,
+matching rules, and mapping filters apply to both methods. Changing the saved
+creation method retains each method's settings.
+
+Typed Note previews show the resolved destination and assigned type. Its API
+does not expose the rendered body, so that field explains the limitation.
+
 When Typed Note Workflows is installed, Template can also **Assign note type**
-while retaining its own path and body.
+while retaining its own path and body. This optional assignment is independent
+of the type selected for native creation; clearing it leaves the native type
+selection intact.
 
 Tag identity includes its library and exact Zotero name. Collection identity
 includes its library and collection key. Templates can map several tag names to

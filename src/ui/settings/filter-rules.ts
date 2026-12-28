@@ -4,6 +4,7 @@ import { COLOR_PREDICATES, FILTER_MODES, TEXT_PREDICATES } from '../../filters';
 import type { FilterMode, FilterRule, TargetFilters } from '../../types';
 import { editableList, run, type SettingsContext } from './context';
 import { SettingsEditor, selectField, textField } from './editor';
+import { bindPreview } from './preview-fields';
 
 const FILTER_ROW_CLASSES = ['zaf-filter-set-header', 'zaf-settings-entry',
   ...Object.keys(FILTER_MODES).flatMap(mode => [`zaf-${mode}-header`, `zaf-${mode}-rule`])];
@@ -16,6 +17,7 @@ export interface FilterRuleOptions {
   read: () => TargetFilters;
   write: (filters: TargetFilters) => Promise<void>;
   validateRule: (rule: FilterRule) => void;
+  previewRule?: (rule: FilterRule) => Promise<string>;
 }
 
 /** Shared inclusion/exclusion controls for catalog filters and metadata note mappings. */
@@ -36,7 +38,9 @@ export function filterRules(ctx: SettingsContext, options: FilterRuleOptions): S
         : rule.value || '(empty)',
       edit: (rule, persist) => new SettingsEditor(ctx.owner.app, `${options.label} ${mode === 'inclusions' ? 'inclusion' : 'exclusion'} filter`, rule, {
         save: persist, validate: options.validateRule,
-        render: (container, draft, validate) => {
+        render: (container, draft, validateDraft) => {
+          let output: ReturnType<typeof bindPreview> | undefined;
+          const validate = (): void => { validateDraft(); output?.refresh(); };
           let custom = options.allowCustomFields && !Object.hasOwn(options.fields, draft.field);
           const fieldDetails = container.createDiv(), controls = container.createDiv();
           const renderValue = (): void => {
@@ -81,16 +85,21 @@ export function filterRules(ctx: SettingsContext, options: FilterRuleOptions): S
           container.prepend(field.settingEl);
           if (custom) textField(fieldDetails, 'Field name', draft.field, changeField);
           renderValue();
+          if (options.previewRule) output = bindPreview(ctx, container, () => options.previewRule!(draft), 'Filter rule result');
+          return () => output?.dispose();
         },
       }).open(),
     });
-    for (const item of rules.items ?? []) {
+    for (const [index, item] of (rules.items ?? []).entries()) {
+      const rule = options.read()[mode].rules[index]!;
       if ('render' in item && item.render) {
         const render = item.render;
         item.render = (setting, group) => {
           setting.settingEl.removeClass(...FILTER_ROW_CLASSES);
           setting.settingEl.addClass(`zaf-${mode}-rule`);
-          return render(setting, group);
+          const cleanup = render(setting, group);
+          const output = options.previewRule ? bindPreview(ctx, setting.infoEl, () => options.previewRule!(rule), 'Filter rule result') : undefined;
+          return () => { cleanup?.(); output?.dispose(); };
         };
       }
     }

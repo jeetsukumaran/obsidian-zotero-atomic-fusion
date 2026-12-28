@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from 'vitest';
+import type AtomicFusionPlugin from '../src/main';
+import { buildCatalog } from '../src/catalog';
+import { defaultSettings } from '../src/defaults';
+import { NotePreviewSession } from '../src/ui/settings/note-preview';
+import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
+import { MemoryVault } from './fixtures';
+import { itemFixture } from './item-fixtures';
+
+let vault: MemoryVault;
+vi.mock('../src/obsidian-store', () => ({ ObsidianStore: class { constructor() { return vault; } } }));
+
+function setup(loaded = true) {
+  const settings = defaultSettings(), data = itemFixture(settings);
+  vault = new MemoryVault();
+  let snapshot: WorkbenchSnapshot = { catalog: data.catalog, source: data.source, settings, references: [] };
+  const load = vi.fn(async () => snapshot);
+  const session = new WorkbenchSession(load, async () => []);
+  if (loaded) session.snapshot = snapshot;
+  const owner = { settings, session, app: { plugins: { plugins: {} } } } as unknown as AtomicFusionPlugin;
+  const previews = new NotePreviewSession(owner);
+  return { settings, data, load, session, owner, previews, setSnapshot: (value: WorkbenchSnapshot) => { snapshot = value; } };
+}
+
+describe('live library note preview session', () => {
+  it('reuses the loaded catalog and preserves actual metadata members across field previews', async () => {
+    const state = setup(), { previews } = state;
+    await previews.ensure(); await previews.ensure();
+    expect(state.load).not.toHaveBeenCalled();
+    expect(previews.catalog).toBe(state.data.catalog);
+    const theory = previews.options('tag').find(option => option.label.startsWith('theory ·'))!;
+    previews.select('tag', theory.id);
+    const node = previews.metadataNode('tag')!;
+    expect(node.memberIDs.annotations).toHaveLength(1);
+    expect(node.ownerIDs).toHaveLength(1);
+    expect((node.scope.members as Record<string, unknown[]>).annotations).toHaveLength(1);
+    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'theory' }, tagNote: { title: 'theory' }, members: node.scope.members });
+    expect(previews.metadataNode('tag')).toBe(node);
+    expect(previews.templateExample().annotation).toBe(state.data.catalog.annotations[0]);
+    expect(previews.templateExample().asset).toMatchObject({ key: 'ATTACH01', kind: 'attachment', extension: 'pdf' });
+    expect(vault.writes).toBe(0);
+    previews.dispose();
+  });
+
+  it('loads once for concurrent callers, notifies selections, and retains IDs across refreshes', async () => {
+    const state = setup(false), { previews } = state;
+    const listener = vi.fn(), unsubscribe = previews.subscribe(listener);
+    await Promise.all([previews.ensure(), previews.ensure()]);
+    expect(state.load).toHaveBeenCalledTimes(1); expect(previews.status).toBe('ready');
+    const selected = previews.options('annotation')[1]!;
+    previews.select('annotation', selected.id);
+    expect(previews.selection('annotation')).toEqual(selected);
+    const next = { ...state.session.snapshot!, catalog: buildCatalog(state.data.records, state.data.collections, state.settings) };
+    state.setSnapshot(next); await previews.refresh();
+    expect(previews.selection('annotation')?.id).toBe(selected.id);
+    expect(previews.catalog).toBe(next.catalog);
+    expect(listener).toHaveBeenCalled();
+    unsubscribe(); const count = listener.mock.calls.length;
+    previews.select('annotation', selected.id); expect(listener).toHaveBeenCalledTimes(count);
+    previews.dispose();
+  });
+
+  it('allows subscribers to request fields while loading without starting a recursive refresh', async () => {
+    const state = setup(false), { previews } = state;
+    const pending: Promise<void>[] = [];
+    previews.subscribe(() => { if (previews.status === 'loading') pending.push(previews.ensure()); });
+    await previews.ensure(); await Promise.all(pending);
+    expect(state.load).toHaveBeenCalledTimes(1);
+    expect(previews.status).toBe('ready'); previews.dispose();
+  });
+
+  it('reports load errors and empty real libraries without substituting synthetic examples', async () => {
+    const state = setup(false), { previews } = state;
+    state.load.mockRejectedValueOnce(new Error('Zotero is unavailable'));
+    await expect(previews.ensure()).rejects.toThrow('Zotero is unavailable');
+    expect(previews.status).toBe('error'); expect(previews.error).toBe('Zotero is unavailable');
+    await expect(previews.ensure()).rejects.toThrow('Zotero is unavailable');
+    expect(state.load).toHaveBeenCalledTimes(1);
+    expect(previews.options('citation')).toEqual([]);
+    expect(previews.templateExample().reference).toBeUndefined();
+    state.setSnapshot({ settings: state.settings, source: state.data.source, references: [],
+      catalog: { items: [], references: [], annotations: [], collections: [], warnings: [] } });
+    await previews.refresh();
+    expect(previews.status).toBe('ready'); expect(previews.error).toBe('');
+    await expect(previews.scope('citation')).rejects.toThrow('No References are available');
+    expect(vault.writes).toBe(0); previews.dispose();
+  });
+
+  it('publishes settings changes without reloading the catalog or replacing selections', async () => {
+    const state = setup(), listener = vi.fn();
+    const node = state.previews.metadataNode('tag');
+    state.previews.subscribe(listener);
+    state.settings.tagNotes.baseDirectory = 'Changed'; state.previews.invalidate();
+    expect(listener).toHaveBeenCalledOnce(); expect(state.load).not.toHaveBeenCalled();
+    expect(state.previews.metadataNode('tag')).toBe(node);
+    expect(await state.previews.scope('tag')).toMatchObject({ tagNote: { vaultNotePath: 'Changed/islands.md' } });
+    state.previews.dispose();
+  });
+
+  it('keeps filtered-out mapping inputs selectable and exposes the selected real capture scope', async () => {
+    const state = setup(), { previews } = state;
+    state.settings.tagNotes.filters.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'islands' }];
+    const option = previews.options('tag').find(option => option.label.startsWith('islands ·'))!;
+    previews.select('tag', option.id);
+    await expect(previews.scope('tag')).rejects.toThrow('does not match');
+    expect(previews.options('tag')).toContainEqual(option);
+    state.settings.tagNotes.filters.exclusions.enabled = false;
+    state.settings.tagNotes.expression = { mode: 'regex', input: 'name', pattern: '^(?<topic>.+)$', flags: '', replacements: [] };
+    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'islands', match: { groups: { topic: 'islands' } } } });
+    expect(vault.writes).toBe(0); previews.dispose();
+  });
+
+  it('prepares native destinations using only the public read-only contract', async () => {
+    const state = setup(), { previews } = state, create = vi.fn(async () => ({ path: 'Topics/islands.md' }));
+    const prepareNote = vi.fn(async () => ({ path: 'Topics/islands.md', create }));
+    Object.assign(state.owner.app, { plugins: { plugins: { 'typed-note-workflows': { api: {
+      version: 1, getNoteTypes: () => ['Topic'], getNoteTypePropertyName: () => 'type', prepareNote,
+    } } } } });
+    state.settings.tagNotes.creationMode = 'typed-note-workflows'; state.settings.tagNotes.noteType = 'Topic';
+    expect(await previews.scope('tag')).toMatchObject({ tagNote: { vaultNotePath: 'Topics/islands.md' } });
+    expect(prepareNote).toHaveBeenCalledExactlyOnceWith({ noteType: 'Topic', title: 'islands' });
+    expect(create).not.toHaveBeenCalled(); expect(vault.writes).toBe(0);
+    previews.dispose();
+  });
+});

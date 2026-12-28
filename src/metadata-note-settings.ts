@@ -33,6 +33,7 @@ export interface MetadataNoteSettings {
   bodyTemplatePath: string;
   properties: NotePropertyRule[];
   expression: NoteExpression;
+  templateNoteType: string;
   noteType: string;
   typeSource: 'fixed' | 'inline' | 'file';
   typeMappings: string;
@@ -52,7 +53,7 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
     bodySource: 'inline', bodyTemplate: `# {{ ${note}.title }}\n`, bodyTemplatePath: '',
     properties: [{ name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' }],
     expression: { mode: 'template', input: kind === 'collection' ? 'fullPathName' : 'name', pattern: '', flags: '', replacements: [] },
-    noteType: '', typeSource: 'fixed', typeMappings: '', typeMappingPath: '', preserveUnmanagedFields: true,
+    templateNoteType: '', noteType: '', typeSource: 'fixed', typeMappings: '', typeMappingPath: '', preserveUnmanagedFields: true,
   };
 }
 
@@ -95,7 +96,7 @@ export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kin
   compileMetadataNoteFilters(settings.filters, kind);
   if (!['template', 'typed-note-workflows'].includes(settings.creationMode)) throw new Error('Choose a metadata note creation method.');
   if (!['fixed', 'inline', 'file'].includes(settings.typeSource)) throw new Error('Choose a note type source.');
-  for (const field of ['baseDirectory', 'filenameTemplate', 'filenameTemplatePath', 'titleTemplate', 'titleTemplatePath', 'bodyTemplate', 'bodyTemplatePath', 'noteType', 'typeMappings', 'typeMappingPath'] as const) {
+  for (const field of ['baseDirectory', 'filenameTemplate', 'filenameTemplatePath', 'titleTemplate', 'titleTemplatePath', 'bodyTemplate', 'bodyTemplatePath', 'templateNoteType', 'noteType', 'typeMappings', 'typeMappingPath'] as const) {
     if (typeof settings[field] !== 'string') throw new Error(`Metadata note ${field} must be text.`);
   }
   for (const field of ['filenameSource', 'titleSource', 'bodySource'] as const) {

@@ -37,33 +37,65 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await ui.setViewportSize({ width: 1300, height: 1000 });
   const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) }).last();
   const editor = () => ui.locator('.zaf-settings-editor:visible').last();
-  const templateTab = ui.getByRole('tab', { name: 'Template', exact: true });
-  const typedTab = ui.getByRole('tab', { name: 'Typed note', exact: true });
-  await row('Tag notes').click();
-  await expect(templateTab).toHaveAttribute('aria-selected', 'true');
-  await expect(row('Typed note settings')).toHaveCount(0);
-  await expect(row('Assign note type').getByRole('combobox')).toHaveValue('');
-  await typedTab.click();
-  await expect(typedTab).toHaveAttribute('aria-selected', 'true');
-  for (const name of ['Base directory', 'Filename template', 'Body template', 'Assign note type']) await expect(row(name)).toHaveCount(0);
-  await row('Typed note settings').getByRole('button', { name: 'Edit', exact: true }).click();
-  await editor().getByLabel('Note type', { exact: true }).selectOption('topic');
-  await editor().getByRole('button', { name: 'Save', exact: true }).click();
-  await templateTab.click();
-  await expect(templateTab).toHaveAttribute('aria-selected', 'true');
-  await expect(row('Assign note type').getByRole('combobox')).toHaveValue('topic');
-  for (const name of ['Base directory', 'Filename template', 'Body template']) await expect(row(name)).toBeVisible();
-  await typedTab.click();
-  await row('Typed note settings').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Note type', { exact: true })).toHaveValue('topic');
-  await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+  const template = ui.getByRole('radio', { name: 'Template', exact: true });
+  const typed = ui.getByRole('radio', { name: 'Typed note', exact: true });
+  const saved = async () => {
+    await page.evaluate(async id => { await window.app.plugins.plugins[id].saveQueue; }, pluginID);
+    return JSON.parse(await readFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), 'utf8'));
+  };
+  const home = async () => { await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID); await expect(row('Connection')).toBeVisible(); };
+  for (const [name, key] of [['Tag notes', 'tagNotes'], ['Collection notes', 'collectionNotes']]) {
+    await home(); await row(name).click();
+    await expect(template).toBeChecked();
+    await expect(row('Typed note settings')).toHaveCount(0);
+    await expect(row('Assign note type').getByRole('combobox')).toHaveValue('');
+    await typed.check();
+    await expect(typed).toBeChecked();
+    for (const field of ['Base directory', 'Filename template', 'Body template']) {
+      await expect(row(field)).toBeVisible();
+      await expect(row(field).getByRole('textbox')).toHaveCount(0);
+      await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    }
+    await expect(row('Assign note type')).toHaveCount(0);
+    await row('Typed note settings').getByRole('button', { name: 'Edit', exact: true }).click();
+    await editor().getByLabel('Note type', { exact: true }).selectOption('topic');
+    await editor().getByRole('button', { name: 'Save', exact: true }).click();
+    await template.check();
+    await expect(row('Assign note type').getByRole('combobox')).toHaveValue('');
+    await row('Assign note type').getByRole('combobox').selectOption('concept');
+    await expect.poll(async () => (await saved())[key].templateNoteType).toBe('concept');
+    expect((await saved())[key].noteType).toBe('topic');
+    await typed.check();
+    await row('Typed note settings').getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(editor().getByLabel('Note type', { exact: true })).toHaveValue('topic');
+    await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+    await template.check();
+    await expect(row('Assign note type').getByRole('combobox')).toHaveValue('concept');
+    await row('Assign note type').getByRole('combobox').selectOption('');
+    await expect.poll(async () => (await saved())[key].templateNoteType).toBe('');
+    expect((await saved())[key].noteType).toBe('topic');
+    await expect(row('Base directory').getByRole('textbox')).toBeVisible();
+    for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  }
+  await home(); await row('Tag notes').click(); await typed.check();
+  const preview = ui.getByRole('combobox', { name: 'Preview input', exact: true });
+  await expect(preview).toBeEnabled();
+  const theory = preview.locator('option').filter({ hasText: /^theory ·/ });
+  await preview.selectOption(await theory.getAttribute('value'));
+  await expect(row('Base directory').getByLabel('Base directory result')).toHaveText('Typed');
+  await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Typed/theory.md');
+  await expect(row('Body template').getByLabel('Body template result')).toContainText('does not expose a body preview');
+  await row('Preview input').scrollIntoViewIfNeeded();
+  await ui.screenshot({ path: join(artifacts, 'typed-tag-note-settings.png') });
   await row('Title template').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Predicted result')).toContainText('Typed/island biogeography.md');
+  await expect(editor().getByLabel('Predicted result')).toHaveText('theory');
+  await editor().getByLabel('Template text', { exact: true }).fill('Typed preview {{ tag.name }}');
+  await expect(editor().getByLabel('Predicted result')).toHaveText('Typed preview theory');
   expect(await page.evaluate(() => window.nativeCreationCalls)).toBe(0);
   await ui.screenshot({ path: join(artifacts, 'typed-tag-note-preview.png') });
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
-  checks.push('With real Typed Note Workflows installed, Tag notes default to Template, retain type selection across mutually exclusive creation tabs, expose optional type assignment in Template, and preview native destinations without creating notes.');
+  checks.push('With real Typed Note Workflows installed, Tag and Collection notes default to Template, persist independent native and optional Template type selections, retain the standard form layout, and preview a selected library record without creating notes.');
 
   const generate = async () => {
     await page.evaluate(id => {
@@ -107,12 +139,13 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
 
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id];
-    Object.assign(plugin.settings.tagNotes, { creationMode: 'template', baseDirectory: 'Template topics', bodyTemplate: '# {{ tagNote.title }}', noteType: 'topic' });
+    Object.assign(plugin.settings.tagNotes, { creationMode: 'template', baseDirectory: 'Template topics', bodyTemplate: '# {{ tagNote.title }}', templateNoteType: 'concept' });
     plugin.settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag').createDestination = true;
   }, pluginID);
   await generate();
-  expect(await fm('Template topics/theory.md')).toMatchObject({ 'content-type': 'topic' });
+  expect(await fm('Template topics/theory.md')).toMatchObject({ 'content-type': 'concept' });
+  expect(await page.evaluate(id => window.app.plugins.plugins[id].settings.tagNotes.noteType, pluginID)).toBe('topic');
   expect(await text('Template topics/theory.md')).toContain('# theory');
   expect(await page.evaluate(() => window.nativeCreationCalls)).toBe(1);
-  checks.push('Template creation can assign a Typed Note Workflows type while keeping its configured path and body.');
+  checks.push('Template creation assigns its independent concept type while native creation retains topic, without changing the Template path and body.');
 }

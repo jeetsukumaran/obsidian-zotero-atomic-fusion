@@ -5,6 +5,9 @@ import { parse } from 'yaml';
 
 /** Verify first-class note configuration and direct generation in an isolated vault. */
 export async function verifyMetadataNotes({ page, context, pluginID, vault, artifacts, checks, records }) {
+  records.find(record => record.key === 'NOANNOT1').data.tags = [{ tag: '~Method > natural experiment : compares populations' }];
+  await page.evaluate(async id => { await window.app.plugins.plugins[id].session.refresh(); }, pluginID);
+  const initialNotes = await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort());
   const saved = async () => {
     await page.evaluate(async id => { await window.app.plugins.plugins[id].saveQueue; }, pluginID);
     return JSON.parse(await readFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), 'utf8'));
@@ -25,53 +28,79 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const relation = (origin, destination) => row(`${origin} notes → ${destination} notes`);
   const frontmatter = async path => parse((await readFile(join(vault, path), 'utf8')).split('---\n')[1]);
   const exists = path => page.evaluate(path => !!window.app.vault.getAbstractFileByPath(path), path);
-  const verifyCreationTabs = async (name, key) => {
+  const selectPreview = async (container, name) => {
+    const input = container.getByRole('combobox', { name: 'Preview input', exact: true });
+    await expect(input).toBeEnabled();
+    const option = input.locator('option').filter({ hasText: name }).first();
+    await expect(option).toHaveCount(1);
+    await input.selectOption(await option.getAttribute('value'));
+    return input;
+  };
+  const verifyCreationMethods = async (name, key) => {
     await home(); await row(name).click();
-    const template = ui.getByRole('tab', { name: 'Template', exact: true });
-    const typed = ui.getByRole('tab', { name: 'Typed note', exact: true });
+    const template = ui.getByRole('radio', { name: 'Template', exact: true });
+    const typed = ui.getByRole('radio', { name: 'Typed note', exact: true });
     const before = await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key });
-    const panelMatches = async selected => {
-      const panel = ui.getByRole('tabpanel', { name: selected === 'template' ? 'Template' : 'Typed note', exact: true });
-      await expect(panel).toBeVisible();
-      expect(await panel.getAttribute('aria-labelledby')).toBe(await (selected === 'template' ? template : typed).getAttribute('id'));
-      for (const tab of [template, typed]) expect(await tab.getAttribute('aria-controls')).toBe(await panel.getAttribute('id'));
-    };
-    await expect(template).toHaveAttribute('aria-selected', 'true');
-    await expect(typed).toHaveAttribute('aria-selected', 'false');
-    await panelMatches('template');
+    const groups = await page.evaluate(({ id, name }) => {
+      const metadata = window.app.plugins.plugins[id].settingsTab.getSettingDefinitions().find(item => item.type === 'group' && item.heading === 'Metadata');
+      return metadata.items.find(item => item.name === name).items.filter(item => item.type === 'group').map(item => ({ heading: item.heading, names: item.items.map(field => field.name) }));
+    }, { id: pluginID, name });
+    expect(groups.map(group => group.heading)).toEqual(['Destination', 'Content', 'Properties', 'Input rules']);
+    expect(groups[0].names).toContain('Creation method');
+    expect(groups[1].names).toContain('Title template');
+    await expect(template).toBeChecked();
+    await expect(typed).not.toBeChecked();
     await expect(row('Creation method').getByRole('combobox')).toHaveCount(0);
     await expect(row('Typed note settings')).toHaveCount(0);
-    for (const field of ['Base directory', 'Filename template', 'Body template']) await expect(row(field)).toBeVisible();
-    for (const field of ['Title template', 'Properties', 'Matching rules and captures', 'Mapping filters']) await expect(row(field)).toBeVisible();
+    await expect(row('Base directory').getByRole('textbox')).toHaveValue(before.baseDirectory);
+    for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+    for (const field of ['Matching rules and captures', 'Mapping filters']) await expect(row(field)).toBeVisible();
+    await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
     await expect(ui.getByRole('button', { name: 'Use classifier preset', exact: true })).toHaveCount(0);
-    await template.focus(); await template.press('ArrowRight');
+    await ui.evaluate(() => document.fonts.ready);
+    await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true })).toBeEnabled();
+    await expect(row('Base directory').getByLabel('Base directory result')).not.toBeEmpty();
+    const layout = () => row('Creation method').evaluate(node => {
+      const parents = [];
+      for (let parent = node; parent; parent = parent.parentElement) parents.push({ tag: parent.tagName, classes: parent.className,
+        scrollTop: parent.scrollTop, scrollHeight: parent.scrollHeight, height: parent.clientHeight, top: parent.getBoundingClientRect().top,
+        overflowY: getComputedStyle(parent).overflowY });
+      return { parents, previewStatus: document.querySelector('.zaf-settings .zaf-preview-status')?.textContent };
+    });
+    await template.focus();
+    const methodBefore = await row('Creation method').boundingBox();
+    const layoutBefore = await layout();
+    await ui.screenshot({ path: join(artifacts, `${key}-method-before.png`), animations: 'disabled' });
+    await template.press('ArrowRight');
+    await expect(typed).toBeChecked();
     await expect(typed).toBeFocused();
-    await expect(template).toHaveAttribute('aria-selected', 'true');
-    await typed.press('Enter');
-    await expect(typed).toHaveAttribute('aria-selected', 'true');
-    await expect(typed).toBeFocused();
-    await panelMatches('typed-note-workflows');
+    await expect(row('Base directory').getByRole('status')).toContainText('Enable a Typed Note Workflows');
+    const methodAfter = await row('Creation method').boundingBox();
+    const layoutAfter = await layout();
+    if (Math.abs(methodBefore.y - methodAfter.y) >= 8) {
+      console.log(JSON.stringify({ creationMethodLayout: { key, before: layoutBefore, after: layoutAfter } }));
+      await ui.screenshot({ path: join(artifacts, `${key}-method-after.png`), animations: 'disabled' });
+    }
+    expect(Math.abs(methodBefore.y - methodAfter.y)).toBeLessThan(8);
     await expect.poll(async () => (await saved())[key].creationMode).toBe('typed-note-workflows');
     await expect(row('Typed note settings')).toBeVisible();
-    for (const field of ['Base directory', 'Filename template', 'Body template']) await expect(row(field)).toHaveCount(0);
-    for (const field of ['Title template', 'Properties', 'Matching rules and captures', 'Mapping filters']) await expect(row(field)).toBeVisible();
-    await ui.screenshot({ path: join(artifacts, `${key}-typed-tab.png`), animations: 'disabled' });
+    for (const field of ['Base directory', 'Filename template', 'Body template']) {
+      await expect(row(field)).toBeVisible();
+      await expect(row(field).getByRole('textbox')).toHaveCount(0);
+      await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    }
+    await expect(row('Title template').getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+    await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
+    await ui.screenshot({ path: join(artifacts, `${key}-typed-method.png`), animations: 'disabled' });
     await home(); await row(name).click();
-    await expect(typed).toHaveAttribute('aria-selected', 'true');
+    await expect(typed).toBeChecked();
     await typed.focus(); await typed.press('ArrowLeft');
+    await expect(template).toBeChecked();
     await expect(template).toBeFocused();
-    await template.press('End');
-    await expect(typed).toBeFocused();
-    await typed.press('Home');
-    await expect(template).toBeFocused();
-    await expect(typed).toHaveAttribute('aria-selected', 'true');
-    await template.press('Space');
-    await expect(template).toHaveAttribute('aria-selected', 'true');
-    await expect(template).toBeFocused();
-    await panelMatches('template');
     await expect.poll(async () => (await saved())[key]).toEqual(before);
     await expect(row('Typed note settings')).toHaveCount(0);
-    for (const field of ['Base directory', 'Filename template', 'Body template']) await expect(row(field)).toBeVisible();
+    await expect(row('Base directory').getByRole('textbox')).toHaveValue(before.baseDirectory);
+    for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   };
 
   await expect(row('Shared link profiles')).toHaveCount(0);
@@ -88,9 +117,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   ]);
   await row('Relationship link property names').scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
-  await verifyCreationTabs('Tag notes', 'tagNotes');
-  await verifyCreationTabs('Collection notes', 'collectionNotes');
-  checks.push('Tag and Collection creation tabs default to Template, show only their method-specific controls, support keyboard navigation and activation, and persist the selected method without changing retained settings.');
+  await verifyCreationMethods('Tag notes', 'tagNotes');
+  await verifyCreationMethods('Collection notes', 'collectionNotes');
+  checks.push('Tag and Collection creation methods default to Template, retain Destination–Content–Properties–Input rules order, keep native destination/body slots read-only, preserve focus and scroll on keyboard selection, and persist independent method settings.');
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
     Object.assign(plugin.settings.tagNotes, {
@@ -103,12 +132,34 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await plugin.saveSettings(); plugin.settingsTab.update();
   }, pluginID);
   await home(); await row('Tag notes').click();
+  await selectPreview(ui, '~Concept > islands : supports');
+  await expect(row('Base directory').getByLabel('Base directory result')).toHaveText('Classifiers');
+  await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/islands.md');
+  await expect(row('Title template').getByLabel('Title template result')).toHaveText('islands');
+  await expect(row('Body template').getByLabel('Body template result')).toContainText('# islands');
+  await expect(row('Matching rules and captures').getByLabel('Matching result')).toContainText('supports');
+  await row('Base directory').getByRole('textbox').fill('Classifier drafts');
+  await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifier drafts/Concept/islands.md');
+  await row('Base directory').getByRole('textbox').fill('Classifiers');
+  await expect.poll(async () => (await saved()).tagNotes.baseDirectory).toBe('Classifiers');
   await row('Matching rules and captures').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Rule mode', { exact: true })).toHaveValue('regex');
-  await expect(editor().getByLabel('Pattern', { exact: true })).toHaveValue(/\(\?<class>/);
+  const pattern = editor().getByLabel('Pattern', { exact: true });
+  await expect(pattern).toHaveValue(/\(\?<class>/);
+  const originalPattern = await pattern.inputValue();
+  await expect(editor().getByLabel('Predicted result').first()).toContainText('supports');
+  await pattern.fill('^unmatched$');
+  await expect(editor().getByLabel('Predicted result').first()).toContainText('Does not match the regular expression.');
+  await pattern.fill('[');
+  await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await pattern.fill(originalPattern);
+  await expect(editor().getByLabel('Predicted result').first()).toContainText('Included.');
+  await ui.screenshot({ path: join(artifacts, 'tag-note-captures-preview.png'), animations: 'disabled' });
   await save();
+  await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/islands.md');
+  await expect(row('Body template').getByLabel('Body template result')).toContainText('# islands');
+  await row('Preview input').scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'tag-note-settings.png'), animations: 'disabled' });
-  await row('Properties').click();
   const alias = ui.locator('.zaf-settings-entry').filter({ has: ui.getByText('aliases', { exact: true }) });
   await expect(alias).toContainText('append');
   await alias.getByLabel('Edit property', { exact: true }).click();
@@ -124,8 +175,14 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await home(); await row('Tag notes').click();
   await row('Filename template').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Predicted result')).toContainText('Classifiers/Concept/islands.md');
-  await editor().getByLabel('Example input').fill('~Method > natural experiment : compares island populations');
-  await expect(editor().getByLabel('Predicted result')).toContainText('Classifiers/Method/natural experiment.md');
+  await expect(editor().getByLabel('Example input', { exact: true })).toHaveCount(0);
+  await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await selectPreview(ui, '~Method > natural experiment : compares populations');
+  await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Method/natural experiment.md');
+  await expect(row('Title template').getByLabel('Title template result')).toHaveText('natural experiment');
+  await expect(row('Matching rules and captures').getByLabel('Matching result')).toContainText('compares populations');
+  await row('Filename template').getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor().getByLabel('Predicted result')).toHaveText('Classifiers/Method/natural experiment.md');
   await ui.setViewportSize({ width: 780, height: 720 });
   const button = await editor().getByRole('button', { name: 'Save', exact: true }).boundingBox();
   expect(button).not.toBeNull();
@@ -134,17 +191,24 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await ui.screenshot({ path: join(artifacts, 'tag-note-filename-narrow.png') });
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.setViewportSize({ width: 1300, height: 1000 });
+  await selectPreview(ui, 'evolution ·');
+  await expect(row('Matching rules and captures').getByLabel('Matching result')).toContainText('Does not match the regular expression.');
+  await expect(row('Filename template').getByRole('status')).toContainText('does not match the rule');
+  await selectPreview(ui, '~Concept > islands : supports');
   checks.push('Custom regex settings create hierarchical Tag paths, preserve alias append policies, and render real filename previews in a narrow dialog.');
 
   await home(); await row('Collection notes').click();
+  await selectPreview(ui, 'Ecology/Island biogeography');
+  await expect(row('Title template').getByLabel('Title template result')).toHaveText('Island biogeography');
   await row('Filename template').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Predicted result')).toContainText('Sources/Collections/Ecology/Island biogeography.md');
+  await ui.screenshot({ path: join(artifacts, 'collection-note-filename-preview.png') });
   await editor().getByLabel('Template text').fill('{{ collection.name }}');
   await save();
   expect((await saved()).collectionNotes.filenameTemplate).toBe('{{ collection.name }}');
   expect((await saved()).tagNotes.baseDirectory).toBe('Classifiers');
-  await verifyCreationTabs('Collection notes', 'collectionNotes');
-  await verifyCreationTabs('Tag notes', 'tagNotes');
+  await verifyCreationMethods('Collection notes', 'collectionNotes');
+  await verifyCreationMethods('Tag notes', 'tagNotes');
   checks.push('Collection note templates persist independently and preview full collection hierarchy.');
 
   for (const [name, key, label, field, include, excludeField, excludePredicate, exclude] of [
@@ -187,7 +251,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     }
     if (key === 'tagNotes') {
       await ui.locator('.zaf-exclusions-rule:visible').first().getByLabel('Edit filter', { exact: true }).click();
-      await expect(editor().getByRole('status')).toContainText('Invalid filter regex');
+      await expect(editor().locator('.zaf-error')).toContainText('Invalid filter regex');
       await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     } else await add('exclusions');
     await editor().getByLabel('Field', { exact: true }).selectOption(excludeField);
@@ -202,6 +266,11 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await enabled.check();
     await expect.poll(async () => (await saved())[key].filters.inclusions.enabled).toBe(true);
     expect((await saved())[key].filters.exclusions.rules).toEqual([{ field: excludeField, predicate: excludePredicate, value: exclude }]);
+    await selectPreview(ui, key === 'tagNotes' ? '~Concept > islands : supports' : 'Ecology/Island biogeography');
+    await expect(ui.getByLabel('Filter result', { exact: true })).toContainText(key === 'tagNotes' ? 'Included.' : 'Excluded by mapping filters.');
+    await expect(ui.locator('.notice:visible')).toHaveCount(0, { timeout: 10000 });
+    await ui.mouse.move(5, 5);
+    await expect(ui.locator('.tooltip:visible')).toHaveCount(0);
     await ui.screenshot({ path: join(artifacts, `${key}-mapping-filters.png`), animations: 'disabled' });
   }
   checks.push('Both Mapping filters pages edit shared text/regex predicates, reject invalid rules and enabling an invalid saved set, preserve disabled state after failed saves, and persist repaired enabled sets.');
@@ -216,8 +285,12 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('[[Classifiers/Concept/islands]]');
   expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'reference-tag-notes': ['[[Classifiers/Concept/islands]]'] });
   await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Concept > islands : supports]]');
-  await editor().getByLabel('Example tag name', { exact: true }).fill('~Method > natural experiment : compares populations');
-  await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Method > natural experiment : compares populations]]');
+  await expect(editor().getByLabel('Example tag name', { exact: true })).toHaveCount(0);
+  await selectPreview(editor(), 'Species richness across islands');
+  await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('has no matching destination');
+  await selectPreview(editor(), 'Diversity depends on isolation.');
+  await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Concept > islands : supports]]');
+  await editor().getByLabel('Backlink preview', { exact: true }).scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'raw-tag-link-label-preview.png') });
   await save();
   await row('Compilations → Collection notes').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -225,6 +298,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(editor().getByLabel('Create/update backlink', { exact: true })).toHaveClass(/is-enabled/);
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
+  expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
   checks.push('All 23 relationships default to three enabled controls; renamed properties and compilation backlinks are editable centrally.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 

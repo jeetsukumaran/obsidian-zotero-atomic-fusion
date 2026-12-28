@@ -12,12 +12,23 @@ creation, custom capture naming, and the `reference-tag-notes` and
   Notes group, which retains Citation, Comment, Annotation, Compilation, and
   Images and attachments settings. Tag and Collection templates independently
   define their folder, filename, title, body, and properties.
-- Template and Typed note are mutually exclusive creation tabs, with Template
-  selected by default. The selected method persists while each method retains
-  its settings. Template shows base directory, filename, and body. Typed note
-  shows native creation and type mapping settings; Typed Note Workflows owns its
-  path and initial body. Template creation can assign a type when the integration
-  is installed. Title, properties, matching rules, and mapping filters are common.
+- Metadata settings follow Destination, Content, Properties, then Input rules.
+  The Creation method choice belongs to Destination and defaults to Template.
+  Each method retains its settings. Template uses base directory, filename, and
+  body templates. Native creation uses Typed Note Workflows for the destination
+  and initial body, with summaries in the same sections. Title stays editable
+  under Content. Properties, matching rules, and mapping filters are common.
+- `templateNoteType` stores Template's optional type assignment; `noteType` stores
+  the native fixed type. `validateTypedNoteSettings` selects and validates only
+  the active method's configured type, and `MetadataNotes.plan` consumes that
+  result. Clearing the Template assignment must retain the native selection.
+  Tag and Collection method-switching tests verify generated type properties
+  and native preparation calls, including unavailable inactive types.
+- Note settings share one selected Preview input per note kind from the loaded
+  Zotero library. Field previews and editors use that record; Reload library
+  refreshes the choices. Missing records, failed loads, and mapping exclusions
+  produce an explanatory state. Previews never substitute built-in records or
+  create notes or copy assets.
 - Tag and Collection mapping filters use the same text/regex predicates as
   Global filters. Inclusion and exclusion sets are independently enabled: any
   inclusion match admits a name, then any exclusion match rejects it; empty
@@ -70,9 +81,9 @@ template reads. It no longer discovers or loads shared profiles.
 
 ## Verification
 
-The creation-tab and mapping-filter revision passes all 749 unit tests, source
+The preceding creation-tab and mapping-filter revision passed all 749 unit tests, source
 and CSS lint, type checking, query-engine checks, and the production build.
-Isolated Obsidian checks cover both creation tabs, keyboard navigation, retained
+Isolated Obsidian checks cover both creation methods, keyboard navigation, retained
 settings, invalid-filter recovery, direct and linked mapping exclusions, and
 the real Typed Note Workflows integration. Screenshots of both tabs and the
 mapping filters were inspected. The README HTML build also passes.
@@ -96,8 +107,9 @@ Tag → Citation creation, all independent switches, existing body preservation,
 same-target conflicts, literal capture values, stable library identity,
 operation overrides, native creation, manual links, and compilation contexts.
 UI checks use the real settings and generation dialogs and inspect actual
-generated Markdown. Settings checks verify method tabs, persistence, keyboard
-navigation, mapping-filter editing, and filtered note creation. They also verify
+generated Markdown. Settings checks verify the Creation method choice,
+persistence, keyboard navigation, independent type assignment, live-library
+field previews, mapping-filter editing, and filtered note creation. They also verify
 the three Metadata pages belong to
 their own group, rather than Notes, and capture the Metadata group on the home
 screen. Passing helper tests alone is insufficient.

@@ -106,7 +106,7 @@ export class ItemOperations {
         saveLabel: 'Generate', cancellable: true,
         render: (container, draft) => {
           container.createEl('p', { text: `${contexts.length} child notes selected. Regeneration replaces generated note bodies.` });
-          textField(container, 'Comment base folder', draft.base, value => { draft.base = value; });
+          textField(container, 'Base directory', draft.base, value => { draft.base = value; });
           toggleField(container, 'Update existing notes only', draft.updateOnly, value => { draft.updateOnly = value; });
           noteRelationshipControls(container, draft.relationships, ['comment']);
         },

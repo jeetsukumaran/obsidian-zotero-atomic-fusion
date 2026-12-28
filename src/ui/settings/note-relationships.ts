@@ -1,11 +1,11 @@
-import type { SettingDefinitionPage } from 'obsidian';
+import { SettingGroup, type SettingDefinitionPage } from 'obsidian';
 import type { NoteRelationship } from '../../note-relationships';
 import { defaultSettings } from '../../defaults';
 import { NOTE_KIND_LABELS } from '../note-relationship-controls';
 import { noteRelationshipPreview } from '../note-relationship-preview';
-import { errorMessage } from '../../types';
 import { preview, type SettingsContext } from './context';
 import { SettingsEditor, textField, toggleField } from './editor';
+import { bindPreview, previewInput } from './preview-fields';
 
 export function noteRelationshipsPage(ctx: SettingsContext): SettingDefinitionPage {
   return { type: 'page', name: 'Relationship link property names',
@@ -23,34 +23,41 @@ function editRelationship(ctx: SettingsContext, relation: NoteRelationship): voi
   new SettingsEditor(ctx.owner.app, `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`, relation, {
     defaults: () => structuredClone(defaultSettings().noteRelationships.find(row => row.origin === relation.origin && row.destination === relation.destination)!),
     render: (container, draft) => {
-      let tagName = ctx.owner.settings.tagNotes.expression.mode === 'regex' ? '~Concept > islands : supports' : 'islands';
-      let revision = 0;
+      const originKind = draft.origin === 'compilation' ? draft.destination === 'comment' ? 'comment' : 'annotation' : draft.origin;
+      const selector = previewInput(ctx, originKind), group = new SettingGroup(container);
+      let cleanupInput: void | (() => void);
+      group.addSetting(setting => { setting.setName(selector.name); setting.setDesc(selector.desc ?? ''); cleanupInput = selector.render(setting, group); });
+      let cacheKey = '', cached: ReturnType<typeof noteRelationshipPreview> | undefined;
+      let catalog = ctx.previews.catalog;
       let controller = new AbortController();
-      const refresh = async (): Promise<void> => {
-        const current = ++revision;
-        controller.abort(); controller = new AbortController();
-        try {
-          const result = await noteRelationshipPreview(ctx.owner.app, ctx.owner.settings, draft, tagName, controller.signal);
-          if (current !== revision || !container.isConnected) return;
-          forward.setText(result.forward); backward.setText(result.backward);
-        } catch (error) {
-          if (current !== revision || !container.isConnected) return;
-          forward.setText(errorMessage(error)); backward.setText('Preview unavailable.');
+      const result = () => {
+        const key = JSON.stringify([draft, ctx.previews.selection(originKind)?.id, ctx.owner.settings]);
+        if (key !== cacheKey || !cached || catalog !== ctx.previews.catalog) {
+          catalog = ctx.previews.catalog;
+          controller.abort(); controller = new AbortController(); cacheKey = key;
+          cached = noteRelationshipPreview(ctx.owner.app, ctx.owner.settings, draft, ctx.previews, controller.signal);
         }
+        return cached;
       };
-      const changed = (): void => { void refresh(); };
-      toggleField(container, 'Create/update forward link', draft.forwardLink, value => { draft.forwardLink = value; changed(); });
-      textField(container, 'Forward link property', draft.forwardProperty, value => { draft.forwardProperty = value; changed(); }, 'String or Liquid template evaluated for each related note.', 2);
-      textField(container, 'Forward link display text', draft.forwardTitle, value => { draft.forwardTitle = value; changed(); }, 'String or Liquid template. Blank uses the destination path.', 2);
-      const forward = container.createDiv({ cls: 'zaf-template-preview' }).createEl('pre', { attr: { 'aria-label': 'Forward link preview', 'aria-live': 'polite' } });
-      toggleField(container, 'Create destination if missing', draft.createDestination, value => { draft.createDestination = value; changed(); }).setDesc('Create missing related notes. Existing note bodies are preserved; configured properties and links are updated.');
-      toggleField(container, 'Create/update backlink', draft.backlink, value => { draft.backlink = value; changed(); });
-      textField(container, 'Backlink property', draft.backlinkProperty, value => { draft.backlinkProperty = value; changed(); }, 'String or Liquid template evaluated on the destination.', 2);
-      textField(container, 'Backlink display text', draft.backlinkTitle, value => { draft.backlinkTitle = value; changed(); }, 'String or Liquid template. Blank uses the originating path.', 2);
-      const backward = container.createDiv({ cls: 'zaf-template-preview' }).createEl('pre', { attr: { 'aria-label': 'Backlink preview', 'aria-live': 'polite' } });
-      container.createEl('p', { cls: 'setting-item-description', text: 'Example: lovelace2024, annotation ANNOT001, child note COMMENT1, and Ecology/Island biogeography. The preview uses your note settings and creates no files.' });
-      if (draft.origin === 'tag' || draft.destination === 'tag') textField(container, 'Example tag name', tagName, value => { tagName = value; changed(); });
-      changed();
+      const bindings: ReturnType<typeof bindPreview>[] = [];
+      const changed = (): void => { bindings.forEach(binding => binding.refresh()); };
+      const forwardSwitch = toggleField(container, 'Create/update forward link', draft.forwardLink, value => { draft.forwardLink = value; changed(); });
+      bindings.push(bindPreview(ctx, forwardSwitch.infoEl, async () => draft.forwardLink ? 'Write the forward link shown below.' : 'Do not write a forward link.'));
+      const forwardProperty = textField(container, 'Forward link property', draft.forwardProperty, value => { draft.forwardProperty = value; changed(); }, 'String or Liquid template evaluated for each related note.', 2);
+      bindings.push(bindPreview(ctx, forwardProperty.settingEl, async () => (await result()).forward, 'Forward property result'));
+      const forwardTitle = textField(container, 'Forward link display text', draft.forwardTitle, value => { draft.forwardTitle = value; changed(); }, 'String or Liquid template. Blank uses the destination path.', 2);
+      bindings.push(bindPreview(ctx, forwardTitle.settingEl, async () => (await result()).forward, 'Forward display text result'));
+      const create = toggleField(container, 'Create destination if missing', draft.createDestination, value => { draft.createDestination = value; changed(); }).setDesc('Create missing related notes. Existing note bodies are preserved; configured properties and links are updated.');
+      bindings.push(bindPreview(ctx, create.infoEl, async () => draft.createDestination ? 'Missing related notes will be created.' : 'Missing destinations will not be created. Forward links may remain unresolved.'));
+      const backwardSwitch = toggleField(container, 'Create/update backlink', draft.backlink, value => { draft.backlink = value; changed(); });
+      bindings.push(bindPreview(ctx, backwardSwitch.infoEl, async () => draft.backlink ? 'Write the backlink shown below.' : 'Do not write a backlink.'));
+      const backwardProperty = textField(container, 'Backlink property', draft.backlinkProperty, value => { draft.backlinkProperty = value; changed(); }, 'String or Liquid template evaluated on the destination.', 2);
+      bindings.push(bindPreview(ctx, backwardProperty.settingEl, async () => (await result()).backward, 'Backlink property result'));
+      const backwardTitle = textField(container, 'Backlink display text', draft.backlinkTitle, value => { draft.backlinkTitle = value; changed(); }, 'String or Liquid template. Blank uses the originating path.', 2);
+      bindings.push(bindPreview(ctx, backwardTitle.settingEl, async () => (await result()).backward, 'Backlink display text result'));
+      bindings.push(bindPreview(ctx, container, async () => (await result()).forward, 'Forward link preview'));
+      bindings.push(bindPreview(ctx, container, async () => (await result()).backward, 'Backlink preview'));
+      return () => { controller.abort(); cleanupInput?.(); bindings.forEach(binding => binding.dispose()); };
     },
     save: async draft => {
       await ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row => row.origin === relation.origin && row.destination === relation.destination ? draft : row) });

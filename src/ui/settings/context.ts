@@ -1,9 +1,11 @@
 import { Notice, type SettingDefinition, type SettingDefinitionList } from 'obsidian';
 import type AtomicFusionPlugin from '../../main';
 import { errorMessage, type Settings } from '../../types';
+import type { NotePreviewSession } from './note-preview';
 
 export interface SettingsContext {
   owner: AtomicFusionPlugin;
+  previews: NotePreviewSession;
   patch: (values: Partial<Settings>) => Promise<void>;
   update: () => void;
 }

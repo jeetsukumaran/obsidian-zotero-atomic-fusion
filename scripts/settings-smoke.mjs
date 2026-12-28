@@ -30,8 +30,8 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   };
   const navigate = async (name, parent = 'Annotation notes') => {
     await home();
-    if (name === 'Properties') await row(parent).click();
-    await row(name).click();
+    await row(name === 'Properties' ? parent : name).click();
+    if (name === 'Properties') await row('Note properties').scrollIntoViewIfNeeded();
     await settingsPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
   };
   const editor = settingsPage.locator('.zaf-settings-editor:visible');
@@ -66,7 +66,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     }
     for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks', 'Shared link profiles']) await expect(row(name)).toHaveCount(0);
     await row('Compilations').click();
-    await expect(row('Compilation base folder').getByRole('textbox')).toHaveValue('Sources/Compilations');
+    await expect(row('Base directory').getByRole('textbox')).toHaveValue('Sources/Compilations');
     await home();
     await settingsPage.setViewportSize({ width: 1300, height: 1400 });
     await settingsPage.screenshot({ path: join(artifacts, 'settings-home.png') });
@@ -184,24 +184,36 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.screenshot({ path: join(artifacts, 'settings-tags.png') });
     checks.push('Tags settings edit and persist columns and virtual group/conflation defaults, and restore all six default columns.');
     await navigate('Annotation notes');
-    await expect(row('Annotation note filename template')).toBeVisible();
+    await expect(row('Filename template')).toBeVisible();
     await expect(settingsPage.getByText('Content', { exact: true })).toBeVisible();
-    await expect(row('Properties')).toBeVisible();
+    await expect(settingsPage.getByText('Properties', { exact: true }).filter({ visible: true })).toBeVisible();
     for (const name of ['Tags and collections', 'Backlinks']) await expect(row(name)).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-annotation-notes.png') });
     await navigate('Relationship link property names');
     const originalRelationship = (await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag');
     await row('Annotation notes → Tag notes').getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText('[[Sources/Tags/islands]]');
-    expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'reference-tag-notes': ['[[Sources/Tags/islands]]'] });
+    const relationshipInput = await page.evaluate(async id => {
+      const session = window.app.plugins.plugins[id].settingsTab.context.previews;
+      await session.ensure();
+      const context = session.catalog.annotations.find(context => context.annotation.tags.list.includes('theory'));
+      return { id: context.zt.stableID, tags: context.annotation.tags.list, key: context.zt.itemKey };
+    }, pluginID);
+    await editor.getByRole('combobox', { name: 'Preview input', exact: true }).selectOption(relationshipInput.id);
+    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[Sources/Tags/${relationshipInput.tags[0]}]]`);
+    expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
+      'reference-tag-notes': relationshipInput.tags.map(tag => `[[Sources/Tags/${tag}]]`),
+    });
+    expect(await editor.getByLabel('Forward link preview', { exact: true }).innerText()).toMatch(/\n *- /);
     await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ tag.name }}');
-    await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText('|islands]]');
-    await editor.getByLabel('Example tag name', { exact: true }).fill('dispersal');
-    await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText('|dispersal]]');
+    await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText(`|${relationshipInput.tags[0]}]]`);
+    await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ tag.name }} — {{ zt.itemKey }}');
+    await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText(`|${relationshipInput.tags[0]} — ${relationshipInput.key}]]`);
+    await expect(editor.getByLabel('Backlink display text result', { exact: true })).toContainText(`${relationshipInput.tags[0]} — ${relationshipInput.key}`);
+    await expect(editor.getByLabel('Example tag name', { exact: true })).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-relationship-preview.png') });
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')).toEqual(originalRelationship);
-    checks.push('Central relationship templates preview forward links and backlinks through the note planner; tag.name uses the selected example and Cancel preserves defaults.');
+    checks.push('Central relationship templates preview YAML lists through the note planner; tag.name and zt.itemKey use the selected library annotation and its direct tags, while Cancel preserves defaults.');
 
     await home();
     const helpWindow = context.waitForEvent('page');
@@ -264,45 +276,50 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
 
     await navigate('Annotation notes');
     const beforeTemplate = await saved();
-    const filenameRow = () => row('Annotation note filename template');
-    const openFilename = () => filenameRow().getByLabel('Edit annotation note filename template', { exact: true }).click();
+    const filenameRow = () => row('Filename template');
+    const openFilename = () => filenameRow().getByLabel('Edit filename template', { exact: true }).click();
     const prediction = () => editor.getByLabel('Predicted result', { exact: true });
-    const samplePath = 'Sources/Notes/lovelace2024/lovelace2024__ATTACH01__00012-000001__Diversity- isolation matters-.md';
+    const sample = await page.evaluate(async id => {
+      const plugin = window.app.plugins.plugins[id];
+      await plugin.settingsTab.context.previews.ensure();
+      const context = await plugin.settingsTab.context.previews.scope('annotation');
+      return { path: context.annotation.vaultNotePath, sourceKey: context.reference.citationKey || context.reference.key, heading: context.annotation.heading, blockID: context.zt.blockID };
+    }, pluginID);
     await openFilename();
     await expect(editor.getByLabel('Auto-sanitize result')).toHaveClass(/is-enabled/);
-    await expect(prediction()).toHaveText(samplePath);
+    await expect(prediction()).toHaveText(sample.path);
     await editor.getByText('Rendered template before path processing', { exact: true }).click();
-    await expect(editor.getByLabel('Rendered template', { exact: true })).toContainText('00012|000001__Diversity: isolation matters?');
+    await expect(editor.getByLabel('Rendered template', { exact: true })).toContainText(sample.heading);
     await settingsPage.screenshot({ path: join(artifacts, 'template-preview-default.png') });
     await editor.getByLabel('Template text', { exact: true }).fill('/Research/Models/{{ sourceKey }}: why?');
-    await expect(prediction()).toHaveText('Research/Models/lovelace2024- why-.md');
+    await expect(prediction()).toHaveText(`Research/Models/${sample.sourceKey}- why-.md`);
     await editor.getByLabel('Auto-sanitize result').click();
-    await expect(prediction()).toHaveText('Preview unavailable');
-    await expect(editor.locator('.zaf-template-preview .zaf-error')).toContainText('Enable Auto-sanitize result');
+    await expect(editor.locator('.zaf-preview-status').filter({ hasText: 'Preview unavailable' }).first()).toBeVisible();
+    await expect(editor.locator('.zaf-template-preview .zaf-preview-status').filter({ hasText: 'Enable Auto-sanitize result' }).first()).toContainText('Enable Auto-sanitize result');
     await editor.getByLabel('Template text', { exact: true }).fill('/Research/Models/{{ sourceKey }}');
-    await expect(prediction()).toHaveText('Research/Models/lovelace2024.md');
+    await expect(prediction()).toHaveText(`Research/Models/${sample.sourceKey}.md`);
     await saveEditor();
     expect((await saved()).filenameAutoSanitize).toBe(false);
     await openFilename();
     await expect(editor.getByLabel('Auto-sanitize result')).not.toHaveClass(/is-enabled/);
     await editor.getByRole('button', { name: 'Restore defaults' }).click();
     await expect(editor.getByLabel('Auto-sanitize result')).toHaveClass(/is-enabled/);
-    await expect(prediction()).toHaveText(samplePath);
+    await expect(prediction()).toHaveText(sample.path);
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect((await saved()).filenameAutoSanitize).toBe(false);
     await openFilename();
     await editor.getByRole('button', { name: 'Restore defaults' }).click();
     await editor.getByLabel('Template source').selectOption('file');
     await editor.getByLabel('Template note path').fill('Templates/preview-name.md');
-    await expect(prediction()).toHaveText('Preview unavailable');
+    await expect(editor.locator('.zaf-preview-status').filter({ hasText: 'Preview unavailable' }).first()).toBeVisible();
     await page.evaluate(async () => {
       if (!window.app.vault.getAbstractFileByPath('Templates')) await window.app.vault.createFolder('Templates');
       await window.app.vault.create('Templates/preview-name.md', '/File preview/{{ sourceKey }}/A: B?');
     });
     await editor.getByLabel('Template note path').fill('/Templates/preview-name.md');
-    await expect(prediction()).toHaveText('File preview/lovelace2024/A- B-.md');
+    await expect(prediction()).toHaveText(`File preview/${sample.sourceKey}/A- B-.md`);
     await editor.getByRole('button', { name: 'Restore defaults' }).click();
-    await expect(prediction()).toHaveText(samplePath);
+    await expect(prediction()).toHaveText(sample.path);
     await settingsPage.setViewportSize({ width: 780, height: 720 });
     await prediction().scrollIntoViewIfNeeded();
     expect(await editor.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
@@ -317,7 +334,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
 
     await row('Body template').getByLabel('Edit body template', { exact: true }).click();
     await expect(editor.getByLabel('Auto-sanitize result')).toHaveCount(0);
-    await expect(prediction()).toContainText('^zotero-12345-ANNOT001');
+    await expect(prediction()).toContainText(`^${sample.blockID}`);
     await editor.getByLabel('Template text', { exact: true }).fill('Discarded body');
     await settingsPage.keyboard.press('Escape');
     expect((await saved()).bodyTemplate).toBe(beforeTemplate.bodyTemplate);
@@ -347,26 +364,26 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     const originalReferences = await current();
     await navigate('Citation notes');
     await expect(row('Base directory').getByRole('textbox')).toHaveValue('Sources/Notes');
-    for (const name of ['Note filename template', 'Note title', 'Note body', 'Properties']) await expect(row(name)).toBeVisible();
+    for (const name of ['Filename template', 'Title template', 'Body template', 'Note properties']) await expect(row(name)).toBeVisible();
     await row('Base directory').getByRole('textbox').fill('References test');
     await expect.poll(async () => (await saved()).citationNotesBase).toBe('References test');
     expect((await saved()).annotationsBase).toBe(originalReferences.annotationsBase);
     await row('Base directory').getByRole('textbox').fill(originalReferences.citationNotesBase);
-    await row('Note title').getByLabel('Edit note title', { exact: true }).click();
+    await row('Title template').getByLabel('Edit title template', { exact: true }).click();
     await expect(editor.getByLabel('Template text')).toHaveValue('{{ reference.citation.apaLong | default: reference.title | default: reference.key }}');
     await editor.getByLabel('Template text').fill('{{ reference.title }}');
     await saveEditor();
     expect((await saved()).citationNoteTitleTemplate).toBe('{{ reference.title }}');
     expect((await saved()).headingTemplate).toBe(originalReferences.headingTemplate);
-    await row('Note title').getByLabel('Edit note title', { exact: true }).click();
+    await row('Title template').getByLabel('Edit title template', { exact: true }).click();
     await editor.getByRole('button', { name: 'Restore defaults' }).click(); await saveEditor();
-    await row('Note body').getByLabel('Edit note body', { exact: true }).click();
+    await row('Body template').getByLabel('Edit body template', { exact: true }).click();
     await expect(editor.getByLabel('Template text')).toHaveValue('');
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     await settingsPage.screenshot({ path: join(artifacts, 'settings-citation-notes.png') });
     await navigate('Properties', 'Citation notes');
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toBeVisible();
-    expect(await listRows('zaf-settings-properties').locator('td:first-child').allTextContents()).toEqual(['citation-key', 'authors', 'title', 'year', 'abstract', 'citation', 'keywords']);
+    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['citation-key', 'authors', 'title', 'year', 'abstract', 'citation', 'keywords']);
     await edit('zaf-settings-properties', 2, 'property');
     await editor.getByLabel('Value', { exact: true }).fill('{{ citationNote.title }}'); await saveEditor();
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toHaveCount(1);
@@ -386,16 +403,16 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     const properties = 'zaf-settings-properties';
     const originalProperties = (await current()).properties;
     await add(properties, 'property');
-    await editor.getByLabel('Property name').fill('discarded');
+    await editor.getByLabel('Property name', { exact: true }).fill('discarded');
     await editor.locator('.modal-header-button').click();
     expect((await saved()).properties).toEqual(originalProperties);
     await add(properties, 'property');
-    await editor.getByLabel('Property name').fill('settings-test');
+    await editor.getByLabel('Property name', { exact: true }).fill('settings-test');
     await editor.getByLabel('Value', { exact: true }).fill('{{ reference.title }}');
     await saveEditor();
     await expect(listRows(properties)).toHaveCount(originalProperties.length + 1);
     await listRows(properties).last().getByLabel('Copy property', { exact: true }).click();
-    await expect(editor.getByLabel('Property name')).toHaveValue('settings-test-copy');
+    await expect(editor.getByLabel('Property name', { exact: true })).toHaveValue('settings-test-copy');
     await saveEditor();
     await listRows(properties).last().getByLabel('Move property up', { exact: true }).click();
     await expect(listRows(properties).nth(originalProperties.length)).toContainText('settings-test-copy');
@@ -417,9 +434,13 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     };
     await navigate('Properties');
     await add(properties, 'property');
-    await editor.getByLabel('Property name').fill('Keyword');
+    await editor.getByLabel('Property name', { exact: true }).fill('Keyword');
     await editor.getByLabel('Property type').selectOption('list');
     await editor.getByLabel('Value', { exact: true }).fill('{{ annotation.tagsCombined.list }}');
+    await expect.poll(async () => parse(await editor.getByLabel('Rendered property value', { exact: true }).innerText())).toEqual(keywordTags);
+    await expect(editor.getByLabel('Rendered property name', { exact: true })).toHaveText('Keyword');
+    expect(await editor.getByLabel('Rendered property value', { exact: true }).innerText()).toMatch(/^- /);
+    expect(parse(await editor.getByLabel('Rendered property', { exact: true }).innerText())).toEqual({ Keyword: keywordTags });
     await saveEditor();
     expect((await exportedProperties()).Keyword).toEqual(keywordTags);
     await listRows(properties).last().getByLabel('Delete property', { exact: true }).click();
@@ -430,7 +451,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       ['list', 'Smith, Jane\n[[A note]]', ['Smith, Jane', '[[A note]]']],
     ]) {
       await add(properties, 'property');
-      await editor.getByLabel('Property name').fill('typed-value');
+      await editor.getByLabel('Property name', { exact: true }).fill('typed-value');
       await expect(editor.getByLabel('Value format', { exact: true })).toHaveCount(0);
       await expect(editor.getByLabel('Maintain property as', { exact: true })).toHaveCount(0);
       await editor.getByLabel('Property type').selectOption(type);
@@ -441,7 +462,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       await listRows(properties).last().getByLabel('Delete property', { exact: true }).click();
     }
     await add(properties, 'property');
-    await editor.getByLabel('Property name').fill('tags');
+    await editor.getByLabel('Property name', { exact: true }).fill('tags');
     await expect(editor.getByLabel('Property type')).toHaveValue('tags');
     await editor.getByLabel('Value', { exact: true }).fill('two words\nsecond');
     await settingsPage.screenshot({ path: join(artifacts, 'typed-property-editor.png') });
@@ -538,7 +559,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
 
     await navigate('Properties');
     await add(properties, 'property');
-    await editor.getByLabel('Property name').fill('keywords');
+    await editor.getByLabel('Property name', { exact: true }).fill('keywords');
     await editor.getByLabel('Property type').selectOption('list');
     await editor.getByLabel('Value', { exact: true }).fill('{{ annotation.tagsCombined.list }}');
     await saveEditor();

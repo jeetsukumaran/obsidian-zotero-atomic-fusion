@@ -2,11 +2,84 @@ import { describe, expect, it } from 'vitest';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
 import { resolveVaultPath } from '../src/paths';
-import { previewTemplate, templateExample } from '../src/template-preview';
+import { previewTemplate, previewNoteScope } from '../src/template-preview';
+import { buildCatalog } from '../src/catalog';
+import { projectItemContexts } from '../src/workbench/items';
+import type { ZoteroRecord } from '../src/types';
 import { Templates } from '../src/templates';
 import { MemoryVault } from './fixtures';
 
-describe('template examples and path sanitization', () => {
+function templateExample() {
+  const settings = defaultSettings();
+  const library = { type: 'user' as const, id: 12345, name: 'Example library' };
+  const records: ZoteroRecord[] = [
+    { key: 'PARENT01', version: 1, library, primaryCreatorType: 'author', data: {
+      itemType: 'journalArticle', title: 'The evolution of island diversity', date: '2024-05-01',
+      creators: [{ creatorType: 'author', firstName: 'Ada', lastName: 'Lovelace' }],
+      extra: 'Citation Key: lovelace2024', tags: [{ tag: 'islands' }], collections: [],
+    } },
+    { key: 'ATTACH01', version: 1, library, data: {
+      itemType: 'attachment', parentItem: 'PARENT01', title: 'Article PDF', filename: 'paper.pdf', contentType: 'application/pdf',
+    } },
+    { key: 'ANNOT001', version: 1, library, data: {
+      itemType: 'annotation', parentItem: 'ATTACH01', annotationType: 'highlight',
+      annotationText: 'Diversity: isolation matters?', annotationComment: 'Compare dispersal models.',
+      annotationPageLabel: '12', annotationSortIndex: '00012|000001', annotationPosition: '{"pageIndex":11}',
+      annotationColor: '#ffd400', dateAdded: '2024-05-01T10:00:00Z', tags: [{ tag: 'theory' }],
+    } },
+    { key: 'COMMENT1', version: 1, library, data: {
+      itemType: 'note', parentItem: 'PARENT01', note: '<p>Questions: island diversity?</p>',
+      dateAdded: '2024-05-01T10:00:00Z', tags: [{ tag: 'question' }],
+    } },
+  ];
+  const catalog = buildCatalog(records, [], settings);
+  return { annotation: catalog.annotations[0]!, reference: catalog.references[0]!,
+    comment: projectItemContexts(catalog, settings).comments[0]!,
+    asset: { key: 'IMAGE001', kind: 'image' as const, extension: 'png' } };
+}
+
+describe('library-context previews and path sanitization', () => {
+  it('requires the selected library context for each note kind', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault();
+    await expect(previewTemplate('body', settings, vault, {})).rejects.toThrow('Select an Annotation from your Zotero library');
+    await expect(previewTemplate('citationNoteTitle', settings, vault, {})).rejects.toThrow('Select a Reference from your Zotero library');
+    await expect(previewTemplate('commentTitle', settings, vault, {})).rejects.toThrow('Select a child note from your Zotero library');
+    expect(vault.writes).toBe(0);
+  });
+
+  it('renders bodies and properties with the destination title, path, block ID, and origin used by generation', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
+    settings.citationNoteTitleTemplate = 'Reference {{ reference.key }}';
+    settings.citationNoteFilenameTemplate = '{{ citationNote.title }}';
+    settings.citationNoteBodyTemplate = '{{ citationNote.title }}|{{ citationNote.vaultNotePath }}|{{ origin.vaultNotePath }}';
+    const citation = await new Templates(vault, settings).citationNoteDestination(example.reference, settings);
+    expect((await previewTemplate('citationNoteBody', settings, vault, example)).result)
+      .toBe(`${citation.title}|${citation.path}|${citation.path}`);
+    settings.headingTemplate = 'Selected {{ annotation.key }}';
+    settings.filenameTemplate = '{{ annotation.heading }}';
+    settings.blockIDTemplate = 'selected-{{ annotation.key }}';
+    settings.bodyTemplate = '{{ annotation.heading }}|{{ annotation.vaultNotePath }}|{{ zt.blockID }}|{{ origin.vaultNotePath }}';
+    const annotation = await new Templates(vault, settings).annotationDestination(example.annotation, settings);
+    expect((await previewTemplate('body', settings, vault, example)).result)
+      .toBe(`${annotation.title}|${annotation.path}|selected-ANNOT001|${annotation.path}`);
+    const scope = await previewNoteScope('annotation', settings, vault, example);
+    expect(await new Templates(vault, settings).renderProperties([{ name: 'path', type: 'text', template: '{{ annotation.vaultNotePath }}' }], scope))
+      .toEqual({ path: annotation.path });
+    expect(vault.writes).toBe(0);
+  });
+
+  it('keeps raw Comment title input while bodies use the converted content and prepared destination', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
+    example.comment.comment.note = '<p>A <strong>bold</strong> question</p>';
+    settings.commentTitleTemplate = '{{ comment.note | strip_html }}';
+    settings.commentBodyTemplate = '{{ comment.title }}|{{ comment.vaultNotePath }}|{{ comment.note }}';
+    expect((await previewTemplate('commentTitle', settings, vault, example)).result).toBe('A bold question');
+    const destination = await new Templates(vault, settings).commentDestination(example.comment, settings);
+    expect((await previewTemplate('commentBody', settings, vault, example)).result)
+      .toBe(`${destination.title}|${destination.path}|A **bold** question`);
+    expect(vault.writes).toBe(0);
+  });
+
   it('previews the default annotation filename exactly as generation writes it, without writing a preview file', async () => {
     const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
     const before = JSON.stringify(example);
@@ -43,9 +116,9 @@ describe('template examples and path sanitization', () => {
       settings[`${kind}TemplatePath`] = 'Templates/name.md';
       vault.files.set('Templates/name.md', '{% include "./part" %}');
       vault.files.set('Templates/part.md', '/Nested/Name: test?');
-      await expect(previewTemplate(kind, settings, vault)).rejects.toThrow('Enable Auto-sanitize result');
+      await expect(previewTemplate(kind, settings, vault, templateExample())).rejects.toThrow('Enable Auto-sanitize result');
       settings[`${kind}AutoSanitize`] = true;
-      expect((await previewTemplate(kind, settings, vault)).result).toBe(`Nested/Name- test-.${kind === 'assetPath' ? 'png' : 'md'}`);
+      expect((await previewTemplate(kind, settings, vault, templateExample())).result).toBe(`Nested/Name- test-.${kind === 'assetPath' ? 'png' : 'md'}`);
       settings[`${kind}AutoSanitize`] = false;
     }
     expect(vault.writes).toBe(0);
@@ -79,16 +152,16 @@ describe('template examples and path sanitization', () => {
 
   it('previews text, empty results, syntax errors, missing files, and circular dependencies honestly', async () => {
     const settings = defaultSettings(), vault = new MemoryVault();
-    expect((await previewTemplate('heading', settings, vault)).result).toBe('Diversity: isolation matters?');
-    expect((await previewTemplate('body', settings, vault)).result).toContain('^zotero-12345-ANNOT001');
-    expect((await previewTemplate('commentBody', settings, vault)).result).toContain('# Questions: island diversity?');
-    expect((await previewTemplate('citationNoteBody', settings, vault)).result).toBe('');
+    expect((await previewTemplate('heading', settings, vault, templateExample())).result).toBe('Diversity: isolation matters?');
+    expect((await previewTemplate('body', settings, vault, templateExample())).result).toContain('^zotero-12345-ANNOT001');
+    expect((await previewTemplate('commentBody', settings, vault, templateExample())).result).toContain('# Questions: island diversity?');
+    expect((await previewTemplate('citationNoteBody', settings, vault, templateExample())).result).toBe('');
     settings.filenameTemplate = '{% broken %}';
-    await expect(previewTemplate('filename', settings, vault)).rejects.toThrow();
+    await expect(previewTemplate('filename', settings, vault, templateExample())).rejects.toThrow();
     settings.filenameTemplate = '{{ annotation.heading }}'; settings.headingTemplate = '{{ annotation.vaultNotePath }}';
-    await expect(previewTemplate('filename', settings, vault)).rejects.toThrow('Circular note-template dependency');
+    await expect(previewTemplate('filename', settings, vault, templateExample())).rejects.toThrow('Circular note-template dependency');
     settings.bodySource = 'file'; settings.bodyTemplatePath = 'Missing.md';
-    await expect(previewTemplate('body', settings, vault)).rejects.toThrow();
+    await expect(previewTemplate('body', settings, vault, templateExample())).rejects.toThrow();
     expect(vault.writes).toBe(0);
   });
 });

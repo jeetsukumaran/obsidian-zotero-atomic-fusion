@@ -74,20 +74,62 @@ describe('Typed Note Workflows metadata-note creation', () => {
 
   it('uses Template mode without native preparation and can assign the configured native type property', async () => {
     const state = setup(); state.settings.tagNotes.creationMode = 'template';
+    state.settings.tagNotes.templateNoteType = 'Topic';
     const plan = (await state.notes.plan(state.nodes[0]!))!;
     const [write] = await state.notes.prepare([plan]); await state.notes.write(write!);
     expect(plan.path).toBe('Sources/Tags/islands.md');
     expect(state.client.prepareNote).not.toHaveBeenCalled();
-    expect(parseNote(await state.vault.read(plan.path)).document.get('fileClass')).toBe('Concept');
+    expect(parseNote(await state.vault.read(plan.path)).document.get('fileClass')).toBe('Topic');
     expect(parseNote(await state.vault.read(plan.path)).body.trim()).toBe('# islands');
   });
 
   it('does not require the native plugin for untyped Template notes', async () => {
     const state = setup(); state.settings.tagNotes = defaultMetadataNoteSettings('tag');
+    state.settings.tagNotes.noteType = 'Unavailable native type';
     const notes = new MetadataNotes(state.vault, state.templates, state.settings);
     expect((await notes.plan(state.nodes[0]!))!.path).toBe('Sources/Tags/islands.md');
-    state.settings.tagNotes.noteType = 'Concept';
+    state.settings.tagNotes.templateNoteType = 'Concept';
     await expect(notes.plan(state.nodes[0]!)).rejects.toThrow('integration API version 1');
+  });
+
+  it.each(['tag', 'collection'] as const)('keeps Template assignment independent from native %s creation through method changes', async kind => {
+    const state = setup(), settings = state.settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
+    Object.assign(settings, { creationMode: 'template', templateNoteType: 'Topic', noteType: 'Concept' });
+    const index = buildMetadataNodes(state.catalog, state.settings), node = (kind === 'tag' ? index.tags : index.collections)[0]!;
+    const template = (await state.notes.plan(node))!;
+    expect(template.typeAssignment).toEqual({ property: 'fileClass', value: 'Topic' });
+    expect(template.preparedNote).toBeUndefined();
+    settings.templateNoteType = '';
+    expect((await state.notes.plan(node))!.typeAssignment).toBeUndefined();
+    expect(settings.noteType).toBe('Concept');
+    settings.creationMode = 'typed-note-workflows';
+    const native = (await state.notes.plan(node))!;
+    expect(native.typeAssignment).toEqual({ property: 'fileClass', value: 'Concept' });
+    expect(state.client.prepareNote).toHaveBeenCalledExactlyOnceWith({ noteType: 'Concept', title: native.title });
+    expect(settings.templateNoteType).toBe('');
+    settings.creationMode = 'template';
+    expect((await state.notes.plan(node))!.typeAssignment).toBeUndefined();
+    const [write] = await state.notes.prepare([template]);
+    await state.notes.write(write!);
+    expect(parseNote(await state.vault.read(template.path)).document.get('fileClass')).toBe('Topic');
+  });
+
+  it.each(['fixed', 'inline'] as const)('ignores an unavailable Template assignment during %s native creation', async source => {
+    const state = setup();
+    Object.assign(state.settings.tagNotes, { templateNoteType: 'Unavailable template type', typeSource: source,
+      typeMappings: '- pattern: .\n  type: Topic\n' });
+    const plan = (await state.notes.plan(state.nodes[0]!))!;
+    expect(plan.typeAssignment!.value).toBe(source === 'fixed' ? 'Concept' : 'Topic');
+  });
+
+  it('validates the Template assignment while ignoring native type mappings', async () => {
+    const state = setup();
+    Object.assign(state.settings.tagNotes, { creationMode: 'template', templateNoteType: 'Unavailable template type', typeSource: 'file', typeMappingPath: 'Missing mapping.md' });
+    await expect(state.notes.plan(state.nodes[0]!)).rejects.toThrow('available metadata note type');
+    state.settings.tagNotes.templateNoteType = 'Topic';
+    expect((await state.notes.plan(state.nodes[0]!))!.typeAssignment!.value).toBe('Topic');
+    expect(state.integration.chooseUnmatched).not.toHaveBeenCalled();
+    expect(state.client.prepareNote).not.toHaveBeenCalled();
   });
 
   it.each(['inline', 'file'] as const)('loads %s ordered type/title rules without evaluating their replacement as Liquid', async source => {
