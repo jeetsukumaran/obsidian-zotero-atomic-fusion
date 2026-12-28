@@ -12,7 +12,8 @@ creation, custom capture naming, and the `reference-tag-notes` and
   Notes group, which retains Citation, Comment, Annotation, Compilation, and
   Images and attachments settings. Tag and Collection templates independently
   define their folder, filename, title, body, and properties.
-- Metadata settings follow Destination, Content, Properties, then Input rules.
+- Metadata settings follow Destination, Content, Properties, Links and related
+  notes, then Input rules.
   The Creation method choice belongs to Destination and defaults to Template.
   Each method retains its settings. Template uses base directory, filename, and
   body templates. Native creation uses Typed Note Workflows for the destination
@@ -36,12 +37,15 @@ creation, custom capture naming, and the `reference-tag-notes` and
   methods and leave workbench records intact. Tags expose their raw name;
   Collections expose name, full path, and key. Custom capture examples use
   ordinary matching settings.
-- Relationship link property names defines 23 directed relationships. Each has
-  forward-link creation/update, missing-destination creation, and backlink
-  creation/update switches, all initially enabled. Property names and display
-  titles accept Liquid. The README contains the complete defaults table.
-- Creation dialogs copy these switches into an operation draft. They do not
-  save operation choices as new defaults.
+- Each of the six note types has a Links and related notes settings group with
+  independent forward-link creation/update, missing-destination creation, and
+  backlink creation/update defaults, all initially enabled. Its visible table
+  has one row per destination and one checkbox per choice.
+- Relationship link property names configures property names and display titles
+  for all 23 directed relationships. Both accept Liquid. The README contains
+  the complete property defaults table.
+- Creation dialogs show the same visible table and copy these choices into an
+  operation draft. They do not save operation choices as new defaults.
 - Explicit roots expand once. Existing scheduled endpoints can be cross-linked;
   writing a backlink never schedules another note. Disabling Citation creation
   for an Annotation operation cannot be bypassed by its Tag destination.

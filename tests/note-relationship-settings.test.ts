@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Setting, SettingDefinitionGroup, SettingDefinitionPage } from 'obsidian';
+import { defaultSettings, loadSettings } from '../src/defaults';
+import { relationshipID, type NoteRelationship } from '../src/note-relationships';
+import type { NoteKind, Settings } from '../src/types';
+import type { SettingsContext } from '../src/ui/settings/context';
+import { noteRelationshipDefaultsGroup, noteRelationshipsPage } from '../src/ui/settings/note-relationships';
+
+type LinkText = Pick<NoteRelationship, 'forwardProperty' | 'forwardTitle' | 'backlinkProperty' | 'backlinkTitle'>;
+type MatrixChange = (relation: NoteRelationship, key: 'forwardLink' | 'createDestination' | 'backlink', value: boolean) => void;
+interface EditorOptions {
+  defaults: () => LinkText;
+  render: (container: HTMLElement, draft: LinkText) => (() => void);
+  save: (draft: LinkText) => Promise<void>;
+}
+
+const mocks = vi.hoisted(() => ({
+  matrix: vi.fn<(container: HTMLElement, relationships: readonly NoteRelationship[], changed: MatrixChange) => void>(),
+  preview: vi.fn(async () => ({ forward: 'forward result', backward: 'backlink result' })),
+  editors: [] as { value: LinkText; options: EditorOptions }[],
+  bindings: [] as (() => Promise<string>)[],
+}));
+
+vi.mock('obsidian', () => ({ SettingGroup: class { addSetting() {} }, Notice: class {} }));
+vi.mock('../src/ui/note-relationship-controls', () => ({
+  noteRelationshipMatrix: mocks.matrix,
+  NOTE_KIND_LABELS: { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
+    tag: 'Tag notes', collection: 'Collection notes', compilation: 'Compilations' },
+}));
+vi.mock('../src/ui/note-relationship-preview', () => ({ noteRelationshipPreview: mocks.preview }));
+vi.mock('../src/ui/settings/editor', () => ({
+  SettingsEditor: class {
+    constructor(_app: unknown, _title: string, value: LinkText, options: EditorOptions) { mocks.editors.push({ value, options }); }
+    open() {}
+  },
+  textField: () => ({ settingEl: {} }),
+}));
+vi.mock('../src/ui/settings/preview-fields', () => ({
+  previewInput: () => ({ name: 'Preview input', render: () => {} }),
+  bindPreview: (_ctx: unknown, _container: unknown, render: () => Promise<string>) => {
+    mocks.bindings.push(render); return { refresh: vi.fn(), dispose: vi.fn() };
+  },
+}));
+
+beforeEach(() => { vi.clearAllMocks(); mocks.editors.length = 0; mocks.bindings.length = 0; });
+
+function setup() {
+  const settings = defaultSettings();
+  const patch = vi.fn(async (values: Partial<Settings>) => { Object.assign(settings, values); });
+  const ctx = { owner: { app: {}, settings }, previews: { selection: () => ({ id: 'selected' }), catalog: {} }, patch, update: vi.fn() } as unknown as SettingsContext;
+  return { settings, patch, ctx };
+}
+
+function renderRow(group: SettingDefinitionGroup | SettingDefinitionPage, name?: string): void {
+  const items = group.items ?? [];
+  const row = name ? items.find(item => 'name' in item && item.name === name) : items[0];
+  if (!row || !('render' in row) || !row.render) throw new Error('Missing relationship settings row.');
+  const button = { setButtonText: () => button, onClick: (callback: () => void) => { callback(); return button; } };
+  row.render({ settingEl: { addClass: vi.fn() }, controlEl: { createDiv: () => ({}) },
+    addButton: (callback: (input: typeof button) => void) => callback(button) } as unknown as Setting, {} as import('obsidian').SettingGroup);
+}
+
+describe('relationship creation defaults in note settings', () => {
+  it.each<NoteKind>(['citation', 'annotation', 'comment', 'tag', 'collection', 'compilation'])('shows only the %s creation relationships', kind => {
+    const { settings, ctx } = setup();
+    const group = noteRelationshipDefaultsGroup(ctx, kind);
+    expect(group.heading).toBe('Links and related notes');
+    renderRow(group);
+    expect(mocks.matrix).toHaveBeenCalledOnce();
+    const rows = mocks.matrix.mock.calls[0]![1];
+    expect(rows).toEqual(settings.noteRelationships.filter(row => row.origin === kind));
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it('merges rapid toggles into current settings without losing other relationships or property edits', () => {
+    const { settings, ctx, patch } = setup();
+    renderRow(noteRelationshipDefaultsGroup(ctx, 'annotation'));
+    const [, rows, changed] = mocks.matrix.mock.calls[0]!;
+    const captured = rows[0]!, id = relationshipID(captured);
+    settings.noteRelationships = settings.noteRelationships.map(row => relationshipID(row) === id
+      ? { ...row, forwardProperty: 'new-property', forwardTitle: 'New title', createDestination: false } : { ...row, backlink: false });
+    const unrelated = settings.noteRelationships.filter(row => relationshipID(row) !== id);
+    changed(captured, 'forwardLink', false);
+    changed(captured, 'backlink', false);
+    expect(patch).toHaveBeenCalledTimes(2);
+    expect(settings.noteRelationships.find(row => relationshipID(row) === id)).toMatchObject({
+      forwardLink: false, backlink: false, createDestination: false, forwardProperty: 'new-property', forwardTitle: 'New title',
+    });
+    expect(settings.noteRelationships.filter(row => relationshipID(row) !== id)).toEqual(unrelated);
+    expect(loadSettings(JSON.parse(JSON.stringify(settings)) as Settings).noteRelationships).toEqual(settings.noteRelationships);
+    expect(ctx.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('relationship property-name editor', () => {
+  it.each(['save', 'restore'] as const)('%s changes only text properties and preserves current creation defaults', async action => {
+    const { settings, ctx } = setup();
+    const original = settings.noteRelationships[0]!;
+    original.forwardProperty = 'custom-forward'; original.backlinkTitle = 'Custom backlink title';
+    renderRow(noteRelationshipsPage(ctx), 'Annotation notes → Citation notes');
+    const editor = mocks.editors[0]!;
+    expect(Object.keys(editor.value).sort()).toEqual(['backlinkProperty', 'backlinkTitle', 'forwardProperty', 'forwardTitle']);
+    settings.noteRelationships = settings.noteRelationships.map(row => relationshipID(row) === relationshipID(original)
+      ? { ...row, forwardLink: false, createDestination: true, backlink: false } : row);
+    const draft = action === 'restore' ? editor.options.defaults() : { ...editor.value, forwardTitle: 'Edited display text' };
+    await editor.options.save(draft);
+    const saved = settings.noteRelationships.find(row => relationshipID(row) === relationshipID(original))!;
+    expect(saved).toMatchObject({ ...draft, forwardLink: false, createDestination: true, backlink: false });
+    if (action === 'restore') expect(saved.forwardProperty).toBe('reference-citation-note');
+    expect(ctx.update).toHaveBeenCalledOnce();
+  });
+
+  it('previews property results with all creation defaults disabled without changing those defaults', async () => {
+    const { settings, ctx } = setup();
+    const relation = settings.noteRelationships[0]!;
+    relation.forwardLink = false; relation.createDestination = false; relation.backlink = false;
+    renderRow(noteRelationshipsPage(ctx), 'Annotation notes → Citation notes');
+    const editor = mocks.editors[0]!, close = editor.options.render({} as HTMLElement, editor.value);
+    expect(await mocks.bindings[0]!()).toBe('forward result');
+    expect(mocks.preview).toHaveBeenCalledWith(ctx.owner.app, settings,
+      expect.objectContaining({ forwardLink: true, createDestination: true, backlink: true }), ctx.previews, expect.any(AbortSignal));
+    expect(settings.noteRelationships[0]).toMatchObject({ forwardLink: false, createDestination: false, backlink: false });
+    close();
+  });
+});

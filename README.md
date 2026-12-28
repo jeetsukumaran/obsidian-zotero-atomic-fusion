@@ -23,8 +23,9 @@ their generated bodies; unmanaged frontmatter is preserved by default.
 
 Tag and Collection notes represent Zotero keywords and collections directly in
 Obsidian. Configure each note type once, then create it from workbench actions
-or alongside related Citation, Annotation, and Comment notes. Central relationship
-settings control forward links, missing destination creation, and backlinks.
+or alongside related Citation, Annotation, and Comment notes. Each note type's
+settings control its default forward links, missing destination creation, and
+backlinks.
 
 Generate automatic individual "junction" notes from 
 your Zotero highlights and annotations,
@@ -299,25 +300,31 @@ reference-annotations:
   - "[[Sources/Notes/macarthur1967/Island area|supports (macarthur1967)]]"
 ```
 
-### Relationship link property names
+### Links and related notes
 
-Open **Metadata → Relationship link property names** to configure links between
-note types. These settings apply to all note creation actions.
+Open a note type's settings and find **Links and related notes** to set its
+creation defaults. Citation, Annotation, Comment, Tag, and Collection notes and
+Compilations each have independent defaults. The table lists the related note
+types with three checkboxes per row, all enabled by default:
 
-Every relationship has three independent switches, all enabled by default:
+- **Forward link** creates or updates the destination link on the origin.
+- **Create missing** creates the destination note when absent.
+- **Backlink** creates or updates the origin link on an existing destination.
 
-- **Create/update forward link** writes the destination link on the origin.
-- **Create destination if missing** creates its note when absent.
-- **Create/update backlink** writes the origin link on an existing destination.
-
-Creation dialogs expose these switches as per-operation overrides. Overrides do
-not change the saved defaults. Turning off destination creation can leave a
+Creation dialogs show the same table immediately, with every row visible.
+Their choices apply only to that operation and do not change the saved defaults.
+Turning off destination creation can leave a
 forward link unresolved. A backlink does not create its destination by itself.
 Existing dependent notes retain their bodies; their configured properties and
 links can update. Explicitly selected notes follow normal regeneration settings.
 Turning off forward-link or backlink updates leaves that direction's existing
 links untouched. Enabled directions reconcile previously generated links while
 preserving manual links.
+
+### Relationship link property names
+
+Open **Metadata → Relationship link property names** to configure link property
+names and display text for all note creation actions.
 
 Property names and forward/backlink display titles accept Liquid. Display titles
 default to blank, producing `[[path]]`. `origin.kind`, `origin.title`, and

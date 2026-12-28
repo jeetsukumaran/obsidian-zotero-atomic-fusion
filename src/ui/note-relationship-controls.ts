@@ -1,4 +1,3 @@
-import { Setting } from 'obsidian';
 import type { NoteRelationship } from '../note-relationships';
 import type { NoteKind } from '../types';
 
@@ -7,21 +6,41 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
   tag: 'Tag notes', collection: 'Collection notes', compilation: 'Compilations',
 };
 
-/** Operation drafts contain only temporary choices; property names remain central settings. */
-export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void): void {
-  const section = container.createEl('details', { cls: 'zaf-note-relationship-controls' });
-  section.createEl('summary', { text: 'Links and related notes' });
-  section.createEl('p', { cls: 'setting-item-description', text: 'These choices apply only to this operation. Each selected note is a starting point; related notes do not expand into further notes. Property names and display text use Metadata → Relationship link property names in settings.' });
-  for (const relation of relationships.filter(row => origins.includes(row.origin))) {
-    const group = section.createEl('details', { cls: 'zaf-note-relationship-row' });
-    group.createEl('summary', { text: `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}` });
-    for (const [key, title] of [
-      ['forwardLink', 'Create/update forward link'], ['createDestination', 'Create destination if missing'], ['backlink', 'Create/update backlink'],
-    ] as const) {
-      new Setting(group).setName(title).addToggle(input => {
-        input.toggleEl.setAttribute('aria-label', `${NOTE_KIND_LABELS[relation.destination]}: ${title}`);
-        input.setValue(relation[key]).onChange(value => { relation[key] = value; changed?.(); });
-      });
+type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';
+
+const CHOICES: { key: RelationshipChoice; label: string; title: string; description: string }[] = [
+  { key: 'forwardLink', label: 'Forward link', title: 'Create/update forward link', description: 'Create or update the link from this note to the related note.' },
+  { key: 'createDestination', label: 'Create missing', title: 'Create destination if missing', description: 'Create the related note if missing. Existing bodies are preserved; configured properties and links are updated.' },
+  { key: 'backlink', label: 'Backlink', title: 'Create/update backlink', description: 'Create or update the link from the related note back to this note.' },
+];
+
+/** The caller owns updates so settings and operation drafts never share mutations. */
+export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void): void {
+  const origins = new Set(relationships.map(row => row.origin));
+  const table = container.createEl('table', { cls: 'zaf-note-relationship-matrix', attr: { 'aria-label': 'Links and related notes' } });
+  const header = table.createEl('thead').createEl('tr');
+  header.createEl('th', { text: origins.size > 1 ? 'From → To' : 'Related note', attr: { scope: 'col' } });
+  for (const choice of CHOICES) header.createEl('th', { text: choice.label, attr: { scope: 'col', title: choice.description } });
+  const body = table.createEl('tbody');
+  for (const relation of relationships) {
+    const label = `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`;
+    const row = body.createEl('tr', { cls: 'zaf-note-relationship-row' });
+    row.createEl('th', { text: origins.size > 1 ? label : NOTE_KIND_LABELS[relation.destination], attr: { scope: 'row' } });
+    for (const choice of CHOICES) {
+      const target = row.createEl('td').createEl('label', { cls: 'zaf-note-relationship-choice', attr: { title: choice.description } });
+      const input = target.createEl('input', { type: 'checkbox', attr: { 'aria-label': `${label}: ${choice.title}` } });
+      input.checked = relation[choice.key];
+      input.addEventListener('change', () => changed(relation, choice.key, input.checked));
     }
   }
+}
+
+/** Operation drafts contain only temporary choices; property names remain central settings. */
+export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void): void {
+  const section = container.createDiv({ cls: 'zaf-note-relationship-controls' });
+  section.createEl('h3', { text: 'Links and related notes', cls: 'zaf-note-relationship-heading' });
+  section.createEl('p', { cls: 'setting-item-description', text: 'For this operation only. Each row is independent; related notes do not create further notes.' });
+  noteRelationshipMatrix(section, relationships.filter(row => origins.includes(row.origin)), (relation, key, value) => {
+    relation[key] = value; changed?.();
+  });
 }

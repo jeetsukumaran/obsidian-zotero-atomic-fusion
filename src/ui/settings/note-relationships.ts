@@ -1,16 +1,29 @@
-import { SettingGroup, type SettingDefinitionPage } from 'obsidian';
-import type { NoteRelationship } from '../../note-relationships';
-import { defaultSettings } from '../../defaults';
-import { NOTE_KIND_LABELS } from '../note-relationship-controls';
+import { SettingGroup, type SettingDefinitionGroup, type SettingDefinitionPage } from 'obsidian';
+import { defaultNoteRelationships, relationshipID, type NoteRelationship } from '../../note-relationships';
+import type { NoteKind } from '../../types';
+import { NOTE_KIND_LABELS, noteRelationshipMatrix } from '../note-relationship-controls';
 import { noteRelationshipPreview } from '../note-relationship-preview';
-import { preview, type SettingsContext } from './context';
-import { SettingsEditor, textField, toggleField } from './editor';
+import { preview, run, type SettingsContext } from './context';
+import { SettingsEditor, textField } from './editor';
 import { bindPreview, previewInput } from './preview-fields';
+
+export function noteRelationshipDefaultsGroup(ctx: SettingsContext, origin: NoteKind): SettingDefinitionGroup {
+  return { type: 'group', heading: 'Links and related notes', items: [
+    { name: 'Creation defaults', desc: `Initial choices for new creation operations. Property names and display text are configured in Metadata → Relationship link property names.${origin === 'compilation' ? ' Only records included in a compilation supply its links.' : ''}`, render: setting => {
+      setting.settingEl.addClass('zaf-note-relationship-setting');
+      const container = setting.controlEl.createDiv();
+      noteRelationshipMatrix(container, ctx.owner.settings.noteRelationships.filter(row => row.origin === origin), (relation, key, value) => {
+        run(ctx, () => ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row =>
+          relationshipID(row) === relationshipID(relation) ? { ...row, [key]: value } : row) }));
+      });
+    } },
+  ] };
+}
 
 export function noteRelationshipsPage(ctx: SettingsContext): SettingDefinitionPage {
   return { type: 'page', name: 'Relationship link property names',
-    desc: 'Set link properties, display text, and creation defaults for every note relationship.', items: [
-      { name: 'Link settings', desc: 'Property names and display text accept Liquid. Blank display text creates [[path]]. A blank property result skips that link. Tag relationships can use tag.name; Collection relationships can use collection.name and collection.fullPathName. The three switches are independent.' },
+    desc: 'Set link property names and display text for every note relationship.', items: [
+      { name: 'Link settings', desc: 'Property names and display text accept Liquid. Blank display text creates [[path]]. A blank property result skips that link. Tag relationships can use tag.name; Collection relationships can use collection.name and collection.fullPathName. Creation defaults are under Links and related notes in each note type’s settings.' },
       ...ctx.owner.settings.noteRelationships.map(relation => ({
         name: `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`,
         desc: `Forward: ${preview(relation.forwardProperty)} · Backlink: ${preview(relation.backlinkProperty)}`,
@@ -19,11 +32,16 @@ export function noteRelationshipsPage(ctx: SettingsContext): SettingDefinitionPa
     ] };
 }
 
+function relationshipText(relation: NoteRelationship) {
+  return { forwardProperty: relation.forwardProperty, forwardTitle: relation.forwardTitle,
+    backlinkProperty: relation.backlinkProperty, backlinkTitle: relation.backlinkTitle };
+}
+
 function editRelationship(ctx: SettingsContext, relation: NoteRelationship): void {
-  new SettingsEditor(ctx.owner.app, `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`, relation, {
-    defaults: () => structuredClone(defaultSettings().noteRelationships.find(row => row.origin === relation.origin && row.destination === relation.destination)!),
+  new SettingsEditor(ctx.owner.app, `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`, relationshipText(relation), {
+    defaults: () => relationshipText(defaultNoteRelationships().find(row => relationshipID(row) === relationshipID(relation))!),
     render: (container, draft) => {
-      const originKind = draft.origin === 'compilation' ? draft.destination === 'comment' ? 'comment' : 'annotation' : draft.origin;
+      const originKind = relation.origin === 'compilation' ? relation.destination === 'comment' ? 'comment' : 'annotation' : relation.origin;
       const selector = previewInput(ctx, originKind), group = new SettingGroup(container);
       let cleanupInput: void | (() => void);
       group.addSetting(setting => { setting.setName(selector.name); setting.setDesc(selector.desc ?? ''); cleanupInput = selector.render(setting, group); });
@@ -35,22 +53,17 @@ function editRelationship(ctx: SettingsContext, relation: NoteRelationship): voi
         if (key !== cacheKey || !cached || catalog !== ctx.previews.catalog) {
           catalog = ctx.previews.catalog;
           controller.abort(); controller = new AbortController(); cacheKey = key;
-          cached = noteRelationshipPreview(ctx.owner.app, ctx.owner.settings, draft, ctx.previews, controller.signal);
+          cached = noteRelationshipPreview(ctx.owner.app, ctx.owner.settings,
+            { ...relation, ...draft, forwardLink: true, createDestination: true, backlink: true }, ctx.previews, controller.signal);
         }
         return cached;
       };
       const bindings: ReturnType<typeof bindPreview>[] = [];
       const changed = (): void => { bindings.forEach(binding => binding.refresh()); };
-      const forwardSwitch = toggleField(container, 'Create/update forward link', draft.forwardLink, value => { draft.forwardLink = value; changed(); });
-      bindings.push(bindPreview(ctx, forwardSwitch.infoEl, async () => draft.forwardLink ? 'Write the forward link shown below.' : 'Do not write a forward link.'));
       const forwardProperty = textField(container, 'Forward link property', draft.forwardProperty, value => { draft.forwardProperty = value; changed(); }, 'String or Liquid template evaluated for each related note.', 2);
       bindings.push(bindPreview(ctx, forwardProperty.settingEl, async () => (await result()).forward, 'Forward property result'));
       const forwardTitle = textField(container, 'Forward link display text', draft.forwardTitle, value => { draft.forwardTitle = value; changed(); }, 'String or Liquid template. Blank uses the destination path.', 2);
       bindings.push(bindPreview(ctx, forwardTitle.settingEl, async () => (await result()).forward, 'Forward display text result'));
-      const create = toggleField(container, 'Create destination if missing', draft.createDestination, value => { draft.createDestination = value; changed(); }).setDesc('Create missing related notes. Existing note bodies are preserved; configured properties and links are updated.');
-      bindings.push(bindPreview(ctx, create.infoEl, async () => draft.createDestination ? 'Missing related notes will be created.' : 'Missing destinations will not be created. Forward links may remain unresolved.'));
-      const backwardSwitch = toggleField(container, 'Create/update backlink', draft.backlink, value => { draft.backlink = value; changed(); });
-      bindings.push(bindPreview(ctx, backwardSwitch.infoEl, async () => draft.backlink ? 'Write the backlink shown below.' : 'Do not write a backlink.'));
       const backwardProperty = textField(container, 'Backlink property', draft.backlinkProperty, value => { draft.backlinkProperty = value; changed(); }, 'String or Liquid template evaluated on the destination.', 2);
       bindings.push(bindPreview(ctx, backwardProperty.settingEl, async () => (await result()).backward, 'Backlink property result'));
       const backwardTitle = textField(container, 'Backlink display text', draft.backlinkTitle, value => { draft.backlinkTitle = value; changed(); }, 'String or Liquid template. Blank uses the originating path.', 2);
@@ -60,7 +73,7 @@ function editRelationship(ctx: SettingsContext, relation: NoteRelationship): voi
       return () => { controller.abort(); cleanupInput?.(); bindings.forEach(binding => binding.dispose()); };
     },
     save: async draft => {
-      await ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row => row.origin === relation.origin && row.destination === relation.destination ? draft : row) });
+      await ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row => relationshipID(row) === relationshipID(relation) ? { ...row, ...draft } : row) });
       ctx.update();
     },
   }).open();

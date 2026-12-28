@@ -17,6 +17,7 @@ import { filterRules } from './filter-rules';
 import { bindPreview, previewInput } from './preview-fields';
 import { propertyPreview } from './property-editor';
 import { propertyTable } from './property-table';
+import { noteRelationshipDefaultsGroup } from './note-relationships';
 
 type MetadataKind = 'tag' | 'collection';
 
@@ -187,6 +188,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
           }), defaults: () => defaultMetadataNoteSettings(kind).properties });
       } },
     ] },
+    noteRelationshipDefaultsGroup(ctx, kind),
     { type: 'group', heading: 'Input rules', items: [
       { type: 'page', name: 'Mapping filters', desc: 'Include or exclude which inputs become notes. These filters also apply to linked notes.', items: [
         previewInput(ctx, kind),

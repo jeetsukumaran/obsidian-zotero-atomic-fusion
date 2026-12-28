@@ -2581,9 +2581,21 @@ SOFTWARE.
 .zaf-workbench [hidden], .zaf-search-dialog [hidden], .zaf-search-completions[hidden] { display: none; }
 
 .zaf-note-relationship-controls { border-top: 1px solid var(--background-modifier-border); margin-block: 16px; padding-top: 12px; }
-.zaf-note-relationship-controls summary { cursor: pointer; font-weight: var(--font-medium); }
-.zaf-note-relationship-row { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); margin-block: 8px; padding: 12px; }
-.zaf-note-relationship-row .setting-item { padding-block: 8px; }
+.zaf-note-relationship-controls .zaf-note-relationship-heading { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-medium); }
+.zaf-note-relationship-controls > p { margin: 6px 0 10px; }
+.zaf-note-relationship-matrix { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--font-ui-small); }
+.zaf-note-relationship-matrix th, .zaf-note-relationship-matrix td { padding: 4px 6px; border-bottom: 1px solid var(--background-modifier-border); text-align: center; overflow-wrap: anywhere; }
+.zaf-note-relationship-matrix th { font-weight: var(--font-medium); }
+.zaf-note-relationship-matrix th:first-child { width: 46%; text-align: left; }
+.zaf-note-relationship-matrix thead { color: var(--text-muted); background: var(--background-secondary); }
+.zaf-note-relationship-matrix thead th { padding-block: 8px; }
+.zaf-note-relationship-matrix tbody th { font-weight: var(--font-normal); }
+.zaf-note-relationship-row:hover { background: var(--background-modifier-hover); }
+.zaf-note-relationship-choice { display: flex; align-items: center; justify-content: center; min-height: 32px; cursor: pointer; }
+.zaf-note-relationship-choice input[type=checkbox] { margin: 0; cursor: pointer; }
+.zaf-note-relationship-choice input:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 4px; }
+.zaf-note-relationship-setting, .zaf-note-relationship-setting .setting-item-control { display: block; }
+.zaf-note-relationship-setting .setting-item-control { margin-top: 12px; }
 
 .zaf-rich-content { line-height: 1.5; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .zaf-rich-content > :first-child { margin-top: 0; }

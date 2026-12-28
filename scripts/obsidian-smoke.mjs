@@ -256,7 +256,13 @@ try {
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
   expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
-  if (process.env.OBSIDIAN_SNAPSHOT_ONLY === '1') {
+  if (process.env.OBSIDIAN_RELATIONSHIPS_ONLY === '1') {
+    const { verifyNoteRelationshipControls } = await import('./note-relationship-controls-smoke.mjs');
+    await verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks });
+    expect(errors).toEqual([]);
+    await writeFile(join(artifacts, 'note-relationship-controls-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_SNAPSHOT_ONLY === '1') {
     const { verifySnapshotProgress } = await import('./snapshot-progress-smoke.mjs');
     await verifySnapshotProgress({ page, context, pluginID, artifacts, checks, editorReads, writeControls, mutations,
       holdPage: () => {

@@ -3,6 +3,7 @@ import { run, type SettingsContext } from './context';
 import { baseDirectorySetting, blockIDSetting, templateSetting } from './templates';
 import { propertiesGroup } from './properties';
 import { previewInput } from './preview-fields';
+import { noteRelationshipDefaultsGroup } from './note-relationships';
 
 export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
   return {
@@ -32,6 +33,7 @@ export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage
         templateSetting(ctx, 'body', 'Body template', 'LiquidJS supports loops, conditions, filters, includes, and layouts inside this vault.'),
       ] },
       propertiesGroup(ctx),
+      noteRelationshipDefaultsGroup(ctx, 'annotation'),
       { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Notes → Images and attachments.' },
     ],
   };
@@ -50,6 +52,7 @@ export function citationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
         templateSetting(ctx, 'citationNoteBody', 'Body template', 'Blank by default. LiquidJS supports loops, conditions, filters, includes, and layouts inside this vault.'),
       ] },
       propertiesGroup(ctx, 'citation'),
+      noteRelationshipDefaultsGroup(ctx, 'citation'),
     ],
   };
 }
@@ -66,6 +69,7 @@ export function commentNotesPage(ctx: SettingsContext): SettingDefinitionPage {
     templateSetting(ctx, 'commentBody', 'Body template', 'comment.note contains converted Markdown when generating notes. Embedded images are copied from locally available files.'),
     ] },
     propertiesGroup(ctx, 'comment'),
+    noteRelationshipDefaultsGroup(ctx, 'comment'),
     { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Notes → Images and attachments.' },
   ] };
 }
@@ -75,6 +79,6 @@ export function compilationsPage(ctx: SettingsContext): SettingDefinitionPage {
     { type: 'group', heading: 'Destination', items: [
       { name: 'Base directory', desc: 'Default vault-relative folder for aggregate Annotation and Comment notes.', control: { type: 'text', key: 'compilationsBase' } },
     ] },
-    { name: 'Metadata links', desc: 'Configure outbound links in Metadata → Relationship link property names. Only records included in a compilation supply its links.' },
+    noteRelationshipDefaultsGroup(ctx, 'compilation'),
   ] };
 }

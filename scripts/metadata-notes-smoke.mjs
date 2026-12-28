@@ -23,7 +23,12 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await ui.setViewportSize({ width: 1300, height: 1000 });
   const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) }).last();
   const editor = () => ui.locator('.zaf-settings-editor:visible').last();
-  const home = async () => { await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID); await expect(row('Connection')).toBeVisible(); };
+  const home = async () => {
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID);
+    await expect(row('Connection')).toBeVisible();
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+  };
   const save = async () => { await editor().getByRole('button', { name: 'Save', exact: true }).click(); await expect(editor()).toHaveCount(0); };
   const relation = (origin, destination) => row(`${origin} notes → ${destination} notes`);
   const frontmatter = async path => parse((await readFile(join(vault, path), 'utf8')).split('---\n')[1]);
@@ -45,7 +50,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       const metadata = window.app.plugins.plugins[id].settingsTab.getSettingDefinitions().find(item => item.type === 'group' && item.heading === 'Metadata');
       return metadata.items.find(item => item.name === name).items.filter(item => item.type === 'group').map(item => ({ heading: item.heading, names: item.items.map(field => field.name) }));
     }, { id: pluginID, name });
-    expect(groups.map(group => group.heading)).toEqual(['Destination', 'Content', 'Properties', 'Input rules']);
+    expect(groups.map(group => group.heading)).toEqual(['Destination', 'Content', 'Properties', 'Links and related notes', 'Input rules']);
     expect(groups[0].names).toContain('Creation method');
     expect(groups[1].names).toContain('Title template');
     await expect(template).toBeChecked();
@@ -56,6 +61,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     for (const field of ['Matching rules and captures', 'Mapping filters']) await expect(row(field)).toBeVisible();
     await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
+    const relationships = ui.getByRole('table', { name: 'Links and related notes', exact: true });
+    await expect(relationships).toBeVisible();
+    await expect(relationships.getByRole('checkbox')).toHaveCount(12);
     await expect(ui.getByRole('button', { name: 'Use classifier preset', exact: true })).toHaveCount(0);
     await ui.evaluate(() => document.fonts.ready);
     await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true })).toBeEnabled();
@@ -119,7 +127,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await ui.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
   await verifyCreationMethods('Tag notes', 'tagNotes');
   await verifyCreationMethods('Collection notes', 'collectionNotes');
-  checks.push('Tag and Collection creation methods default to Template, retain Destination–Content–Properties–Input rules order, keep native destination/body slots read-only, preserve focus and scroll on keyboard selection, and persist independent method settings.');
+  checks.push('Tag and Collection creation methods default to Template, include visible relationship defaults between Properties and Input rules, keep native destination/body slots read-only, preserve focus and scroll on keyboard selection, and persist independent method settings.');
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
     Object.assign(plugin.settings.tagNotes, {
@@ -295,11 +303,13 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await save();
   await row('Compilations → Collection notes').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Backlink property', { exact: true })).toHaveValue('reference-compilations');
-  await expect(editor().getByLabel('Create/update backlink', { exact: true })).toHaveClass(/is-enabled/);
+  for (const name of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+    await expect(editor().getByLabel(name, { exact: true })).toHaveCount(0);
+  }
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('All 23 relationships default to three enabled controls; renamed properties and compilation backlinks are editable centrally.');
+  checks.push('All 23 relationships default to three enabled controls; central editors configure property names and display text while creation defaults belong to note-type settings.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   records.find(record => record.key === 'ANNOT001').data.tags.push({ tag: '~Concept > excluded-topic : omits' }, { tag: '~Other > outside-inclusions : omits' });
@@ -314,12 +324,13 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       { targetLabel: 'fixture selection', table: { availableFields: [], displayedFields: [], rows: [] } });
   }, pluginID);
   const modal = page.locator('.modal:visible').last();
-  await modal.locator('summary').getByText('Links and related notes', { exact: true }).click();
+  const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
+  await expect(relationships).toBeVisible();
+  await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Tag notes', 'Collection notes']);
   for (const destination of ['Citation', 'Tag', 'Collection']) {
-    await modal.locator('summary').getByText(`Annotation notes → ${destination} notes`, { exact: true }).click();
-    const control = modal.getByLabel(`${destination} notes: Create destination if missing`, { exact: true });
-    await expect(control).toHaveClass(/is-enabled/);
-    if (destination !== 'Tag') await control.click();
+    const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Create destination if missing`, exact: true });
+    await expect(control).toBeChecked();
+    if (destination !== 'Tag') await control.uncheck();
   }
   await page.screenshot({ path: join(artifacts, 'annotation-direct-relationships.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
@@ -344,9 +355,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     plugin.metadataNoteActions.tags([{ name: '~Concept > islands : supports', library: snapshot.catalog.annotations[0].raw.annotation.library }], snapshot);
   }, pluginID);
   const tagDialog = page.locator('.zaf-settings-editor:visible').last();
-  await tagDialog.locator('summary').getByText('Links and related notes', { exact: true }).click();
-  await tagDialog.locator('summary').getByText('Tag notes → Citation notes', { exact: true }).click();
-  await expect(tagDialog.getByLabel('Citation notes: Create destination if missing', { exact: true })).toHaveClass(/is-enabled/);
+  await expect(tagDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
+  await expect(tagDialog.getByRole('checkbox', { name: 'Tag notes → Citation notes: Create destination if missing', exact: true })).toBeChecked();
   await tagDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
   await expect(tagDialog).toHaveCount(0);
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
@@ -376,8 +386,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await attachmentAction.click();
   const attachmentDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(attachmentDialog).toContainText('1 selected notes');
-  await attachmentDialog.locator('summary').getByText('Links and related notes', { exact: true }).click();
-  await expect(attachmentDialog.locator('summary').getByText('Tag notes → Citation notes', { exact: true })).toBeVisible();
+  await expect(attachmentDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
+  await expect(attachmentDialog.getByRole('checkbox', { name: 'Tag notes → Citation notes: Create destination if missing', exact: true })).toBeChecked();
   await attachmentDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
   await expect(attachmentDialog).toHaveCount(0);
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);

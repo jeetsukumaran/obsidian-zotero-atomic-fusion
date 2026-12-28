@@ -1,0 +1,146 @@
+import { expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
+
+/** Check persisted defaults and temporary operation choices through the actual Obsidian UI. */
+export async function verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks }) {
+  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', tag: 'Tag notes', collection: 'Collection notes', compilation: 'Compilations' };
+  const choices = { forwardLink: 'Create/update forward link', createDestination: 'Create destination if missing', backlink: 'Create/update backlink' };
+  const label = (relation, key) => `${labels[relation.origin]} → ${labels[relation.destination]}: ${choices[key]}`;
+  const saved = async () => {
+    await page.evaluate(async id => { await window.app.plugins.plugins[id].saveQueue; }, pluginID);
+    return JSON.parse(await readFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), 'utf8'));
+  };
+  await page.evaluate(async id => {
+    const plugin = window.app.plugins.plugins[id];
+    plugin.settings.importImages = false;
+    await plugin.saveSettings();
+    plugin.settingsTab.update(); window.app.setting.open(); window.app.setting.openTabById(id);
+  }, pluginID);
+  const initial = (await saved()).noteRelationships;
+  await expect.poll(async () => {
+    for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) return true;
+    return false;
+  }).toBe(true);
+  let ui = page;
+  for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) ui = candidate;
+  ui.setDefaultTimeout(10000);
+  await ui.setViewportSize({ width: 1300, height: 1000 });
+  const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) });
+  const navigate = async name => {
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID);
+    await expect(row('Connection')).toBeVisible();
+    await row(name).click();
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+  };
+  const matrix = ui.locator('.zaf-note-relationship-matrix:visible');
+  for (const [kind, name] of Object.entries(labels)) {
+    await navigate(name);
+    const defaults = initial.filter(relation => relation.origin === kind);
+    await expect(matrix.locator('tbody tr')).toHaveCount(defaults.length);
+    await expect(matrix.locator('thead th')).toHaveText(['Related note', 'Forward link', 'Create missing', 'Backlink']);
+    await expect(matrix.getByRole('checkbox')).toHaveCount(defaults.length * 3);
+    await matrix.scrollIntoViewIfNeeded();
+    expect((await matrix.boundingBox()).height).toBeLessThan(300);
+    for (const relation of defaults) for (const key of Object.keys(choices)) await expect(matrix.getByLabel(label(relation, key), { exact: true })).toBeChecked();
+    const first = defaults[0];
+    await matrix.getByLabel(label(first, 'forwardLink'), { exact: true }).uncheck();
+    await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === kind && relation.destination === first.destination).forwardLink).toBe(false);
+    expect((await saved()).noteRelationships.filter(relation => relation.origin === kind)).toEqual(defaults.map((relation, index) => index === 0 ? { ...relation, forwardLink: false } : relation));
+  }
+  checks.push('All six note-creation settings expose compact relationship matrices; each saves independent defaults while preserving other rows and property names.');
+
+  await navigate('Citation notes');
+  const citationAnnotation = initial.find(relation => relation.origin === 'citation' && relation.destination === 'annotation');
+  const backlink = matrix.getByLabel(label(citationAnnotation, 'backlink'), { exact: true });
+  await backlink.focus(); await backlink.press('Space');
+  await expect(backlink).not.toBeChecked();
+  await expect(backlink).toBeFocused();
+  await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === 'citation' && relation.destination === 'annotation').backlink).toBe(false);
+  await ui.screenshot({ path: join(artifacts, 'relationship-defaults-wide.png') });
+  await ui.setViewportSize({ width: 780, height: 720 });
+  await matrix.scrollIntoViewIfNeeded();
+  expect(await matrix.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await ui.screenshot({ path: join(artifacts, 'relationship-defaults-narrow.png') });
+  await ui.setViewportSize({ width: 1300, height: 1000 });
+
+  const defaultsBeforeEditor = (await saved()).noteRelationships;
+  await navigate('Relationship link property names');
+  const editor = ui.locator('.zaf-settings-editor:visible');
+  const edit = () => row('Citation notes → Annotation notes').getByRole('button', { name: 'Edit', exact: true }).click();
+  await edit();
+  await expect(editor.getByLabel('Create/update forward link', { exact: true })).toHaveCount(0);
+  await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText('reference-annotations');
+  await editor.getByLabel('Forward link property', { exact: true }).fill('related-highlights');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor.map(relation => relation.origin === 'citation' && relation.destination === 'annotation' ? { ...relation, forwardProperty: 'related-highlights' } : relation));
+  await edit();
+  await editor.getByRole('button', { name: 'Restore defaults', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
+  checks.push('Keyboard changes persist without losing focus; link-property previews, Save, and Restore defaults preserve independent creation choices.');
+  if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
+
+  await page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-references-workbench`), pluginID);
+  const workbench = page.locator('.zaf-workbench:visible').last();
+  await expect(workbench.locator('.zaf-workbench-status')).toContainText('filtered');
+  const openDialog = async () => {
+    await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
+    await revealWorkbenchAction(page, 'Generate citation notes');
+    await page.locator('.menu-item').filter({ has: page.getByText('Generate citation notes', { exact: true }) }).click();
+  };
+  await openDialog();
+  const modal = page.locator('.modal:visible').last();
+  const operationMatrix = modal.locator('.zaf-note-relationship-matrix');
+  await expect(operationMatrix.locator('tbody tr')).toHaveCount(4);
+  await expect(modal.locator('.zaf-note-relationship-controls details')).toHaveCount(0);
+  for (const relation of defaultsBeforeEditor.filter(relation => relation.origin === 'citation')) for (const key of Object.keys(choices)) {
+    await expect(operationMatrix.getByLabel(label(relation, key), { exact: true })).toBeChecked({ checked: relation[key] });
+  }
+  expect((await modal.boundingBox()).height).toBeLessThan(800);
+  await page.screenshot({ path: join(artifacts, 'citation-relationships-wide.png') });
+  await page.setViewportSize({ width: 520, height: 900 });
+  expect(await operationMatrix.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  const bounds = await operationMatrix.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0); expect(bounds.x + bounds.width).toBeLessThanOrEqual(520);
+  await page.screenshot({ path: join(artifacts, 'citation-relationships-narrow.png') });
+  await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).check();
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await openDialog();
+  await expect(operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true })).not.toBeChecked();
+  for (const checkbox of await operationMatrix.getByRole('checkbox').all()) await checkbox.uncheck();
+  await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).check();
+  await modal.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  const paths = await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path));
+  const citationPath = paths.find(path => path.endsWith('/@lovelace2024.md'));
+  expect(citationPath).toBeTruthy();
+  const properties = parse((await readFile(join(vault, citationPath), 'utf8')).split('---')[1]);
+  expect(properties['reference-annotations']).toHaveLength(2);
+  expect(paths).toHaveLength(2);
+  expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
+  checks.push('The always-visible generation matrix fits wide/narrow windows, starts from saved defaults, discards Cancel changes, and applies temporary link-only choices without creating related notes or changing settings.');
+
+  await page.evaluate(id => {
+    const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+    plugin.metadataNoteActions.link('tag', [snapshot.catalog.references[0], snapshot.catalog.annotations[0]], snapshot);
+  }, pluginID);
+  await expect(operationMatrix.locator('thead th').first()).toHaveText('From → To');
+  await expect(operationMatrix.locator('tbody th')).toHaveText(['Annotation notes → Tag notes', 'Citation notes → Tag notes']);
+  await expect(operationMatrix.getByRole('checkbox')).toHaveCount(6);
+  const annotationTag = initial.find(relation => relation.origin === 'annotation' && relation.destination === 'tag');
+  const citationTag = initial.find(relation => relation.origin === 'citation' && relation.destination === 'tag');
+  await operationMatrix.getByLabel(label(annotationTag, 'forwardLink'), { exact: true }).uncheck();
+  await expect(operationMatrix.getByLabel(label(citationTag, 'forwardLink'), { exact: true })).toBeChecked();
+  await page.screenshot({ path: join(artifacts, 'mixed-note-relationships.png') });
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
+  checks.push('Mixed-note operations label both origin and destination; similarly named controls affect only their own relationship.');
+}
