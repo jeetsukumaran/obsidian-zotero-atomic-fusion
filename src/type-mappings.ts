@@ -1,7 +1,8 @@
 import { parseDocument } from 'yaml';
 import { templatePath } from './paths';
 import { parseNote } from './note';
-import { isObject, type LinkedNoteSettings } from './types';
+import { isObject } from './types';
+import type { MetadataNoteSettings } from './metadata-note-settings';
 
 export const TYPE_MAPPINGS_PROPERTY = 'zoterotag-notetype-mappings';
 
@@ -73,7 +74,7 @@ export function resolveMappedNote(rules: TypeRule[], tag: string, availableTypes
 }
 
 /** Load and check rule syntax independently of the installed plugin and its current types. */
-export async function loadTypeRules(settings: LinkedNoteSettings, read: (path: string) => Promise<string>): Promise<TypeRule[]> {
+export async function loadTypeRules(settings: Pick<MetadataNoteSettings, 'creationMode' | 'typeSource' | 'typeMappings' | 'typeMappingPath'>, read: (path: string) => Promise<string>): Promise<TypeRule[]> {
   if (settings.creationMode !== 'typed-note-workflows' || settings.typeSource === 'fixed') return [];
   if (settings.typeSource === 'inline') return parseTypeRules(settings.typeMappings);
   const path = templatePath(settings.typeMappingPath);

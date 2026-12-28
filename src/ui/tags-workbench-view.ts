@@ -216,7 +216,7 @@ export class TagsWorkbenchView extends ItemView {
         const tags = allTags.filter(tag => names.includes(tag.name)
           && (!this.scopeState.libraries || this.scopeState.libraries.includes(libraryKey(tag.library, ''))));
         this.owner.tagOperations.rename(tags);
-      }, allTags.map(tag => tag.library), workbenchIndexes(this.snapshot).tags);
+      }, allTags.map(tag => tag.library), workbenchIndexes(this.snapshot).tags, key => this.owner.metadataNoteActions.collection(key, this.snapshot!));
   }
   private schedule(): void { this.valid = false; this.generation++; this.expressionController?.abort(); window.clearTimeout(this.timer); this.timer = window.setTimeout(() => { void this.project(); }, 150); this.save(); }
   private async project(): Promise<void> {
@@ -369,6 +369,7 @@ export class TagsWorkbenchView extends ItemView {
     menu.addItem(item => item.setTitle(`${rows.length} rows · ${tags.length} Zotero tags · ${TARGET_LABELS[target]}`).setIsLabel(true));
     for (const [label, flag] of [['Flag', true], ['Unflag', false]] as const) add(menu, label, () => { this.flags.flag(rows.map(row => row.id), flag); this.schedule(); });
     menu.addSeparator();
+    add(menu, 'Create Tag notes', () => this.owner.metadataNoteActions.tags(tags, snapshot!));
     add(menu, 'Copy tag names', () => { clipboard.writeText([...new Set(tags.map(tag => tag.name))].join('\n')); });
     add(menu, 'Rename tags…', () => this.owner.tagOperations.rename(tags));
     add(menu, 'Find and replace tags…', () => this.owner.tagOperations.rename(tags, true));

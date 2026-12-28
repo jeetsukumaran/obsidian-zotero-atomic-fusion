@@ -27,9 +27,9 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await expect(status).toContainText('4 filtered');
   await expect(workbench.locator('.tabulator-row')).toHaveCount(4);
   await workbench.locator('.tabulator-row').filter({ hasText: 'STAND001' }).locator('.tabulator-cell').nth(2).click();
-  await expect(workbench.locator('.zaf-workbench-preview')).toContainText('1 annotations');
+  await expect(workbench.locator('.zaf-workbench-preview')).toContainText(/Annotations\s*1/);
   await workbench.locator('.tabulator-row').filter({ hasText: 'NOTE0001' }).locator('.tabulator-cell').nth(2).click();
-  await expect(workbench.locator('.zaf-workbench-preview')).toContainText('0 annotations');
+  await expect(workbench.locator('.zaf-workbench-preview')).toContainText(/Annotations\s*0/);
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Zotero').hover();
   await expect(menu('Edit title…')).toHaveClass(/is-disabled/);
@@ -67,15 +67,15 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await expect(workbench.locator('.zaf-workbench-summary')).toContainText('1 annotation from 1 reference');
   await expect(workbench.locator('.tabulator-row')).toContainText('Standalone observation');
   await action('Generate atomic annotation notes');
-  await modal.getByLabel('Create or update corresponding citation notes', { exact: true }).click();
-  await expect(modal.locator('.zaf-citation-note-summary')).toContainText('1 citation note');
-  await expect(modal.getByLabel('Annotation citation-note property', { exact: true })).toHaveValue('reference-citation-note');
-  await page.screenshot({ path: join(artifacts, 'standalone-corresponding-citation-note.png') });
+  await modal.locator('summary').getByText('Links and related notes', { exact: true }).click();
+  await modal.locator('summary').getByText('Annotation notes → Citation notes', { exact: true }).click();
+  await expect(modal.getByLabel('Citation notes: Create destination if missing', { exact: true })).toHaveClass(/is-enabled/);
+  await page.screenshot({ path: join(artifacts, 'standalone-citation-relationship.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
   const annotationPath = 'Sources/Notes/STANN001.md';
   const properties = async path => parse((await readFile(join(vault, path), 'utf8')).split('---')[1]);
-  expect((await properties(annotationPath))['reference-citation-note']).toBe(`[[${attachmentPath}]]`);
-  expect((await properties(attachmentPath))['reference-annotations']).toEqual([`[[${annotationPath}]]`]);
+  expect((await properties(annotationPath))['reference-citation-note']).toEqual([`[[${attachmentPath.slice(0, -3)}]]`]);
+  expect((await properties(attachmentPath))['reference-annotations']).toEqual([`[[${annotationPath.slice(0, -3)}]]`]);
   checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation-note and reference-annotations links at the new default destinations.');
 }

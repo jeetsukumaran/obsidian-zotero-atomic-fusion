@@ -2,20 +2,20 @@ import { app as desktopApp, clipboard } from '@electron/remote';
 import { shell } from 'electron';
 import { TagsWorkbenchView } from './ui/tags-workbench-view';
 import { TagOperations } from './ui/library-tag-operations';
+import { MetadataNoteActions } from './ui/metadata-note-actions';
 import { RecordOperations } from './ui/record-operations';
 import { searchRunningZotero } from './workbench/zotero-search';
 import { confirmBulkOpen } from './ui/bulk-open';
 import { filterCommands } from './filter-commands';
 import { validateGlobalFilters } from './filters';
 import type { GlobalFilters } from './types';
-import { LinkedNoteCreationCancelled } from './typed-note-workflows';
+import { MetadataNoteCreationCancelled } from './typed-note-workflows';
 import { ButtonComponent, Modal, Notice, Plugin, TFile, requestUrl } from 'obsidian';
 import { createAssetLoader } from './assets';
 import { defaultSettings, loadSettings } from './defaults';
 import { typedNoteIntegration } from './ui/typed-note-integration';
 import { propertyErrorDecision } from './ui/property-error-dialog';
 import { AnnotationExporter } from './exporter';
-import { ApplyLinkProfiles } from './apply-link-profiles';
 import { ObsidianStore } from './obsidian-store';
 import { Templates } from './templates';
 import { libraryKey, errorMessage, isObject, type Catalog, type DatabaseReadMode, type DeviceSettings, type LibraryChoice, type Settings, type ZoteroSource } from './types';
@@ -34,7 +34,6 @@ import { WorkbenchSession, type WorkbenchSnapshot } from './workbench/session';
 import { projectAnnotationCatalog, projectReferenceCatalog } from './workbench/model';
 import { projectReferences, type ReferenceMode } from './workbench/reference-search';
 import { AnnotationActionDialog, confirmCreateAnnotationNote, type AnnotationAction, type ActionPresentation } from './ui/annotation-action-dialog';
-import { loadCorrespondingCitationNoteOptions } from './ui/corresponding-citation-notes';
 import { reviewOperation } from './ui/review-dialog';
 import { annotationReview, annotationResults } from './ui/annotation-review';
 import { planZoteroOpen, type ZoteroOpenKind } from './workbench/zotero-open';
@@ -74,6 +73,7 @@ export default class AtomicFusionPlugin extends Plugin {
   readonly referenceOperations = new ReferenceOperations(this);
   readonly imageActions = new AnnotationImageActions();
   readonly tagOperations = new TagOperations(this);
+  readonly metadataNoteActions = new MetadataNoteActions(this);
   readonly http: HttpRequest = async (url, options) => {
     // Zotero closes browser-style Electron requests unless the application opts in with this header.
     const response = await requestUrl({ url, method: options?.method ?? 'GET', body: options?.body,
@@ -121,12 +121,12 @@ export default class AtomicFusionPlugin extends Plugin {
       for (const location of ['tab', 'window'] as const) this.addCommand({ id: `open-${kind}-workbench${location === 'window' ? '-window' : ''}`, name: `Open Zotero ${WORKBENCH_DEFINITIONS[kind].title.toLowerCase()} workbench${location === 'window' ? ' in new window' : ''}`, callback: () => { void this.openWorkbench({}, location, kind).catch(error => this.report('Open workbench', [errorMessage(error)])); } });
     }
     this.addCommand({ id: 'refresh-workbenches', name: 'Refresh all Zotero workbenches', callback: () => { void this.session.refresh().catch(error => this.report('Refresh workbenches', [errorMessage(error)])); } });
-    this.addCommand({ id: 'apply-link-profiles', name: 'Apply profiles to existing notes', callback: () => {
-      void this.applyLinkProfiles().catch(error => this.report('Apply profiles to existing notes', [errorMessage(error)]));
-    } });
     for (const command of filterCommands(() => this.settings.globalFilters, settings => this.setGlobalFilters(settings))) {
       this.addCommand({ ...command, callback: () => { void command.callback().catch(error => this.report('Global filters', [errorMessage(error)])); } });
     }
+    for (const kind of ['tag', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: `Create ${kind === 'tag' ? 'Tag' : 'Collection'} note`, callback: () => {
+      void this.metadataNoteActions.choose(kind).catch(error => this.report('Create metadata note', [errorMessage(error)]));
+    } });
     this.addCommand({ id: 'find-and-replace-zotero-tags', name: 'Find and replace Zotero tags', callback: () => this.tagOperations.open() });
     this.registerView(TEMPLATE_FIELDS_VIEW, leaf => new TemplateFieldsView(leaf, () => this.templateContexts()));
     this.addCommand({ id: 'browse-template-fields', name: 'Template variables', callback: () => { void this.openTemplateFields(); } });
@@ -146,17 +146,6 @@ export default class AtomicFusionPlugin extends Plugin {
     })().catch(error => { new Notice(`Could not open template variables: ${errorMessage(error)}`, 8000); })
       .finally(() => { this.openingTemplateFields = undefined; });
     return this.openingTemplateFields;
-  }
-
-  async applyLinkProfiles(): Promise<void> {
-    await this.session.refresh();
-    await this.session.run(async () => {
-      const snapshot = this.session.snapshot!;
-      const result = await new ApplyLinkProfiles(new ObsidianStore(this.app), structuredClone(this.settings),
-        typedNoteIntegration(this.app), propertyErrorDecision(this.app)).apply(snapshot.catalog);
-      new Notice(`${result.updated} notes updated, ${result.unchanged} unchanged, ${result.skipped} skipped, ${result.errors.length} failed${result.cancelled ? ' (stopped)' : ''}.`, 8000);
-      if (result.errors.length || result.warnings.length) this.report('Apply profiles to existing notes', [...result.errors, ...result.warnings]);
-    });
   }
 
   async saveSettings(): Promise<void> {
@@ -275,15 +264,15 @@ export default class AtomicFusionPlugin extends Plugin {
           `Open ${paths.length} annotation notes in Obsidian tabs. Missing notes may need to be created. Opening many tabs can slow Obsidian.`)) return;
         const missing = destinations.filter(destination => !this.app.vault.getAbstractFileByPath(destination.path));
         if (missing.length) {
-          let correspondingCitationNotes = loadCorrespondingCitationNoteOptions(this.app, settings);
+          let relationships = structuredClone(settings.noteRelationships);
           if (!this.settings.autoCreateAnnotationNote) {
-            const choice = await confirmCreateAnnotationNote(this.app, [...new Set(missing.map(destination => destination.path))], missing.map(destination => destination.context!), settings);
+            const choice = await confirmCreateAnnotationNote(this.app, [...new Set(missing.map(destination => destination.path))], settings);
             if (!choice) return;
-            correspondingCitationNotes = choice.correspondingCitationNotes;
+            relationships = choice.relationships;
             if (choice.always) { this.settings.autoCreateAnnotationNote = true; await this.saveSettings(); }
           }
           // Notes created while the prompt was open must also be opened without replacement.
-          const result = await exporter.export(missing.map(destination => destination.context!), { createOnly: true, correspondingCitationNotes });
+          const result = await exporter.export(missing.map(destination => destination.context!), { createOnly: true, relationships, catalog: snapshot.catalog, source: snapshot.source });
           if (result.errors.length) throw new Error(result.errors.join('\n'));
           if (result.warnings.length) this.report('Annotation note details', result.warnings);
           if (result.cancelled) return;
@@ -313,7 +302,7 @@ export default class AtomicFusionPlugin extends Plugin {
         new Notice(`${annotationNotes.length} annotation ${annotationNotes.length === 1 ? 'note' : 'notes'} copied to clipboard.`);
         if (warnings.length) this.report('Clipboard generation details', warnings);
       });
-    } catch (error) { if (!(error instanceof LinkedNoteCreationCancelled)) this.report('Generate annotation notes to clipboard', [errorMessage(error)]); }
+    } catch (error) { if (!(error instanceof MetadataNoteCreationCancelled)) this.report('Generate annotation notes to clipboard', [errorMessage(error)]); }
   }
 
   async openZoteroTargets(contexts: NoteLinkContext[], kind: ZoteroOpenKind): Promise<void> {
@@ -349,16 +338,15 @@ export default class AtomicFusionPlugin extends Plugin {
         const vault = new ObsidianStore(this.app);
         const exporter = new AnnotationExporter(vault, settings, createAssetLoader(settings, snapshot.source), typedNoteIntegration(this.app), propertyErrorDecision(this.app));
         if (action === 'annotation-notes') {
-          const result = await exporter.export(targets, options, (done, total) => progress(`${done} / ${total}`), signal);
+          const result = await exporter.export(targets, { ...options, catalog: snapshot.catalog, source: snapshot.source }, (done, total) => progress(`${done} / ${total}`), signal);
           for (const error of result.errors) console.error('[Zotero Atomic Fusion]', error);
           for (const warning of result.warnings) console.warn('[Zotero Atomic Fusion]', warning);
-          const summary = `${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged, ${result.skipped} skipped, ${result.errors.length} failed${result.cancelled ? ' (stopped)' : ''}.`
-            + (result.citationNotes ? ` Citation notes: ${result.citationNotes.created} created, ${result.citationNotes.updated} updated, ${result.citationNotes.unchanged} unchanged.` : '');
+          const summary = `${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged, ${result.skipped} skipped, ${result.errors.length} failed${result.cancelled ? ' (stopped)' : ''}.`;
           new Notice(summary, 8000);
           if (result.errors.length || result.warnings.length) this.report('Annotation note export', [summary, ...result.errors, ...result.warnings]);
         } else {
           progress('Rendering annotations…');
-          const result = await exportDocument(vault, exporter, settings, targets, options.document, printPDF, signal, captured.table.rows, typedNoteIntegration(this.app));
+          const result = await exportDocument(vault, exporter, settings, targets, options.document, printPDF, signal, captured.table.rows, typedNoteIntegration(this.app), snapshot.catalog, options.relationships);
           if (action === 'export') { this.exportDirectory = options.document.base.trim(); this.app.saveLocalStorage(EXPORT_DIRECTORY_KEY, this.exportDirectory); }
           new Notice(`Created ${result.path}`, 8000);
           if (result.warnings.length) this.report('Export details', result.warnings);

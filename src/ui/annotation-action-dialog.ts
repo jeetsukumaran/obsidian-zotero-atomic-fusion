@@ -5,14 +5,14 @@ import { defaultFormatting, documentExtension, type DocumentFormat, type Documen
 import { sanitizeFilepath } from '../paths';
 import { exportFields } from './export-fields';
 import type { ExportTable } from '../workbench/tabular';
-import type { CorrespondingCitationNoteOptions } from '../citation-notes';
-import { correspondingCitationNoteControls, loadCorrespondingCitationNoteOptions } from './corresponding-citation-notes';
+import type { NoteRelationship } from '../note-relationships';
+import { noteRelationshipControls } from './note-relationship-controls';
 
 export type AnnotationAction = 'annotation-notes' | 'markdown' | 'export' | 'delete';
 export interface AnnotationActionOptions {
   baseOverride: string; preserveUnmanagedFields: boolean; missingImagePolicy: Settings['missingImagePolicy'];
   document: DocumentOptions;
-  correspondingCitationNotes: CorrespondingCitationNoteOptions;
+  relationships: NoteRelationship[];
 }
 export const ANNOTATION_ACTION_LABELS: Record<AnnotationAction, string> = {
   'annotation-notes': 'Generate atomic annotation notes', markdown: 'Generate aggregate annotations note',
@@ -36,7 +36,7 @@ export class AnnotationActionDialog extends Modal {
       document: { title: 'Annotations', base: this.action === 'export' ? this.preferences.directory : this.settings.compilationsBase,
         filename: this.action === 'export' ? 'Annotations.pdf' : '{{ document.title | sanitizeFilepath }}', format: this.action === 'export' ? 'pdf' : 'markdown',
         destination: this.action === 'export' ? 'file' : 'vault', formatting: defaultFormatting() },
-      correspondingCitationNotes: loadCorrespondingCitationNoteOptions(this.app, this.settings),
+      relationships: structuredClone(this.settings.noteRelationships),
     };
     const text = (name: string, value: string, change: (value: string) => void): void => {
       new Setting(this.contentEl).setName(name).addText(input => { input.setValue(value).onChange(change); input.inputEl.setAttribute('aria-label', name); });
@@ -47,12 +47,13 @@ export class AnnotationActionDialog extends Modal {
       text('Annotation base folder', options.baseOverride, value => { options.baseOverride = value; });
       new Setting(this.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(options.preserveUnmanagedFields).onChange(value => { options.preserveUnmanagedFields = value; }));
       new Setting(this.contentEl).setName('Missing images').addDropdown(dropdown => dropdown.addOptions({ abort: 'Skip annotation', export: 'Export without image' }).setValue(options.missingImagePolicy).onChange(value => { options.missingImagePolicy = value as Settings['missingImagePolicy']; }));
-      correspondingCitationNoteControls(this.app, this.contentEl, this.contexts, this.settings, options.correspondingCitationNotes);
+      noteRelationshipControls(this.contentEl, options.relationships, ['annotation']);
     } else if (this.action === 'markdown') {
       text('Title', options.document.title, value => { options.document.title = value; });
       text('Base folder', options.document.base, value => { options.document.base = value; });
       text('Filename template', options.document.filename, value => { options.document.filename = value; });
       this.contentEl.createEl('p', { text: 'Combine the annotation body templates directly in one note, with their assets. Existing destinations are not overwritten.' });
+      noteRelationshipControls(this.contentEl, options.relationships, ['compilation']);
     } else if (this.action === 'export') {
       this.exportOptions(options.document);
     }
@@ -129,23 +130,23 @@ export class AnnotationActionDialog extends Modal {
   override onClose(): void { if (this.running) this.controller.abort(); }
 }
 
-export function confirmCreateAnnotationNote(app: App, paths: string[], contexts: AnnotationContext[], settings: Settings): Promise<{ always: boolean; correspondingCitationNotes: CorrespondingCitationNoteOptions } | undefined> {
+export function confirmCreateAnnotationNote(app: App, paths: string[], settings: Settings): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
-    let choice: { always: boolean; correspondingCitationNotes: CorrespondingCitationNoteOptions } | undefined;
+    let choice: { always: boolean; relationships: NoteRelationship[] } | undefined;
     const modal = new class extends Modal { override onClose(): void { resolve(choice); } }(app);
     modal.modalEl.addClass('zaf-modal'); modal.titleEl.setText(paths.length === 1 ? 'Annotation note does not exist' : 'Annotation notes do not exist');
     modal.contentEl.createEl('p', { text: paths.length === 1 ? 'This annotation note does not exist. Would you like to create it?' : `${paths.length} annotation notes do not exist. Would you like to create them?` });
     const list = modal.contentEl.createDiv({ cls: 'zaf-review-items' });
     for (const path of paths) list.createEl('p', { text: path, cls: 'zaf-note-path' });
-    const correspondingCitationNotes = loadCorrespondingCitationNoteOptions(app, settings);
-    correspondingCitationNoteControls(app, modal.contentEl, contexts, settings, correspondingCitationNotes);
+    const relationships = structuredClone(settings.noteRelationships);
+    noteRelationshipControls(modal.contentEl, relationships, ['annotation']);
     const label = modal.contentEl.createEl('label', { cls: 'zaf-tag-toggle' });
     const checkbox = label.createEl('input', { type: 'checkbox' });
     label.createSpan({ text: 'Always automatically create an annotation note if it does not exist' });
     modal.contentEl.createEl('p', { text: 'You can change this preference in Settings → Annotation workbench.' });
     const buttons = modal.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
     new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => modal.close());
-    new ButtonComponent(buttons).setButtonText('Create and open').setCta().onClick(() => { choice = { always: checkbox.checked, correspondingCitationNotes }; modal.close(); });
+    new ButtonComponent(buttons).setButtonText('Create and open').setCta().onClick(() => { choice = { always: checkbox.checked, relationships }; modal.close(); });
     modal.open();
   });
 }

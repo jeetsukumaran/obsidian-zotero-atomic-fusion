@@ -1,3 +1,5 @@
+import type { MetadataNoteSettings } from './metadata-note-settings';
+import type { NoteRelationship } from './note-relationships';
 import type { ReferenceDate } from './reference-date';
 import type { ReferenceMode, SearchEngine, SearchTarget, SearchSyntax } from './workbench/reference-search';
 import type { WorkbenchSortField, WorkbenchSortDirection } from './workbench/sorting';
@@ -49,9 +51,11 @@ export interface CitationNoteFields {
   vaultNotePath?: string;
 }
 
+export type NoteKind = 'annotation' | 'comment' | 'citation' | 'tag' | 'collection' | 'compilation';
+
 export interface NoteOrigin {
   recordID: string;
-  kind: 'annotation' | 'comment' | 'citation' | 'compilation';
+  kind: NoteKind;
   id: string;
   vaultNotePath: string;
   title: string;
@@ -154,87 +158,11 @@ export interface NoteProperty {
   emptyValue?: 'keep' | 'skip';
 }
 
-export interface LinkedNoteProperty extends NoteProperty {
+export interface NotePropertyRule extends NoteProperty {
   ifExists?: 'append' | 'overwrite' | 'skip';
 }
 
-export type NoteLinkSource = 'comment-tags' | 'comment-and-reference-tags' | 'annotation-tags' | 'annotation-and-reference-tags' | 'reference-tags' | 'reference-collections';
-
 export type PropertyErrorPolicy = 'stop' | 'ask' | 'skip-log' | 'skip-warn' | 'skip-silent';
-
-export interface MetadataSelection {
-  source: NoteLinkSource;
-  includeManualTags: boolean;
-  includeAutomaticTags: boolean;
-  inclusionPatterns?: string[];
-  exclusionPatterns: string[];
-}
-
-export interface MetadataPropertyProfile extends MetadataSelection {
-  name: string;
-  properties: NoteProperty[];
-}
-
-/** A saved note-kind selection references a shared vault profile. */
-export interface NoteLinkBinding {
-  id: string;
-  propertyName: string;
-  source: NoteLinkSource;
-  includeManualTags: boolean;
-  includeAutomaticTags: boolean;
-  profileId: string;
-  profilePath: string;
-}
-
-export interface LinkProfileExpression {
-  mode: 'template' | 'regex';
-  input: 'name' | 'fullPathName';
-  pattern: string;
-  flags: string;
-  replacements: { name: string; replacement: string }[];
-}
-
-export interface LinkProfileDefinition {
-  id: string;
-  name: string;
-  input: 'tag' | 'collection' | 'any';
-  inclusionPatterns: string[];
-  exclusionPatterns: string[];
-  expression: LinkProfileExpression;
-  baseDirectory: string;
-  pathTemplate: string;
-  titleTemplate: string;
-  linkedNote: LinkedNoteSettings;
-}
-
-/** Resolved for one operation; settings persist only NoteLinkBinding. */
-export interface NoteLinkMapping extends MetadataSelection {
-  id: string;
-  profileId: string;
-  expression: LinkProfileExpression;
-  propertyName: string;
-  baseDirectory: string;
-  pathTemplate: string;
-  titleTemplate: string;
-  linkedNote: LinkedNoteSettings;
-}
-
-export interface LinkedNoteSettings {
-  create: boolean;
-  creationMode: 'template' | 'typed-note-workflows';
-  noteType: string;
-  typeSource: 'fixed' | 'inline' | 'file';
-  typeMappings: string;
-  typeMappingPath: string;
-  titleTemplate: string;
-  source: TemplateSource;
-  template: string;
-  templatePath: string;
-  properties: LinkedNoteProperty[];
-  backlinkProperty: string;
-  backlinkEnabled: boolean;
-  backlinkDisplayTitle: string;
-}
 
 export interface WorkbenchField { name: string; template: string; }
 export type ColumnWidthPreference = 'default' | 'compact' | 'short' | 'long' | 'extra-long';
@@ -280,13 +208,13 @@ export interface TagViewExpression {
 }
 
 export interface Settings {
+  tagNotes: MetadataNoteSettings;
+  collectionNotes: MetadataNoteSettings;
+  noteRelationships: NoteRelationship[];
   tagWorkbenchColumns: WorkbenchColumn[];
   tagWorkbenchGrouping: TagViewExpression;
   tagWorkbenchConflation: TagViewExpression;
   propertyErrorPolicy: PropertyErrorPolicy;
-  commentMetadataProperties: MetadataPropertyProfile[];
-  annotationMetadataProperties: MetadataPropertyProfile[];
-  citationNoteMetadataProperties: MetadataPropertyProfile[];
   renderMarkdown: boolean;
   maximumDefaultSidebarWidth: number;
   autoCreateAnnotationNote: boolean;
@@ -358,19 +286,12 @@ export interface Settings {
   commentBodyTemplate: string;
   commentBodyTemplatePath: string;
   commentProperties: NoteProperty[];
-  commentNoteLinks: NoteLinkBinding[];
   commentPreserveUnmanagedFields: boolean;
-  commentBacklinkProperty: string;
-  commentBacklinkDisplayTitle: string;
   autoCreateCommentNote: boolean;
   attachmentRenameFile: boolean;
   tagEditorHideAssigned: boolean;
   annotationsBase: string;
   compilationsBase: string;
-  correspondingCitationNoteBacklinkProperty: string;
-  correspondingCitationNoteBacklinkDisplayTitle: string;
-  compilationAnnotationNoteLinks: NoteLinkBinding[];
-  compilationCommentNoteLinks: NoteLinkBinding[];
   citationNotesBase: string;
   citationNoteFilenameSource: TemplateSource;
   citationNoteFilenameTemplate: string;
@@ -383,7 +304,6 @@ export interface Settings {
   citationNoteBodyTemplate: string;
   citationNoteBodyTemplatePath: string;
   citationNoteProperties: NoteProperty[];
-  citationNoteLinks: NoteLinkBinding[];
   citationNotePreserveUnmanagedFields: boolean;
   blockIDTemplate: string;
   filenameSource: TemplateSource;
@@ -402,7 +322,6 @@ export interface Settings {
   assetPathTemplatePath: string;
   assetPathAutoSanitize: boolean;
   properties: NoteProperty[];
-  annotationNoteLinks: NoteLinkBinding[];
   globalFilters: GlobalFilters;
   preserveUnmanagedFields: boolean;
   bodySource: TemplateSource;

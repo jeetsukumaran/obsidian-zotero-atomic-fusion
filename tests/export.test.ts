@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { defaultSettings, loadSettings } from '../src/defaults';
+import { defaultSettings as allDefaults, loadSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
 import { fixture, MemoryVault, png } from './fixtures';
+
+function defaultSettings() {
+  const settings = allDefaults();
+  settings.noteRelationships.forEach(row => { row.forwardLink = false; row.createDestination = false; row.backlink = false; });
+  return settings;
+}
 
 function frontmatter(text: string) { return parse(text.split('---\n')[1]!); }
 
@@ -129,8 +135,8 @@ describe('annotation export', () => {
     settings.filenameTemplate = 'shared-{{ annotation.key }}';
     const vault = new MemoryVault();
     const result = await new AnnotationExporter(vault, settings, async () => []).export(fixture().catalog.annotations);
-    expect(result.errors).toHaveLength(2);
-    expect(result.errors.every(error => error.includes('Multiple annotations'))).toBe(true);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors.every(error => error.includes('Multiple annotation notes'))).toBe(true);
     expect(vault.writes).toBe(0);
   });
 
@@ -153,7 +159,7 @@ describe('annotation export', () => {
     expect(properties['reference-citation-text']).toBe('Lovelace, A. (2024). The evolution of island diversity.');
     expect(properties['reference-authors']).toEqual(['Ada Lovelace']);
     expect(properties.keywords).toEqual(['islands', 'evolution', 'theory']);
-    expect(properties['reference-citation-note']).toBe('[[Sources/Notes/lovelace2024/@lovelace2024.md]]');
+    expect(properties).not.toHaveProperty('reference-citation-note');
     expect(Object.keys(properties).some(key => key.startsWith('zotero-'))).toBe(false);
     expect(text).toContain('[Reference](zotero://select/library/items/PARENT01)');
     expect(text).toContain('[Attachment](zotero://open/library/items/ATTACH01)');
@@ -202,7 +208,7 @@ describe('annotation export', () => {
     const settings = defaultSettings(); settings.filenameTemplate = 'same';
     const vault = new MemoryVault(); vault.files.set('Sources/Notes/same.md', 'Existing file');
     const result = await new AnnotationExporter(vault, settings, async () => []).export(fixture().catalog.annotations);
-    expect(result.errors).toHaveLength(2); expect(result.created + result.updated).toBe(0);
+    expect(result.errors).toHaveLength(1); expect(result.created + result.updated).toBe(0);
     expect(vault.writes).toBe(0); expect(vault.files.size).toBe(1);
     expect(await vault.read('Sources/Notes/same.md')).toBe('Existing file');
   });
@@ -294,12 +300,12 @@ describe('annotation export', () => {
     const writes = vault.writes; await exporter.export([context]); expect(vault.writes).toBe(writes);
   });
 
-  it('reports conflicting asset outputs without overwriting the earlier output', async () => {
+  it('rejects conflicting asset outputs before writing either output', async () => {
     const settings = defaultSettings(); settings.assetPathTemplate = '/shared.png';
     const vault = new MemoryVault();
     const result = await new AnnotationExporter(vault, settings, async context => [{ key: 'image', kind: 'image', extension: 'png', bytes: context.zt.itemKey === 'ANNOT001' ? png : new Uint8Array([1]) }]).export(fixture().catalog.annotations);
-    expect(result.created).toBe(1); expect(result.errors[0]).toContain('Different assets');
-    expect(await vault.readBinary('shared.png')).toEqual(png);
+    expect(result.created).toBe(0); expect(result.errors[0]).toContain('Different assets');
+    expect(vault.writes).toBe(0);
   });
 
   it('bulk-updates only current destinations, including overrides, and skips missing destinations', async () => {

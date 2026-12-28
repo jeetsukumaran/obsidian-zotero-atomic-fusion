@@ -1,0 +1,486 @@
+import { createAssetLoader, type AssetLoader } from './assets';
+import { backlinkLink, noteOrigin, BACKLINK_PROPERTIES } from './backlinks';
+import { AnnotationExporter, type ExportResult } from './exporter';
+import { CommentExporter } from './comment-exporter';
+import { LinkRelationshipStore, type RelationshipTarget } from './link-relationships';
+import { buildMetadataNodes, MetadataNotes, type MetadataNode, type MetadataNotePlan, type MetadataNoteWrite } from './metadata-notes';
+import { appendBacklinks, parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
+import { referenceContext } from './note-destinations';
+import { loadNoteRelationships, relationshipID, type NoteRelationship } from './note-relationships';
+import { validateBacklinkProperty } from './properties';
+import { PropertyProcessing, PropertyProcessingStopped, type PropertyErrorDecision } from './property-processing';
+import { referenceIdentity } from './reference-records';
+import { Templates } from './templates';
+import { MetadataNoteCreationCancelled, type TypedNoteIntegration } from './typed-note-workflows';
+import { projectItemContexts } from './workbench/items';
+import { errorMessage, libraryKey, type AnnotationContext, type Catalog, type CommentContext, type Json, type MissingImagePolicy,
+  type NoteDestination, type NoteKind, type NoteLinkContext, type NoteOrigin, type ReferenceContext, type Settings, type VaultStore, type ZoteroRecord, type ZoteroSource } from './types';
+
+export type NoteRoot = { kind: 'annotation'; context: AnnotationContext }
+  | { kind: 'comment'; context: CommentContext }
+  | { kind: 'citation'; context: ReferenceContext }
+  | { kind: 'tag'; id: string }
+  | { kind: 'collection'; id: string }
+  | { kind: 'compilation'; path: string; title: string; contexts: Array<AnnotationContext | CommentContext>; body: string;
+      properties?: Record<string, Json>; assets?: Map<string, Uint8Array> };
+
+export interface NoteOperationOptions {
+  relationships?: NoteRelationship[];
+  baseOverride?: string;
+  createOnly?: boolean;
+  updateOnly?: boolean;
+  linksOnly?: boolean;
+  preserveUnmanagedFields?: boolean;
+  missingImagePolicy?: MissingImagePolicy;
+}
+
+export interface NoteOperationDependencies {
+  loadAssets?: AssetLoader;
+  source?: ZoteroSource;
+  typedNotes?: TypedNoteIntegration;
+  decidePropertyError?: PropertyErrorDecision;
+}
+
+export interface OperationNote extends NoteDestination {
+  id: string;
+  kind: NoteKind;
+  context: object;
+  origin: NoteOrigin;
+  primary: boolean;
+  canCreate: boolean;
+  request: NoteRoot;
+  metadata?: MetadataNotePlan;
+  requiredBy: Set<string>;
+}
+
+interface PlannedRelationship {
+  origin: OperationNote;
+  owner: OperationNote;
+  row: NoteRelationship;
+  targets: Array<{ note: OperationNote; forward?: RelationshipTarget; backward?: RelationshipTarget }>;
+  failed: boolean;
+}
+
+export interface NoteOperationPlan {
+  notes: OperationNote[];
+  roots: OperationNote[];
+  relationships: PlannedRelationship[];
+  metadataWrites: MetadataNoteWrite[];
+  preview: Record<NoteKind, number> & { roots: number; destinations: number };
+  errors: string[];
+  warnings: string[];
+  skipped: number;
+  cancelled: boolean;
+  options: NoteOperationOptions;
+}
+
+interface RenderedNote { body: string; properties: Record<string, Json>; files: Map<string, Uint8Array>; preserve: boolean; replaceAssets?: boolean; propertiesOnly?: boolean; }
+
+/** Standalone exporter calls retain supplied records; workbench actions pass their complete captured catalog. */
+export function catalogForContexts(contexts: NoteLinkContext[]): Catalog {
+  const records = new Map<string, ZoteroRecord>(), references = new Map<string, ReferenceContext>();
+  const annotations: AnnotationContext[] = [], comments: CommentContext[] = [], collections = new Map<string, ZoteroRecord>();
+  for (const context of contexts) {
+    for (const record of Object.values(context.raw)) if (record) records.set(libraryKey(record.library, record.key), record);
+    const reference = referenceContext(context);
+    if (reference) references.set(referenceIdentity(reference), reference);
+    if ('annotation' in context) annotations.push(context);
+    if ('comment' in context) comments.push(context);
+    for (const collection of context.collections) if (typeof collection.key === 'string') {
+      const library = context.raw.reference?.library ?? ('annotation' in context ? context.raw.annotation.library : undefined);
+      collections.set(libraryKey(library, collection.key), { key: collection.key, version: 0, library, data: collection });
+    }
+  }
+  return { items: [...records.values()], references: [...references.values()], annotations, comments, collections: [...collections.values()], warnings: [] };
+}
+
+/** Expand only explicit roots, preflight every destination, then write notes and reconcile generated edges. */
+export class NoteOperations {
+  private readonly templates: Templates;
+  private metadata: MetadataNotes;
+  private readonly metadataNodes: MetadataNode[];
+  private readonly references: ReferenceContext[];
+  private readonly annotations: AnnotationContext[];
+  private readonly comments: CommentContext[];
+  private readonly source: ZoteroSource;
+  private readonly annotationsExporter: AnnotationExporter;
+  private readonly commentsExporter: CommentExporter;
+  private readonly ledger: LinkRelationshipStore;
+
+  constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
+    private readonly dependencies: NoteOperationDependencies = {}) {
+    this.templates = new Templates(vault, settings);
+    this.metadata = new MetadataNotes(vault, this.templates, settings, dependencies.typedNotes);
+    const index = buildMetadataNodes(catalog, settings);
+    this.metadataNodes = [...index.tags, ...index.collections];
+    this.references = catalog.references;
+    this.annotations = catalog.annotations;
+    this.comments = catalog.comments ?? projectItemContexts(catalog, settings).comments;
+    this.source = dependencies.source ?? { loadCatalog: async () => catalog,
+      attachmentFileURL: async () => { throw new Error('The Zotero connection is required to read this attachment.'); } };
+    this.annotationsExporter = new AnnotationExporter(vault, settings, dependencies.loadAssets ?? createAssetLoader(settings, this.source), dependencies.typedNotes, dependencies.decidePropertyError);
+    this.commentsExporter = new CommentExporter(vault, settings, catalog, this.source, dependencies.typedNotes, dependencies.decidePropertyError);
+    this.ledger = new LinkRelationshipStore(vault);
+  }
+
+  private rootID(root: NoteRoot): string {
+    if (root.kind === 'tag' || root.kind === 'collection') return root.id;
+    if (root.kind === 'compilation') return `compilation:${root.path}`;
+    return `${root.kind}:${root.kind === 'citation' ? referenceIdentity(root.context) : root.context.zt.stableID}`;
+  }
+
+  private async resolve(root: NoteRoot, primary: boolean, options: NoteOperationOptions, processing: PropertyProcessing, signal?: AbortSignal): Promise<OperationNote | undefined> {
+    this.checkCancelled(signal);
+    const id = this.rootID(root), base = primary ? options.baseOverride : undefined;
+    let destination: NoteDestination, context: object, metadata: MetadataNotePlan | undefined;
+    if (root.kind === 'tag' || root.kind === 'collection') {
+      const node = this.metadataNodes.find(node => node.kind === root.kind && node.id === root.id);
+      if (!node) throw new Error(`The selected ${root.kind} is no longer in the catalog.`);
+      metadata = await this.metadata.plan(node, processing, signal, { content: false });
+      if (!metadata) return undefined;
+      destination = metadata; context = metadata.scope;
+    } else if (root.kind === 'compilation') {
+      destination = root; context = { compilation: { title: root.title, vaultNotePath: root.path }, members: root.contexts };
+    } else {
+      const resolved = root.kind === 'annotation' ? await this.templates.annotationDestination(root.context, this.settings, base)
+        : root.kind === 'comment' ? await this.templates.commentDestination(root.context, this.settings, base)
+          : await this.templates.citationNoteDestination(root.context, this.settings, base);
+      destination = resolved; context = resolved.context;
+    }
+    const origin: NoteOrigin = root.kind === 'annotation' || root.kind === 'comment' || root.kind === 'citation'
+      ? noteOrigin(context as NoteLinkContext, destination.path, root.kind, destination.title)
+      : { id, recordID: id, kind: root.kind, title: destination.title, vaultNotePath: destination.path, backlinkProperty: BACKLINK_PROPERTIES[root.kind] };
+    return { ...destination, id, kind: root.kind, context: { ...context, origin }, origin, primary, canCreate: primary, request: root, metadata, requiredBy: new Set() };
+  }
+
+  private recordID(context: NoteLinkContext, kind: 'citation' | 'annotation' | 'comment'): string {
+    const record = kind === 'annotation' ? (context as AnnotationContext).raw.annotation : kind === 'comment' ? (context as CommentContext).raw.comment : context.raw.reference;
+    return libraryKey(record?.library, record?.key ?? context.zt.referenceKey);
+  }
+
+  private ownerID(context: NoteLinkContext): string {
+    return libraryKey(context.raw.reference?.library, context.zt.referenceKey);
+  }
+
+  private candidates(root: NoteRoot, destination: NoteRelationship['destination']): Array<{ request: NoteRoot; context?: NoteLinkContext }> {
+    if (root.kind === 'compilation') return root.contexts.flatMap(context => {
+      if (destination === 'annotation') return 'annotation' in context ? [{ request: { kind: 'annotation' as const, context }, context }] : [];
+      if (destination === 'comment') return 'comment' in context ? [{ request: { kind: 'comment' as const, context }, context }] : [];
+      return this.candidates('annotation' in context ? { kind: 'annotation', context } : { kind: 'comment', context }, destination)
+        .map(candidate => ({ ...candidate, context }));
+    });
+    if (root.kind === 'tag' || root.kind === 'collection') {
+      const node = this.metadataNodes.find(node => node.id === root.id)!;
+      if (destination === 'citation') return this.references.filter(context => node.ownerIDs.includes(this.ownerID(context)))
+        .map(context => ({ request: { kind: 'citation', context }, context }));
+      if (destination === 'annotation') return this.annotations.filter(context => node.memberIDs.annotations.includes(this.recordID(context, 'annotation')))
+        .map(context => ({ request: { kind: 'annotation', context }, context }));
+      if (destination === 'comment') return this.comments.filter(context => node.memberIDs.comments.includes(this.recordID(context, 'comment')))
+        .map(context => ({ request: { kind: 'comment', context }, context }));
+      return this.metadataNodes.filter(other => other.kind === destination).flatMap(other => this.references
+        .filter(context => node.ownerIDs.includes(this.ownerID(context)) && other.ownerIDs.includes(this.ownerID(context)))
+        .map(context => ({ request: { kind: other.kind, id: other.id }, context })));
+    }
+    const context = root.context, owner = this.ownerID(context);
+    if (destination === 'citation') {
+      const reference = referenceContext(context);
+      return reference ? [{ request: { kind: 'citation', context: reference }, context }] : [];
+    }
+    if (destination === 'annotation') return this.annotations.filter(annotation => this.ownerID(annotation) === owner)
+      .map(annotation => ({ request: { kind: 'annotation', context: annotation }, context: annotation }));
+    if (destination === 'comment') return this.comments.filter(comment => this.ownerID(comment) === owner)
+      .map(comment => ({ request: { kind: 'comment', context: comment }, context: comment }));
+    const memberKind = root.kind === 'annotation' ? 'annotations' : root.kind === 'comment' ? 'comments' : 'references';
+    return this.metadataNodes.filter(node => node.kind === destination && (destination === 'collection' || root.kind === 'citation'
+      ? node.ownerIDs.includes(owner) : node.memberIDs[memberKind].includes(this.recordID(context, root.kind))))
+      .map(node => ({ request: { kind: node.kind, id: node.id }, context }));
+  }
+
+  private relationScope(origin: OperationNote, target: OperationNote, member?: NoteLinkContext): object {
+    // A concrete record supplies Reference fields only for the relationship being rendered.
+    const record = origin.kind === 'compilation' ? member ?? {}
+      : origin.metadata ? target.metadata ? member ?? {} : target.context : origin.context;
+    const fields = target.context as Record<string, unknown>;
+    const field = { annotation: 'annotation', comment: 'comment', citation: 'citationNote', tag: 'tagNote', collection: 'collectionNote', compilation: 'compilation' }[target.kind];
+    const destinationFields = Object.hasOwn(fields, field) ? { [field]: fields[field] } : {};
+    const match = origin.kind === 'tag' ? origin.metadata?.scope.match : target.kind === 'tag' ? target.metadata?.scope.match
+      : origin.metadata?.scope.match ?? target.metadata?.scope.match;
+    return { ...(target.metadata?.scope ?? {}), ...(origin.metadata?.scope ?? {}), ...record, ...destinationFields,
+      ...(match ? { match } : {}), ...(origin.kind === 'compilation' ? origin.context : {}),
+      origin: origin.origin, destination: target.origin };
+  }
+
+  private async appendTarget(relation: PlannedRelationship, target: OperationNote, member: NoteLinkContext | undefined, processing: PropertyProcessing): Promise<void> {
+    const { origin, row } = relation, scope = this.relationScope(origin, target, member);
+    const edge: PlannedRelationship['targets'][number] = { note: target };
+    try {
+      if (row.forwardLink) {
+        const property = (await this.templates.renderText(row.forwardProperty, scope)).trim();
+        if (property) edge.forward = { path: origin.path, property: validateBacklinkProperty(property),
+          link: backlinkLink(target.path, await this.templates.renderText(row.forwardTitle, scope)) };
+      }
+      if (row.backlink) {
+        const property = (await this.templates.renderText(row.backlinkProperty, scope)).trim();
+        if (property) edge.backward = { path: target.path, property: validateBacklinkProperty(property),
+          link: backlinkLink(origin.path, await this.templates.renderText(row.backlinkTitle, scope)) };
+      }
+    } catch (error) { relation.failed = true; await processing.failure(error, `Relationship ${relationshipID(row)}`); }
+    relation.targets.push(edge);
+  }
+
+  async plan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
+    this.metadata = new MetadataNotes(this.vault, this.templates, this.settings, this.dependencies.typedNotes);
+    const plan: NoteOperationPlan = { notes: [], roots: [], relationships: [], metadataWrites: [], errors: [], warnings: [], skipped: 0, cancelled: false, options: { ...options },
+      preview: { annotation: 0, comment: 0, citation: 0, tag: 0, collection: 0, compilation: 0, roots: 0, destinations: 0 } };
+    const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, plan.warnings, this.dependencies.decidePropertyError);
+    const resolved = new Map<string, OperationNote | undefined>(), scheduled = new Map<string, OperationNote>();
+    try {
+      const rows = loadNoteRelationships(options.relationships ?? this.settings.noteRelationships);
+      plan.options.relationships = rows;
+      for (const root of new Map(roots.map(root => [this.rootID(root), root])).values()) {
+        const note = await this.resolve(root, true, options, processing, signal);
+        if (!note || options.createOnly && this.vault.exists(note.path) || options.updateOnly && !this.vault.exists(note.path)) { plan.skipped++; continue; }
+        resolved.set(note.id, note);
+        plan.roots.push(note); scheduled.set(note.id, note);
+      }
+      // Dependencies are never appended to this roots array, so expansion is exactly one hop.
+      for (const root of plan.roots) for (const row of rows.filter(row => row.origin === root.kind)) {
+        const relation: PlannedRelationship = { origin: root, owner: root, row, targets: [], failed: false };
+        plan.relationships.push(relation);
+        if (!row.forwardLink && !row.createDestination && !row.backlink) continue;
+        for (const candidate of this.candidates(root.request, row.destination)) {
+          this.checkCancelled(signal);
+          const id = this.rootID(candidate.request);
+          let target = resolved.get(id);
+          if (!resolved.has(id)) {
+            target = await this.resolve(candidate.request, false, options, processing, signal);
+            resolved.set(id, target);
+          }
+          if (!target) continue;
+          if (row.createDestination || this.vault.exists(target.path)) {
+            target.canCreate ||= row.createDestination; target.requiredBy.add(root.id); scheduled.set(target.id, target);
+          }
+          await this.appendTarget(relation, target, candidate.context, processing);
+        }
+      }
+      for (const owner of plan.roots) {
+        const members = [...scheduled.values()].filter(note => !note.primary && note.requiredBy.has(owner.id));
+        for (const origin of members) for (const row of rows.filter(row => row.origin === origin.kind)) {
+          const relation: PlannedRelationship = { origin, owner, row, targets: [], failed: false };
+          plan.relationships.push(relation);
+          if (!row.forwardLink && !row.backlink) continue;
+          for (const candidate of this.candidates(origin.request, row.destination)) {
+            const target = members.find(note => note.id === this.rootID(candidate.request));
+            if (!target) continue;
+            await this.appendTarget(relation, target, candidate.context, processing);
+          }
+        }
+      }
+      plan.notes = [...scheduled.values()];
+      const ordinary = plan.notes.filter(note => !note.metadata), paths = new Map<string, OperationNote>();
+      for (const note of ordinary) {
+        const previous = paths.get(note.path);
+        if (previous && previous.id !== note.id) throw new Error(`Multiple ${previous.kind === note.kind ? `${note.kind} notes` : 'note kinds'} render to ${note.path}. Choose distinct filenames.`);
+        paths.set(note.path, note);
+      }
+      const primaryPaths = new Set(plan.roots.map(note => note.path));
+      for (const note of plan.notes) if (note.metadata) {
+        note.metadata = await this.metadata.content(note.metadata, processing, signal, { body: !options.linksOnly && primaryPaths.has(note.path) || !this.vault.exists(note.path) });
+      }
+      plan.metadataWrites = await this.metadata.prepare(plan.notes.flatMap(note => note.metadata ? [note.metadata] : []),
+        { primaryIDs: new Set(plan.roots.filter(note => !options.linksOnly || !this.vault.exists(note.path)).map(note => note.id)), reservedPaths: new Set(paths.keys()) });
+      const unique = new Map(plan.notes.map(note => [note.path, note]));
+      for (const note of unique.values()) plan.preview[note.kind]++;
+      plan.preview.roots = new Set(plan.roots.map(note => note.path)).size;
+      plan.preview.destinations = unique.size - plan.preview.roots;
+    } catch (error) {
+      plan.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped;
+      if (!(error instanceof MetadataNoteCreationCancelled) && !signal?.aborted) plan.errors.push(errorMessage(error));
+    }
+    return plan;
+  }
+
+  /** Clipboard rendering uses exactly the planned forward edges, with no writes. */
+  async forwardProperties(root: NoteRoot, processing?: PropertyProcessing, occupied: string[] = []): Promise<Record<string, string[]>> {
+    const plan = await this.plan([root], { relationships: this.settings.noteRelationships.map(row => ({ ...row, createDestination: false, backlink: false })) });
+    if (plan.cancelled) throw new MetadataNoteCreationCancelled();
+    if (plan.errors.length) {
+      if (processing) await processing.failure(new Error(plan.errors.join('\n')), 'Note relationships');
+      else throw new Error(plan.errors.join('\n'));
+    }
+    const properties: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
+    for (const relation of plan.relationships) if (relation.origin.primary && !relation.failed) for (const { forward } of relation.targets) if (forward) {
+      if (occupied.includes(forward.property)) throw new Error(`Relationship property “${forward.property}” conflicts with a configured property in ${forward.path}.`);
+      properties[forward.property] = appendBacklinks(properties[forward.property], [forward.link], forward.property);
+    }
+    return properties;
+  }
+
+  async execute(roots: NoteRoot[], options: NoteOperationOptions = {}, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult<OperationNote>> {
+    return this.executePlan(await this.plan(roots, options, signal), onProgress, signal);
+  }
+
+  private async render(note: OperationNote, options: NoteOperationOptions, processing: PropertyProcessing, warnings: string[]): Promise<RenderedNote> {
+    if (!note.primary && this.vault.exists(note.path) && (note.kind === 'annotation' || note.kind === 'comment' || note.kind === 'citation')) {
+      return { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true,
+        properties: await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
+    }
+    if (note.request.kind === 'compilation') return { body: note.request.body, properties: note.request.properties ?? {}, files: note.request.assets ?? new Map<string, Uint8Array>(), preserve: options.preserveUnmanagedFields ?? true };
+    if (note.kind === 'annotation') {
+      const context = note.context as AnnotationContext;
+      const entry = await this.annotationsExporter.renderEntry(context, context.annotationsBase!, options.missingImagePolicy ?? this.settings.missingImagePolicy, warnings);
+      return { body: entry.body, files: entry.files, replaceAssets: true, properties: await this.templates.properties(this.settings, entry.scope, processing), preserve: options.preserveUnmanagedFields ?? this.settings.preserveUnmanagedFields };
+    }
+    if (note.kind === 'comment') {
+      const entry = await this.commentsExporter.renderEntry(note.context as CommentContext, false, warnings);
+      return { body: entry.body, files: entry.files, properties: await this.templates.noteProperties('comment', this.settings, entry.scope, processing), preserve: options.preserveUnmanagedFields ?? this.settings.commentPreserveUnmanagedFields };
+    }
+    const context = note.context as ReferenceContext;
+    return { body: await this.templates.renderTextTemplate('citationNoteBody', this.settings, context), files: new Map<string, Uint8Array>(),
+      properties: await this.templates.noteProperties('citation', this.settings, context, processing), preserve: options.preserveUnmanagedFields ?? this.settings.citationNotePreserveUnmanagedFields };
+  }
+
+  async executePlan(plan: NoteOperationPlan, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult<OperationNote>> {
+    const result: ExportResult<OperationNote> = { notes: [], created: 0, updated: 0, unchanged: 0, skipped: plan.skipped,
+      errors: [...plan.errors], warnings: [...plan.warnings], cancelled: plan.cancelled };
+    if (plan.errors.length || plan.cancelled) return result;
+    const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, result.warnings, this.dependencies.decidePropertyError);
+    const rendered = new Map<string, RenderedNote>(), allAssets = new Map<string, Uint8Array>(), renderFailures = new Set<string>();
+    const preserved = new Map<string, Set<string>>(), activeProperties = new Map<string, Set<string>>();
+    const literalRelationshipProperties = (plan.options.relationships ?? []).flatMap(row => [row.forwardProperty, row.backlinkProperty])
+      .map(name => name.trim()).filter(name => name && !name.includes('{{') && !name.includes('{%'));
+    try {
+      this.checkCancelled(signal);
+      for (const note of plan.notes) {
+        if (!note.canCreate && !this.vault.exists(note.path)) throw new Error(`Destination disappeared during planning: ${note.path}. Run the note operation again.`);
+        const names = await this.ledger.propertiesForPath(note.path);
+        for (const relation of plan.relationships) for (const edge of relation.targets) {
+          if (edge.forward?.path === note.path) names.add(edge.forward.property);
+          if (edge.backward?.path === note.path) names.add(edge.backward.property);
+        }
+        activeProperties.set(note.path, names);
+        preserved.set(note.path, new Set([...names, ...literalRelationshipProperties]));
+        if (note.metadata || note.primary && this.vault.exists(note.path) && plan.options.linksOnly) continue;
+        let content: RenderedNote;
+        try { content = await this.render(note, plan.options, processing, result.warnings); }
+        catch (error) {
+          if (signal?.aborted || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped) throw error;
+          const context = note.kind === 'annotation' ? note.context as AnnotationContext : undefined;
+          const location = context ? `${context.reference.citationKey || context.zt.attachmentKey} / ${context.zt.itemKey}` : note.path;
+          renderFailures.add(note.id); result.errors.push(`${location}: ${errorMessage(error)}`); continue;
+        }
+        for (const name of names) if (Object.hasOwn(content.properties, name)) throw new Error(`Relationship property “${name}” conflicts with a configured property in ${note.path}.`);
+        rendered.set(note.id, content);
+        for (const [path, bytes] of content.files) {
+          if (plan.notes.some(target => target.path === path)) throw new Error(`An asset collides with a generated note: ${path}`);
+          const previous = allAssets.get(path);
+          if (previous && !Buffer.from(previous).equals(bytes)) throw new Error(`Different assets render to ${path}.`);
+          if (!content.replaceAssets && this.vault.exists(path) && !Buffer.from(await this.vault.readBinary(path)).equals(bytes)) throw new Error(`Asset destination contains different content: ${path}`);
+          allAssets.set(path, bytes);
+        }
+      }
+      for (const write of plan.metadataWrites) {
+        write.preservedProperties = preserved.get(write.path);
+        if (plan.options.linksOnly && this.vault.exists(write.path)) write.primary = false;
+        for (const name of activeProperties.get(write.path) ?? []) if (Object.hasOwn(write.properties, name)) throw new Error(`Relationship property “${name}” conflicts with a configured property in ${write.path}.`);
+      }
+    } catch (error) {
+      result.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped;
+      if (!(error instanceof MetadataNoteCreationCancelled) && !signal?.aborted) result.errors.push(errorMessage(error));
+      return result;
+    }
+    const written = new Set<string>(), primarySuccess = new Set<string>(), initialText = new Map<string, string | undefined>();
+    const ordered = [...plan.notes].sort((a, b) => Number(b.primary) - Number(a.primary));
+    for (const [index, note] of ordered.entries()) {
+      if (signal?.aborted) { result.cancelled = true; break; }
+      if (renderFailures.has(note.id)) continue;
+      if (written.has(note.path)) { if (note.primary) primarySuccess.add(note.id); continue; }
+      if (!note.primary && ![...note.requiredBy].some(id => primarySuccess.has(id))) continue;
+      try {
+        const existed = this.vault.exists(note.path), before = existed ? await this.vault.read(note.path) : undefined;
+        initialText.set(note.path, before);
+        if (!existed && !note.canCreate) throw new Error(`Destination disappeared during this operation: ${note.path}. Run the note operation again.`);
+        if (note.metadata) {
+          const write = plan.metadataWrites.find(write => write.path === note.path)!;
+          await this.metadata.write(write, signal);
+        } else {
+          const content = rendered.get(note.id);
+          if (content?.propertiesOnly && !existed) throw new Error(`Destination disappeared during this operation: ${note.path}. Run the note operation again.`);
+          if (content && (content.propertiesOnly || !note.primary && existed)) {
+            if (updateNoteProperties(before!, content.properties) !== before) await this.vault.processFrontMatter(note.path, properties => {
+              updateProperties(properties, content.properties);
+            });
+          } else if (content) {
+            for (const [path, bytes] of content.files) {
+              if (!this.vault.exists(path)) await this.vault.createBinary(path, bytes);
+              else if (content.replaceAssets && !Buffer.from(await this.vault.readBinary(path)).equals(bytes)) await this.vault.writeBinary(path, bytes);
+            }
+            this.checkCancelled(signal);
+            const render = (current?: string): string => {
+              const properties = { ...content.properties };
+              const previous = current ? (parseNote(current).document.toJS({ maxAliasCount: 50 }) ?? {}) as Record<string, Json> : {};
+              for (const name of preserved.get(note.path) ?? []) if (Object.hasOwn(previous, name) && !Object.hasOwn(content.properties, name)) properties[name] = previous[name]!;
+              return renderNote(current, { body: content.body, properties }, content.preserve);
+            };
+            if (!existed) await this.vault.create(note.path, render());
+            else if (before !== render(before)) await this.vault.process(note.path, render);
+          }
+        }
+        if (!this.vault.exists(note.path)) throw new Error(`The note was not created: ${note.path}`);
+        written.add(note.path); result.notes.push(note);
+        if (note.primary) primarySuccess.add(note.id);
+      } catch (error) {
+        result.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped;
+        if (initialText.has(note.path) && this.vault.exists(note.path) && !written.has(note.path)) {
+          written.add(note.path); result.notes.push(note);
+        }
+        if (!(error instanceof MetadataNoteCreationCancelled) && !signal?.aborted) result.errors.push(`${note.path}: ${errorMessage(error)}`);
+        if (result.cancelled) break;
+      } finally { onProgress?.(index + 1, ordered.length); }
+    }
+    if (!result.cancelled) for (const root of plan.roots) if (primarySuccess.has(root.id)) {
+      try {
+        this.checkCancelled(signal);
+        const incoming = new Map<string, RelationshipTarget[]>(), failed: string[] = [], outgoing: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
+        for (const relation of plan.relationships.filter(relation => relation.owner.id === root.id)) {
+          const prefix = relation.origin.primary ? '' : `scheduled:${relation.origin.id}:`;
+          const id = `${prefix}${relationshipID(relation.row)}`;
+          for (const direction of ['forward', 'backlink'] as const) {
+            const group = `${id}:${direction}`;
+            const enabled = direction === 'forward' ? relation.row.forwardLink : relation.row.backlink;
+            if (relation.failed || !enabled) { failed.push(group); continue; }
+            const edges: RelationshipTarget[] = [];
+            if (this.vault.exists(relation.origin.path)) for (const { note, forward, backward } of relation.targets) {
+              if (direction === 'forward' && forward) {
+                edges.push(forward);
+                if (relation.origin.primary) outgoing[forward.property] = appendBacklinks(outgoing[forward.property], [forward.link], forward.property);
+              }
+              if (direction === 'backlink' && backward && this.vault.exists(note.path)) edges.push(backward);
+            }
+            incoming.set(group, edges);
+          }
+        }
+        if (!plan.relationships.some(relation => relation.owner.id === root.id && relation.origin.primary && (relation.row.forwardLink || relation.row.backlink))) {
+          failed.push(...await this.ledger.relationshipIds(root.origin));
+        }
+        await this.ledger.rememberOrigin(root.origin, outgoing);
+        await this.ledger.reconcile(root.origin, incoming, failed);
+      } catch (error) {
+        result.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled;
+        if (!result.cancelled) result.errors.push(`${root.path}: ${errorMessage(error)}`);
+        if (result.cancelled) break;
+      }
+    }
+    for (const note of result.notes) {
+      const before = initialText.get(note.path);
+      if (before === undefined) result.created++;
+      else if (before === await this.vault.read(note.path)) result.unchanged++;
+      else result.updated++;
+    }
+    return result;
+  }
+
+  private checkCancelled(signal?: AbortSignal): void {
+    if (signal?.aborted) throw new MetadataNoteCreationCancelled();
+  }
+}

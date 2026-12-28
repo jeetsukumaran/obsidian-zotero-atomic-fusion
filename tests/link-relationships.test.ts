@@ -9,7 +9,7 @@ const edge = (link = '[[Annotations/one|supports (key)]]', path = 'Classifiers/C
 function setup(text = '# My body') {
   const vault = new MemoryVault(), relationships = new LinkRelationshipStore(vault);
   vault.files.set(edge().path, text);
-  const apply = (edges: RelationshipTarget[], id = 'binding', from = origin) => relationships.reconcile(from, new Map([[id, edges]]));
+  const apply = (edges: RelationshipTarget[], id = 'relationship', from = origin) => relationships.reconcile(from, new Map([[id, edges]]));
   const properties = async (path = edge().path) => parseNote(await vault.read(path)).document.toJS() as Record<string, unknown>;
   return { vault, relationships, apply, properties };
 }
@@ -35,14 +35,14 @@ describe('generated relationship ownership', () => {
   it('retains a shared edge until all originating records release it', async () => {
     const { apply, properties } = setup();
     const other = { ...origin, id: 'annotation:two', recordID: 'two' };
-    await apply([edge()]); await apply([edge()], 'binding', other);
+    await apply([edge()]); await apply([edge()], 'relationship', other);
     await apply([]);
     expect((await properties())['reference-annotations']).toEqual([edge().link]);
-    await apply([], 'binding', other);
+    await apply([], 'relationship', other);
     expect((await properties())['reference-annotations']).toEqual([]);
   });
 
-  it('retains distinct predicates and deduplicates coincident bindings', async () => {
+  it('retains distinct predicates and deduplicates coincident relationships', async () => {
     const { relationships, properties } = setup();
     const contradicts = edge('[[Annotations/one|contradicts (key)]]');
     await relationships.reconcile(origin, new Map([['one', [edge(), edge()]], ['two', [edge(), contradicts]]]));
@@ -60,10 +60,10 @@ describe('generated relationship ownership', () => {
     expect(await properties(next.path)).toEqual({ related: [next.link] });
   });
 
-  it('keeps prior edges when a binding failed and removes them when it is deleted', async () => {
+  it('keeps prior edges when a relationship failed and removes them when it is deleted', async () => {
     const { relationships, apply, properties } = setup();
     await apply([edge()]);
-    await relationships.reconcile(origin, new Map([['binding', []]]), ['binding']);
+    await relationships.reconcile(origin, new Map([['relationship', []]]), ['relationship']);
     expect((await properties())['reference-annotations']).toEqual([edge().link]);
     await relationships.reconcile(origin, new Map());
     expect((await properties())['reference-annotations']).toEqual([]);
@@ -101,6 +101,26 @@ describe('generated relationship ownership', () => {
     const writes = vault.writes;
     await apply([edge()]);
     expect(vault.writes).toBe(writes);
+  });
+
+  it('retains generated ownership after note changes succeed but the final journal commit fails', async () => {
+    const { vault, apply, relationships, properties } = setup();
+    const save = vault.processLinkState.bind(vault);
+    let commits = 0;
+    vault.processLinkState = async update => {
+      if (++commits === 2) throw new Error('Final journal commit interrupted');
+      await save(update);
+    };
+    await expect(apply([edge()])).rejects.toThrow('Final journal commit interrupted');
+    expect((await properties())['reference-annotations']).toEqual([edge().link]);
+    expect(JSON.parse(vault.linkState!).pending).toBeDefined();
+    vault.processLinkState = save;
+    // Another edit after interruption must not turn the journal's generated addition into a manual claim.
+    await vault.processFrontMatter(edge().path, frontmatter => { frontmatter['reference-annotations'] = [edge().link, '[[Manual]]']; });
+    await relationships.origins();
+    await apply([]);
+    expect((await properties())['reference-annotations']).toEqual(['[[Manual]]']);
+    expect(JSON.parse(vault.linkState!).pending).toBeUndefined();
   });
 
   it('preserves concurrent manual changes while recovering a pending replacement', async () => {

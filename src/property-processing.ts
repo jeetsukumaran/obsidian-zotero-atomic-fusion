@@ -1,6 +1,6 @@
 import { validatePropertyUpdate } from './properties';
 import { obsidianTagNames } from './obsidian-tags';
-import { errorMessage, type Json, type LinkedNoteProperty, type PropertyErrorPolicy } from './types';
+import { errorMessage, type Json, type NotePropertyRule, type PropertyErrorPolicy } from './types';
 
 export const PROPERTY_ERROR_POLICIES: Record<PropertyErrorPolicy, string> = {
   stop: 'Stop on any error',
@@ -15,7 +15,7 @@ export type PropertyErrorDecision = (message: string) => Promise<'stop' | 'skip'
 /** Export loops recognize this error and stop the operation before writing the current note. */
 export class PropertyProcessingStopped extends Error {}
 
-/** One instance per operation, shared by annotation, reference, and linked-note rendering. */
+/** One instance per operation, shared by all note rendering. */
 export class PropertyProcessing {
   private skipAll = false;
   failures = 0;
@@ -40,11 +40,11 @@ export class PropertyProcessing {
 /** Collect all property producers for one note; a rejected addition leaves earlier values intact. */
 export class PropertyOutput {
   readonly values: Record<string, Json> = Object.create(null) as Record<string, Json>;
-  readonly rules = new Map<string, LinkedNoteProperty>();
+  readonly rules = new Map<string, NotePropertyRule>();
 
   constructor(private readonly reserved: ReadonlySet<string> = new Set()) {}
 
-  add(property: LinkedNoteProperty, value: Json): void {
+  add(property: NotePropertyRule, value: Json): void {
     const name = property.name;
     validatePropertyUpdate(property);
     if (this.reserved.has(name)) throw new Error(`Property “${name}” conflicts with a backlink or assigned note type.`);

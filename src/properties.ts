@@ -1,6 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { obsidianTagNames } from './obsidian-tags';
-import { isObject, propertyName, type Json, type LinkedNoteProperty, type NoteProperty, type PropertyType } from './types';
+import { isObject, propertyName, type Json, type NotePropertyRule, type NoteProperty, type PropertyType } from './types';
 
 export const PROPERTY_TYPES: Record<PropertyType, string> = {
   text: 'Text', list: 'List', number: 'Number', checkbox: 'Checkbox', date: 'Date', datetime: 'Date & time', tags: 'Tags',
@@ -20,7 +20,7 @@ export function isListProperty(type: PropertyType): boolean {
   return type === 'list' || type === 'tags';
 }
 
-export function validatePropertyUpdate(property: LinkedNoteProperty): void {
+export function validatePropertyUpdate(property: NotePropertyRule): void {
   if (property.ifExists !== undefined && !['append', 'overwrite', 'skip'].includes(property.ifExists)) throw new Error('Choose how to update an existing property.');
   if (property.ifExists === 'append' && !isListProperty(property.type)) throw new Error('Add value if not already listed is available only for list properties.');
 }
@@ -79,7 +79,7 @@ export function listItems(value: unknown): Json[] {
   return [...items] as Json[];
 }
 
-/** The same conversion applies to annotation properties and linked-note properties. */
+/** The same conversion applies to properties for every note kind. */
 export function propertyValue(property: NoteProperty, value: unknown): Json {
   validateResolvedProperty(property);
   try {

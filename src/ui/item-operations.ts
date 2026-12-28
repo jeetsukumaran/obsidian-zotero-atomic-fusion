@@ -23,20 +23,25 @@ import { SettingsEditor, textField, toggleField } from './settings/editor';
 import { typedNoteIntegration } from './typed-note-integration';
 import { chooseVaultNoteLocation } from './vault-note-location';
 import { confirmBulkOpen } from './bulk-open';
+import type { NoteRelationship } from '../note-relationships';
+import type { Settings } from '../types';
+import { noteRelationshipControls } from './note-relationship-controls';
 
-function confirmCreation(app: App, paths: string[]): Promise<{ always: boolean } | undefined> {
+function confirmCreation(app: App, paths: string[], settings: Settings): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
-    let choice: { always: boolean } | undefined;
+    let choice: { always: boolean; relationships: NoteRelationship[] } | undefined;
     new class extends Modal {
       override onOpen(): void {
         this.setTitle('Create missing Comment notes');
         this.contentEl.createEl('p', { text: `Create ${paths.length} missing Comment notes. Existing notes will open without regeneration.` });
         let always = false;
+        const relationships = structuredClone(settings.noteRelationships);
+        noteRelationshipControls(this.contentEl, relationships, ['comment']);
         toggleField(this.contentEl, 'Always create missing Comment notes', false, value => { always = value; });
         const details = this.contentEl.createEl('details'); details.createEl('summary', { text: 'Destinations' });
         paths.forEach(path => details.createEl('p', { text: path }));
         new ButtonComponent(this.contentEl).setButtonText('Cancel').onClick(() => this.close());
-        new ButtonComponent(this.contentEl).setButtonText('Create and open').setCta().onClick(() => { choice = { always }; this.close(); });
+        new ButtonComponent(this.contentEl).setButtonText('Create and open').setCta().onClick(() => { choice = { always, relationships }; this.close(); });
       }
       override onClose(): void { resolve(choice); }
     }(app).open();
@@ -65,12 +70,14 @@ export class ItemOperations {
       if (paths.length !== destinations.length) throw new Error('Multiple child notes render to the same path. Choose distinct filenames.');
       if (!await confirmBulkOpen(this.owner.app, 'Open Comment notes', paths.length, this.owner.settings.bulkOpenWarningThreshold, `Open ${paths.length} Comment notes in Obsidian tabs.`)) return;
       const missing = destinations.filter(note => !vault.exists(note.path));
+      let relationships = structuredClone(this.owner.settings.noteRelationships);
       if (missing.length && !this.owner.settings.autoCreateCommentNote) {
-        const choice = await confirmCreation(this.owner.app, missing.map(note => note.path)); if (!choice) return;
+        const choice = await confirmCreation(this.owner.app, missing.map(note => note.path), this.owner.settings); if (!choice) return;
+        relationships = choice.relationships;
         if (choice.always) { this.owner.settings.autoCreateCommentNote = true; await this.owner.saveSettings(); }
       }
       if (missing.length) {
-        const result = await exporter.export(missing.map(note => note.context), { createOnly: true });
+        const result = await exporter.export(missing.map(note => note.context), { createOnly: true, relationships });
         if (result.errors.length || result.warnings.length) this.owner.report('Comment generation details', [...result.errors, ...result.warnings]);
         if (result.cancelled) return;
       }
@@ -95,18 +102,18 @@ export class ItemOperations {
     const contexts = structuredClone(input);
     const settings = structuredClone(this.owner.settings), exporter = this.exporter(snapshot);
     new SettingsEditor(this.owner.app, 'Generate Comment notes',
-      { base: settings.commentsBase, citationNotes: false, updateOnly: false }, {
+      { base: settings.commentsBase, relationships: structuredClone(settings.noteRelationships), updateOnly: false }, {
         saveLabel: 'Generate', cancellable: true,
         render: (container, draft) => {
           container.createEl('p', { text: `${contexts.length} child notes selected. Regeneration replaces generated note bodies.` });
           textField(container, 'Comment base folder', draft.base, value => { draft.base = value; });
           toggleField(container, 'Update existing notes only', draft.updateOnly, value => { draft.updateOnly = value; });
-          toggleField(container, 'Generate corresponding citation notes', draft.citationNotes, value => { draft.citationNotes = value; });
+          noteRelationshipControls(container, draft.relationships, ['comment']);
         },
         save: async (options, signal) => {
           await this.owner.session.run(async () => {
             this.owner.session.assertGlobalFilters(snapshot.settings);
-            const result = await exporter.export(contexts, { baseOverride: options.base, updateOnly: options.updateOnly, citationNotes: options.citationNotes }, signal);
+            const result = await exporter.export(contexts, { baseOverride: options.base, updateOnly: options.updateOnly, relationships: options.relationships }, signal);
             new Notice(`${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged, ${result.skipped} skipped, ${result.errors.length} failed.`, 8000);
             if (result.errors.length || result.warnings.length) this.owner.report('Comment generation details', [...result.errors, ...result.warnings]);
           });
@@ -151,10 +158,11 @@ export class ItemOperations {
       return;
     }
     const contexts = structuredClone(input), exporter = this.exporter(snapshot), settings = structuredClone(this.owner.settings);
-    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export' }, {
+    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export', relationships: structuredClone(settings.noteRelationships) }, {
       saveLabel: 'Export', cancellable: true,
       render: (container, draft) => {
         textField(container, 'Document title', draft.title, value => { draft.title = value; });
+        if (format === 'markdown') noteRelationshipControls(container, draft.relationships, ['compilation']);
       },
       save: async (options, signal) => {
         const extension = documentExtension(format);
@@ -167,7 +175,7 @@ export class ItemOperations {
           if (format === 'markdown') {
             if (!contexts.every((context): context is CommentContext => 'comment' in context)) throw new Error('Document exports require Comment notes.');
             const result = await exportCommentCompilation(new ObsidianStore(this.owner.app), exporter, settings, contexts, path,
-              options.title, signal, typedNoteIntegration(this.owner.app), propertyErrorDecision(this.owner.app));
+              options.title, signal, typedNoteIntegration(this.owner.app), propertyErrorDecision(this.owner.app), snapshot.catalog, options.relationships);
             if (result.warnings.length) this.owner.report('Comment export details', result.warnings);
             new Notice(`Created ${path}`, 8000);
             return;

@@ -1,4 +1,3 @@
-import { validateLinkTitle } from './note-links';
 import type { Templates } from './templates';
 import { PropertyProcessing } from './property-processing';
 import { stringValue, type NoteLinkContext, type NoteOrigin } from './types';
@@ -6,6 +5,7 @@ import type { Backlink } from './note';
 
 export const BACKLINK_PROPERTIES: Record<NoteOrigin['kind'], string> = {
   annotation: 'reference-annotations', comment: 'reference-comments', citation: 'reference-citations', compilation: 'reference-compilations',
+  tag: 'reference-tag-notes', collection: 'reference-collection-notes',
 };
 
 /** Describe the actual generated note, independently of the linked destination. */
@@ -27,7 +27,7 @@ export function backlinkLink(path: string, displayTitle = ''): string {
   return `[[${destination}${label ? `|${label}` : ''}]]`;
 }
 
-/** Shared by classification profiles and Annotation/Comment backlinks on Citation notes. */
+/** Render a relationship label and property against its concrete record context. */
 export async function renderBacklink(templates: Templates, property: string, displayTitle: string, context: NoteLinkContext,
   path: string, occupied: string[] = [], processing = new PropertyProcessing()): Promise<Backlink | undefined> {
   const scope = { ...context, origin: context.origin ?? noteOrigin(context, path) };
@@ -35,4 +35,9 @@ export async function renderBacklink(templates: Templates, property: string, dis
   if (name === undefined) return undefined;
   try { return { property: name, link: backlinkLink(path, await templates.renderText(displayTitle, scope)) }; }
   catch (error) { await processing.failure(error, 'Backlink display title'); return undefined; }
+}
+
+export function validateLinkTitle(title: string): void {
+  // eslint-disable-next-line no-control-regex -- Reject characters that cannot appear in a wikilink label.
+  if (/[\x00-\x1f\x7f[\]|]/.test(title)) throw new Error('Link titles cannot contain line breaks, control characters, brackets, or |.');
 }

@@ -1,6 +1,6 @@
 import { Document, isMap, parseDocument } from 'yaml';
 import { propertyValue } from './properties';
-import { propertyName, type Json, type LinkedNoteProperty } from './types';
+import { propertyName, type Json, type NotePropertyRule } from './types';
 
 export function parseNote(text: string) {
   const match = /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)/.exec(text);
@@ -34,7 +34,7 @@ export function appendBacklinks(previous: unknown, incoming: string[], property:
 }
 
 /** Apply the same property policies to previews and the host's current frontmatter. */
-export function updateProperties(properties: Record<string, unknown>, values: Record<string, Json>, backlink?: Backlink, rules: LinkedNoteProperty[] = []): boolean {
+export function updateProperties(properties: Record<string, unknown>, values: Record<string, Json>, backlink?: Backlink, rules: NotePropertyRule[] = []): boolean {
   const updates = Object.assign(Object.create(null) as Record<string, Json>, values);
   for (const rule of rules) {
     const key = propertyName(rule.name);
@@ -66,7 +66,7 @@ export function updateProperties(properties: Record<string, unknown>, values: Re
 }
 
 /** Prepare new notes and validate previews; existing-note commits use processFrontMatter. */
-export function updateNoteProperties(text: string, values: Record<string, Json>, backlink?: Backlink, rules: LinkedNoteProperty[] = []): string {
+export function updateNoteProperties(text: string, values: Record<string, Json>, backlink?: Backlink, rules: NotePropertyRule[] = []): string {
   const { properties, body, hasFrontmatter } = noteParts(text);
   if (!updateProperties(properties, values, backlink, rules)) return text;
   return `---\n${new Document(properties).toString({ lineWidth: 0 })}---\n${hasFrontmatter ? body : `\n${body}`}`;

@@ -6,11 +6,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { AnnotationExporter } from '../exporter';
 import { CommentExporter } from '../comment-exporter';
-import { CompilationLinks } from '../compilation-links';
-import { renderNote } from '../note';
-import { PropertyProcessing, type PropertyErrorDecision } from '../property-processing';
+import { NoteOperations, catalogForContexts } from '../note-operations';
+import type { NoteRelationship } from '../note-relationships';
+import type { PropertyErrorDecision } from '../property-processing';
 import { resolveVaultFolder, resolveVaultPath } from '../paths';
-import type { AnnotationContext, CommentContext, Settings, VaultStore } from '../types';
+import type { AnnotationContext, Catalog, CommentContext, Settings, VaultStore } from '../types';
 import type { TypedNoteIntegration } from '../typed-note-workflows';
 import { renderTabular } from './tabular';
 import { RichContentRenderer } from '../rich-content';
@@ -37,10 +37,9 @@ export function renderDocument(title: string, sections: string[], format: Docume
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:"><title>${escapeHTML(title)}</title><style>${slides ? revealCSS : ''}\n${css}\n${richContentStyles}</style></head><body>${slides ? '<div class="reveal"><div class="slides">' : pdfSlides ? '' : `<h1>${escapeHTML(title)}</h1>`}${sections.join('\n')}${slides ? `</div></div><script>/* ${revealLicense} */\n${revealScript.replace(/<\/script/gi, '<\\/script')}</script><script>Reveal.initialize({hash:true,embedded:false,transition:'none',width:${width},height:720});</script>` : ''}</body></html>`;
 }
 
-/** Aggregate Markdown embeds bodies directly; it never creates intermediary atomic notes. */
+/** Aggregate Markdown retains included-record contexts for its outward relationships. */
 export async function exportDocument(vault: VaultStore, exporter: AnnotationExporter, settings: Settings, contexts: AnnotationContext[], options: DocumentOptions,
-  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[], typedNotes?: TypedNoteIntegration): Promise<{ path: string; warnings: string[] }> {
-  exporter.templates.profileStore.reset();
+  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[], typedNotes?: TypedNoteIntegration, catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one annotation.');
   const scope = { ...contexts[0], document: { title: options.title, count: contexts.length } };
   const external = options.destination === 'file';
@@ -96,15 +95,12 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   }
   if (signal?.aborted) throw new Error('Export cancelled.');
   if (options.format === 'markdown') {
-    const linked = new CompilationLinks(vault, exporter.templates, settings.compilationAnnotationNoteLinks, exporter.propertyProcessing(warnings), typedNotes);
-    const plan = await linked.prepare(members, path, options.title, new Set([path, ...files.keys()]), signal);
-    // Validate every asset before writing any; aggregate export never overwrites existing different files.
-    for (const [assetPath, bytes] of files) if (vault.exists(assetPath) && !Buffer.from(await vault.readBinary(assetPath)).equals(bytes)) throw new Error(`Asset destination contains different content: ${assetPath}`);
-    for (const [assetPath, bytes] of files) if (!vault.exists(assetPath)) await vault.createBinary(assetPath, bytes);
-    if (signal?.aborted) throw new Error('Export cancelled.');
-    await vault.create(path, renderNote(undefined, { properties: plan.properties,
-      body: `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }));
-    warnings.push(...await linked.write(plan));
+    const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { loadAssets: exporter.loadAssets, typedNotes });
+    const result = await operation.execute([{ kind: 'compilation', path, title: options.title, contexts: members, assets: files,
+      body: `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
+    warnings.push(...result.warnings);
+    if (result.errors.length) throw new Error(result.errors.join('\n'));
+    if (result.cancelled) throw new Error('Export cancelled.');
   } else {
     const html = renderDocument(options.title, sections, options.format, formatting);
     const content = options.format === 'pdf' || options.format === 'pdf-slides' ? await printPDF(html) : html;
@@ -117,11 +113,10 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   return { path, warnings };
 }
 
-/** Comment compilations use the same shared profiles and actual-file origins as Annotation compilations. */
+/** Comment compilations use the same operation planner as Annotation compilations. */
 export async function exportCommentCompilation(vault: VaultStore, exporter: CommentExporter, settings: Settings,
   contexts: CommentContext[], path: string, title: string, signal?: AbortSignal, typedNotes?: TypedNoteIntegration,
-  decide?: PropertyErrorDecision): Promise<{ path: string; warnings: string[] }> {
-  exporter.templates.profileStore.reset();
+  decide?: PropertyErrorDecision, catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one child note.');
   if (vault.exists(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
   const warnings: string[] = [], bodies: string[] = [], members: CommentContext[] = [];
@@ -130,13 +125,12 @@ export async function exportCommentCompilation(vault: VaultStore, exporter: Comm
     const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
     bodies.push(entry.body); members.push(entry.scope);
   }
-  const processing = new PropertyProcessing(settings.propertyErrorPolicy, warnings, decide);
-  const linked = new CompilationLinks(vault, exporter.templates, settings.compilationCommentNoteLinks, processing, typedNotes);
-  const plan = await linked.prepare(members, path, title, new Set([path]), signal);
-  if (signal?.aborted) throw new Error('Export cancelled.');
-  await vault.create(path, renderNote(undefined, { properties: plan.properties,
-    body: `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }));
-  warnings.push(...await linked.write(plan));
+  const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { source: exporter.source, typedNotes, decidePropertyError: decide });
+  const result = await operation.execute([{ kind: 'compilation', path, title, contexts: members,
+    body: `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
+  warnings.push(...result.warnings);
+  if (result.errors.length) throw new Error(result.errors.join('\n'));
+  if (result.cancelled) throw new Error('Export cancelled.');
   return { path, warnings };
 }
 

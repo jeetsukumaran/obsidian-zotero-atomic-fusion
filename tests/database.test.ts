@@ -169,6 +169,7 @@ describe('database catalog and assets', () => {
       const image = catalog.annotations.find(row => row.zt.itemKey === 'ANNOT002')!;
       expect(image.annotation).not.toHaveProperty('annotationText');
       const vault = new MemoryVault();
+      for (const row of settings.noteRelationships) row.forwardLink = row.createDestination = row.backlink = false;
       const result = await new AnnotationExporter(vault, settings, async () => []).export([highlight, image]);
       expect(result.errors).toEqual([]);
       const properties = parse((await vault.read(result.notes[0]!.path)).split('---\n')[1]!);

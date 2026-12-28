@@ -1,15 +1,13 @@
+import { defaultMetadataNoteSettings, loadMetadataNoteSettings } from './metadata-note-settings';
+import { defaultNoteRelationships, loadNoteRelationships } from './note-relationships';
 import { defaultGlobalFilters } from './filters';
-import { loadMetadataPropertyProfile } from './metadata';
 import { DEFAULT_WRITE_INTERVAL_SECONDS } from './workbench/write-client';
 import { workbenchSearchTargets } from './workbench/configuration';
-import { loadNoteLinkBinding } from './link-profiles';
 import type { ColumnHeaderDisplay, Settings, WorkbenchColumn } from './types';
 import { COLUMN_CONTENT, REFERENCE_COLUMN_CONTENT, COLUMN_WIDTH_PREFERENCES, DEFAULT_IMAGE_SIZE, displaysImages } from './workbench/columns';
 import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX, referenceSearchEngine } from './workbench/reference-search';
 import { DEFAULT_WORKBENCH_SORT, normalizeWorkbenchSort } from './workbench/sorting';
 import { tagViewExpression } from './workbench/tag-expression';
-
-export const DEFAULT_CORRESPONDING_CITATION_NOTE_BACKLINK_PROPERTY = 'reference-annotations';
 
 export const DEFAULT_HEADING = `{%- assign title = annotation.highlight | strip_html | single_line -%}
 {%- if title == blank -%}{%- assign title = annotation.comment | strip_html | single_line -%}{%- endif -%}
@@ -38,6 +36,9 @@ function emojiHeader(value: string, headerDisplay: ColumnHeaderDisplay = 'text')
 
 export function defaultSettings(): Settings {
   return {
+    tagNotes: defaultMetadataNoteSettings('tag'),
+    collectionNotes: defaultMetadataNoteSettings('collection'),
+    noteRelationships: defaultNoteRelationships(),
     tagWorkbenchGrouping: tagViewExpression(), tagWorkbenchConflation: tagViewExpression(),
     tagWorkbenchColumns: [
       { ...emojiHeader('🏷️'), name: 'Name', template: '{{ tag.name }}', content: 'text', widthPreference: 'extra-long', wrap: false },
@@ -46,7 +47,6 @@ export function defaultSettings(): Settings {
         template: `{{ tag.counts.${['references', 'comments', 'attachments', 'annotations'][index]} }}`, content: 'number' as const, widthPreference: 'compact' as const, wrap: false })),
     ],
     propertyErrorPolicy: 'skip-warn',
-    commentMetadataProperties: [],
     commentsBase: 'Sources/Notes',
     commentFilenameSource: 'inline',
     commentFilenameTemplate: '{{ sourceKey }}/{{ sourceKey }}--{{ comment.dateAdded | date: "%Y%m%d%H%M%S" }}{% if comment.title != blank %}__{{ comment.title }}{% endif %}',
@@ -64,17 +64,11 @@ export function defaultSettings(): Settings {
       { name: 'comment-key', template: '{{ comment.key }}', type: 'text' },
       { name: 'date-added', template: '{{ comment.dateAdded }}', type: 'datetime' },
       { name: 'date-modified', template: '{{ comment.dateModified }}', type: 'datetime' },
-      { name: 'reference-citation-note', template: '[[{{ citationNote.vaultNotePath }}]]', type: 'text' },
       { name: 'keywords', template: '{{ comment.tagsCombined.list }}', type: 'list' },
     ],
-    commentNoteLinks: [],
     commentPreserveUnmanagedFields: true,
-    commentBacklinkProperty: 'reference-comments',
-    commentBacklinkDisplayTitle: '',
     autoCreateCommentNote: false,
     tagEditorHideAssigned: false, attachmentRenameFile: true,
-    annotationMetadataProperties: [],
-    citationNoteMetadataProperties: [],
     renderMarkdown: true,
     maximumDefaultSidebarWidth: 320,
     autoCreateAnnotationNote: false,
@@ -183,12 +177,7 @@ export function defaultSettings(): Settings {
       { name: 'citation', template: '{{ reference.citation.apaLong }}', type: 'text' },
       { name: 'keywords', template: '{{ reference.tags.list }}', type: 'list', emptyValue: 'keep' },
     ],
-    citationNoteLinks: [],
     citationNotePreserveUnmanagedFields: true,
-    correspondingCitationNoteBacklinkProperty: DEFAULT_CORRESPONDING_CITATION_NOTE_BACKLINK_PROPERTY,
-    correspondingCitationNoteBacklinkDisplayTitle: '',
-    compilationAnnotationNoteLinks: [],
-    compilationCommentNoteLinks: [],
     blockIDTemplate: 'zotero-{{ zt.library.id }}-{{ annotation.key }}',
     filenameSource: 'inline',
     filenameTemplate: '{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading }}',
@@ -214,14 +203,12 @@ export function defaultSettings(): Settings {
       { name: 'reference-authors', template: '{{ reference.authors.list | default: reference.creators.list }}', type: 'list' },
       { name: 'reference-year', template: '{{ reference.date.year }}', type: 'number' },
       { name: 'reference-title', template: '{{ reference.title }}', type: 'text' },
-      { name: 'reference-citation-note', template: '[[{{citationNote.vaultNotePath}}]]', type: 'text' },
       { name: 'title', template: '{{ annotation.heading }}', type: 'text' },
       { name: 'annotation-key', template: '{{ annotation.key }}', type: 'text' },
       { name: 'annotation-color', template: '{{ annotation.annotationColor }}', type: 'text' },
       { name: 'annotation-page-label', template: '{{ annotation.annotationPageLabel }}', type: 'text' },
       { name: 'keywords', template: '{{ annotation.tagsCombined.list }}', type: 'list', emptyValue: 'keep' },
     ],
-    annotationNoteLinks: [],
     globalFilters: defaultGlobalFilters(),
     preserveUnmanagedFields: true,
     bodySource: 'inline',
@@ -248,14 +235,11 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved?.[key as keyof Settings] ?? value])) as unknown as Settings;
   if (!['stop', 'ask', 'skip-log', 'skip-warn', 'skip-silent'].includes(settings.propertyErrorPolicy)) settings.propertyErrorPolicy = defaults.propertyErrorPolicy;
   if (!Number.isFinite(settings.zoteroWriteIntervalSeconds) || settings.zoteroWriteIntervalSeconds < 0) settings.zoteroWriteIntervalSeconds = defaults.zoteroWriteIntervalSeconds;
+  settings.tagNotes = loadMetadataNoteSettings(settings.tagNotes, 'tag');
+  settings.collectionNotes = loadMetadataNoteSettings(settings.collectionNotes, 'collection');
+  settings.noteRelationships = loadNoteRelationships(settings.noteRelationships);
   settings.globalFilters = structuredClone({ ...defaultGlobalFilters(), ...settings.globalFilters });
-  settings.commentMetadataProperties = settings.commentMetadataProperties.map(loadMetadataPropertyProfile);
   settings.commentProperties = structuredClone(settings.commentProperties);
-  settings.commentNoteLinks = settings.commentNoteLinks.map(loadNoteLinkBinding);
-  settings.compilationAnnotationNoteLinks = settings.compilationAnnotationNoteLinks.map(loadNoteLinkBinding);
-  settings.compilationCommentNoteLinks = settings.compilationCommentNoteLinks.map(loadNoteLinkBinding);
-  settings.annotationMetadataProperties = settings.annotationMetadataProperties.map(loadMetadataPropertyProfile);
-  settings.citationNoteMetadataProperties = settings.citationNoteMetadataProperties.map(loadMetadataPropertyProfile);
   settings.renderMarkdown = settings.renderMarkdown !== false;
   if (!Number.isInteger(settings.maximumDefaultSidebarWidth) || settings.maximumDefaultSidebarWidth < 180 || settings.maximumDefaultSidebarWidth > 600) settings.maximumDefaultSidebarWidth = defaults.maximumDefaultSidebarWidth;
   if (!Object.hasOwn(workbenchSearchTargets('annotations'), settings.annotationWorkbenchSearchTarget)) settings.annotationWorkbenchSearchTarget = defaults.annotationWorkbenchSearchTarget;
@@ -263,10 +247,8 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   if (!Object.hasOwn(SEARCH_ENGINES, settings.annotationWorkbenchSearchEngine)) settings.annotationWorkbenchSearchEngine = defaults.annotationWorkbenchSearchEngine;
   settings.annotationWorkbenchSearchEngine = referenceSearchEngine(settings.annotationWorkbenchReferenceMode, settings.annotationWorkbenchSearchEngine);
   if (!Number.isSafeInteger(settings.bulkOpenWarningThreshold) || settings.bulkOpenWarningThreshold < 0) settings.bulkOpenWarningThreshold = defaults.bulkOpenWarningThreshold;
-  settings.annotationNoteLinks = settings.annotationNoteLinks.map(loadNoteLinkBinding);
   settings.properties = structuredClone(settings.properties);
   settings.citationNoteProperties = structuredClone(settings.citationNoteProperties);
-  settings.citationNoteLinks = settings.citationNoteLinks.map(loadNoteLinkBinding);
   // Rename the built-in column, retaining its presentation and custom columns.
   settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.map(field =>
     field.name === 'Tags' && field.template === '{{ annotation.tagsCombined.string }}' ? { ...field, name: 'Keywords' } : field);

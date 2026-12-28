@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
-import { defaultNoteLinkMapping } from '../src/note-links';
 import { parseNote } from '../src/note';
 import { CitationNoteExporter, citationNoteTargets } from '../src/citation-notes';
-import { bindMapping, fixture, MemoryVault } from './fixtures';
+import { fixture, MemoryVault } from './fixtures';
 
 const properties = (text: string): Record<string, unknown> => parse(text.split('---\n')[1]!);
 
 function setup() {
   const settings = defaultSettings(), vault = new MemoryVault();
   settings.propertyErrorPolicy = 'stop';
+  settings.noteRelationships.forEach(row => { row.forwardLink = false; row.createDestination = false; row.backlink = false; });
   const { records, collections } = fixture(settings);
   records[0]!.data.abstractNote = 'An abstract: with YAML punctuation.';
   const contexts = () => buildCatalog(records, collections, settings).annotations;
@@ -93,7 +93,7 @@ describe('citation notes', () => {
     other.zt.libraryIdentity = 'group-2'; other.zt.libraryID = 2; other.zt.libraryType = 'group';
     other.zt.stableID = 'zotero-group-2-ANNOT001';
     expect(citationNoteTargets([original, original, other]).references).toHaveLength(2);
-    expect((await exporter().export([original, other])).errors).toHaveLength(2);
+    expect((await exporter().export([original, other])).errors).toHaveLength(1);
     expect(vault.writes).toBe(0);
     settings.citationNoteFilenameTemplate = '{{ zt.libraryIdentity }}/{{ reference.key }}';
     expect((await exporter().export([original, other])).created).toBe(2);
@@ -105,62 +105,9 @@ describe('citation notes', () => {
     delete orphan.raw.reference; orphan.reference = {}; orphan.zt.referenceKey = '';
     const result = await exporter().export([orphan, orphan]);
     expect(result).toMatchObject({ created: 0, skipped: 1, errors: [] });
-    expect(result.warnings[0]).toContain('no parent reference');
     const controller = new AbortController(); controller.abort();
     expect((await exporter().export(contexts(), {}, undefined, controller.signal)).cancelled).toBe(true);
     expect(vault.writes).toBe(0);
-  });
-
-  it('supports reference tag and collection links, linked-note creation, and reference backlinks', async () => {
-    const { settings, exporter, contexts, vault } = setup();
-    const tags = defaultNoteLinkMapping('reference-tags'); tags.propertyName = 'topics'; tags.baseDirectory = 'Topics';
-    tags.linkedNote.create = true; tags.linkedNote.backlinkProperty = 'reference-citations';
-    tags.linkedNote.properties = [{ name: 'reference-path', template: '{{ citationNote.vaultNotePath }}', type: 'text' }];
-    const collections = defaultNoteLinkMapping('reference-collections'); collections.propertyName = 'collections';
-    settings.citationNoteLinks = [bindMapping(vault, tags), bindMapping(vault, collections)];
-    const result = await exporter().export(contexts());
-    expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(result.notes[0]!.path))).toMatchObject({
-      topics: ['[[Topics/islands]]', '[[Topics/evolution]]'], collections: ['[[Ecology/Island biogeography]]'],
-    });
-    expect(vault.exists('Topics/theory.md')).toBe(false);
-    expect(properties(await vault.read('Topics/islands.md'))).toEqual({
-      'reference-path': result.notes[0]!.path, 'reference-citations': [`[[${result.notes[0]!.path.slice(0, -3)}]]`],
-    });
-    await exporter().export(contexts());
-    expect(properties(await vault.read('Topics/islands.md'))['reference-citations']).toHaveLength(1);
-  });
-
-  it('rejects annotation link sources, duplicate property writers, and linked-note path collisions', async () => {
-    const { settings, exporter, contexts, vault } = setup();
-    const profile = defaultNoteLinkMapping(); profile.propertyName = 'topics';
-    settings.citationNoteLinks = [bindMapping(vault, profile)];
-    expect((await exporter().export(contexts())).errors[0]).toContain('require reference tags');
-    profile.source = 'reference-tags'; profile.propertyName = 'title';
-    settings.citationNoteLinks = [bindMapping(vault, profile)];
-    expect((await exporter().export(contexts())).errors[0]).toContain('more than once');
-    profile.propertyName = 'topics'; profile.linkedNote.create = true;
-    profile.pathTemplate = '/Sources/Notes/lovelace2024/@lovelace2024';
-    settings.citationNoteLinks = [bindMapping(vault, profile)];
-    expect((await exporter().export(contexts())).errors[0]).toContain('collides');
-    expect(vault.writes).toBe(0);
-  });
-
-  it.each(['reference-tags', 'reference-collections'] as const)('renders backlink names for %s in citation-note profiles', async source => {
-    const { settings, exporter, contexts, vault } = setup();
-    const profile = defaultNoteLinkMapping(source);
-    profile.propertyName = 'subjects'; profile.pathTemplate = '/Subjects/Shared';
-    profile.linkedNote.create = true;
-    profile.linkedNote.backlinkProperty = 'reference-{{ reference.key }}-{{ name | downcase }}';
-    settings.citationNoteLinks = [bindMapping(vault, profile)];
-    const result = await exporter().export(contexts());
-    expect(result.errors).toEqual([]);
-    const names = source === 'reference-tags' ? ['islands', 'evolution'] : ['island biogeography'];
-    expect(properties(await vault.read('Subjects/Shared.md'))).toEqual(Object.fromEntries(
-      names.map(name => [`reference-PARENT01-${name}`, [`[[${result.notes[0]!.path.slice(0, -3)}]]`]])));
-    const writes = vault.writes;
-    expect((await exporter().export(contexts())).errors).toEqual([]);
-    expect(vault.writes).toBe(writes);
   });
 
   it('loads independent citation-note defaults and retains configured annotation settings', () => {
@@ -173,7 +120,7 @@ describe('citation notes', () => {
     expect(loaded.citationNoteBodyTemplate).toBe('');
     expect(loaded.citationNoteTitleTemplate).toBe('{{ reference.citation.apaLong | default: reference.title | default: reference.key }}');
     expect(loadSettings({ citationNoteTitleTemplate: '{{ reference.citation.apaShort }}' }).citationNoteTitleTemplate).toBe('{{ reference.citation.apaShort }}');
-    const restored = loadSettings({ ...loaded, citationNoteBodyTemplate: '', citationNoteProperties: [], citationNoteLinks: [] });
+    const restored = loadSettings({ ...loaded, citationNoteBodyTemplate: '', citationNoteProperties: [] });
     expect(restored.citationNoteProperties).toEqual([]);
     expect(restored.citationNoteBodyTemplate).toBe('');
   });

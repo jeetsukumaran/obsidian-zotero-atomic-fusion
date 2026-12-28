@@ -92,3 +92,15 @@ it('documents Tags workbench expressions without requiring any items', () => {
   expect(fields.get('tag.counts.attachments')!.type).toBe('Number');
   expect(fields.get('tag.name')!.description).toContain('conflation');
 });
+
+it('documents independent metadata captures and the actual member context lists', () => {
+  const fields = new Map(templateFields([]).map(field => [field.name, field]));
+  for (const kind of ['tag', 'collection']) {
+    expect(fields.get(`${kind}.match.groups`)!.type).toBe('Object');
+    expect(fields.get(`${kind}.match.captures`)!.type).toBe('List');
+    expect(fields.get(`${kind}.match.values`)!.type).toBe('Object');
+  }
+  for (const kind of ['references', 'annotations', 'comments', 'attachments']) expect(fields.get(`members.${kind}`)!.type).toBe('List');
+  expect(fields.get('members.references')!.description).toContain('directly tagged');
+  expect(fields.get('members.annotations')!.description).toContain('owned by contained References');
+});

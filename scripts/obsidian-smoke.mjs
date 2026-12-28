@@ -2,9 +2,7 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 import { searchSettings } from './search-settings-smoke.mjs';
 import { verifyReferencesWorkbench } from './references-workbench-smoke.mjs';
 import { verifySettings } from './settings-smoke.mjs';
-import { verifyMetadataProperties } from './metadata-properties-smoke.mjs';
 import { verifyCitationNotes } from './citation-notes-smoke.mjs';
-import { verifyCorrespondingCitationNotes } from './corresponding-citation-notes-smoke.mjs';
 import { verifyWorkbenchSorting } from './workbench-sorting-smoke.mjs';
 import { verifyWorkbenchLists } from './workbench-lists-smoke.mjs';
 import { verifyAnnotationImages } from './annotation-images-smoke.mjs';
@@ -48,6 +46,9 @@ if (process.env.OBSIDIAN_TAGS_ONLY === '1') {
     { key: 'HIDDEN01', version: 1, library, data: { itemType: 'book', title: 'Outside the collection', tags: [{ tag: 'Topic/A' }], collections: [] } },
     { key: 'TRASH001', version: 1, library, data: { itemType: 'book', title: 'In trash', deleted: true, tags: [{ tag: 'Topic/A' }] } },
   );
+}
+if (process.env.OBSIDIAN_METADATA_NOTES_ONLY === '1') {
+  records.find(record => record.key === 'ANNOT001').data.tags = [{ tag: '~Concept > islands : supports' }];
 }
 if (process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1') {
   records[0].data.title = 'Café ecology';
@@ -238,18 +239,18 @@ try {
   await writeFile(join(artifacts, 'runtime.json'), JSON.stringify(runtime, null, 2));
   const trustButton = page.getByText('Trust author and enable plugins', { exact: true });
   await trustButton.click({ timeout: 15000 });
-  await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 29, pluginID);
+  await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 30, pluginID);
   await page.waitForTimeout(500);
   for (const candidate of context.pages()) if (candidate !== page) await candidate.close();
   const execute = command => page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
-  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'apply-link-profiles', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
+  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
-  if (process.env.OBSIDIAN_SHARED_PROFILES_ONLY === '1') {
-    const { verifySharedLinkProfiles } = await import('./shared-link-profiles-smoke.mjs');
-    await verifySharedLinkProfiles({ page, context, pluginID, vault, artifacts, checks });
+  if (process.env.OBSIDIAN_METADATA_NOTES_ONLY === '1') {
+    const { verifyMetadataNotes } = await import('./metadata-notes-smoke.mjs');
+    await verifyMetadataNotes({ page, context, pluginID, vault, artifacts, checks, records });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
-    await writeFile(join(artifacts, 'shared-link-profiles-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    await writeFile(join(artifacts, 'metadata-notes-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_LIFECYCLE_ONLY === '1') {
     const { verifyReleaseLifecycle } = await import('./release-lifecycle-smoke.mjs');
@@ -376,21 +377,13 @@ try {
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'typed-notes-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
-  } else if (process.env.OBSIDIAN_METADATA_ONLY === '1') {
-    await execute('open-annotations-workbench');
-    await expect(page.locator('.zaf-workbench-status')).toContainText('2 filtered');
-    await verifyMetadataProperties({ page, context, pluginID, vault, artifacts, checks });
-    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
-    await writeFile(join(artifacts, 'metadata-properties-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
-    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_SETTINGS_ONLY === '1') {
-    // Settings and corresponding-citation-note scenarios expect fixture annotations in oldest-first order.
+    // Settings scenarios address fixture annotations in oldest-first order.
     await page.evaluate(id => { Object.assign(window.app.plugins.plugins[id].settings,
       { annotationWorkbenchDefaultSortField: 'dateAdded', annotationWorkbenchDefaultSortDirection: 'asc' }); }, pluginID);
     await execute('open-annotations-workbench');
     await expect(page.locator('.zaf-workbench-status')).toContainText('2 filtered');
     await verifyCitationNotes({ page, pluginID, vault, artifacts, checks });
-    await verifyCorrespondingCitationNotes({ page, pluginID, vault, artifacts, checks });
     await verifySettings({ page, context, pluginID, vault, artifacts, checks });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'settings-smoke.json'), JSON.stringify({ checks, errors }, null, 2));

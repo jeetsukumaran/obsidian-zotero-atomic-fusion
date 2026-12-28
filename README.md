@@ -21,12 +21,10 @@ Citation, Annotation, and Comment notes as anchors for your Obsidian writing.
 Their content and metadata are configurable. Explicit regeneration replaces
 their generated bodies; unmanaged frontmatter is preserved by default.
 
-Shared link profiles can create separate topic or classification notes. Their
-body templates initialize missing notes, while subsequent applications update
-configured properties and backlinks without replacing the existing body.
-Use **Apply profiles to existing notes** to refresh those relationships while
-also preserving the originating Citation, Annotation, Comment, or compilation
-body.
+Tag and Collection notes represent Zotero keywords and collections directly in
+Obsidian. Configure each note type once, then create it from workbench actions
+or alongside related Citation, Annotation, and Comment notes. Central relationship
+settings control forward links, missing destination creation, and backlinks.
 
 Generate automatic individual "junction" notes from 
 your Zotero highlights and annotations,
@@ -43,11 +41,11 @@ to track concepts and their provenance across source material and our notes in t
 ideas tracked with links and backlinks throughout from root to fruit.
 
 Your Zotero tag keywords and classifications can become connections in the vault.
-Map tags and collections to note metadata properties and links using LiquidJS or regular expressions.
-Backlinks created on note generation resulting in bilateral networking of ideas to sources and vice versa.
+Create Tag and Collection notes with LiquidJS templates or regular-expression captures,
+then connect them to Citation, Annotation, and Comment notes through configurable links and backlinks.
 
 - **Atomic notes, connected context.** Generate an Annotation note for each highlight or image, a Comment note for each Zotero child note, and a Citation note anchoring each Reference.
-- **Metadata that fits your vault.** Map tags, collections, and other record metadata into properties, titles, and paths with Liquid templates. Tag and collection mappings can preserve hierarchies in linked-note paths.
+- **Metadata that fits your vault.** Give Tag and Collection notes their own templates, properties, and folder hierarchies. Configure link names and display text centrally.
 - **Hierarchical views for rediscovery.** Browse collection trees, expand References into their related records, and expand tags into assigned materials organized by type. Group tag names to bring related topics together.
 - **Naming and tag management.** Control generated note titles, folders, and filenames; preview Zotero tag renames, find-and-replace operations, deletions, and color changes.
 - **Selections across papers.** Combine filters, queries, previews, and flags to gather material, then generate notes and documents. Copy citations and bibliographies; export Markdown, HTML, PDF, slides, CSV, and JSON where supported.
@@ -155,7 +153,7 @@ Install through Obsidian's [community plugins](https://obsidian.md/help/communit
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 
-To carry your classifications into the vault, configure tag and collection mappings for properties, linked topic notes, and backlinks. **Notes → Citation notes**, **Comment notes**, and **Annotation notes** control individual notes. **Compilations** controls aggregate Annotation and Comment notes. **Shared link profiles** manages reusable rules for all five outputs. No tag-to-note mappings are enabled until you select a profile.
+To carry classifications into the vault, configure **Notes → Tag notes** and **Collection notes**. Their filename, title, body, and property templates apply wherever those notes are created. **Metadata property link names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
 
 ## Default note locations
 
@@ -185,172 +183,151 @@ Every template editor shows a live **Example preview** using fixed example recor
 
 Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter still defaults to an 80-byte limit. **Restore defaults** loads the simplified templates and enabled sanitizer into the editor; **Save** applies the draft.
 
-## Shared link profiles
+## Tag and Collection notes
 
-A shared link profile is a Markdown file in your vault. Its `zaf-link-profile`
-YAML frontmatter contains matching rules, target paths and titles, target
-properties, backlinks, and the creation method. Its Markdown body supplies the
-initial content for new targets; the profile configuration is excluded from
-generated notes. A profile can instead refer to an existing Markdown body
-template, including a Liquid path expression.
+Each Zotero keyword tag and collection can have a corresponding Obsidian note.
+**Tag notes** and **Collection notes** provide the same creation controls as the
+other note types: base directory, filename, title, body, and properties. Liquid
+fields can use inline text or Markdown template files in the vault. The defaults
+use `Sources/Tags` and `Sources/Collections`.
 
-Each note type selects profiles through **Tags and collections → Tag metadata**
-or **Collections metadata**. A binding chooses the input metadata, the outgoing
-link property, and the shared file. Tag bindings also choose manual and automatic
-tags. The matching and target rules stay in the shared profile, so editing that
-file changes every binding that selects it. **Map to property values** remains a
-separate action for metadata that should not become note links.
+Choose **Template** to use these fields. **Typed note** retains the Typed Note
+Workflows integration: its native creation API supplies the path and initial
+content, after which configured properties and relationships are applied.
+Template is the default.
 
-1. Add a binding under **Link tags to notes** or **Link collections to notes**.
-2. Choose **Select existing** or **New profile**. Selecting an ordinary Markdown
-   template opens a new profile that refers to its body, leaving the original
-   template unchanged.
-3. Start at **Try an example**. Choose the originating note kind and an example
-   tag or collection path. Change the citation key or originating path to see
-   how they affect links.
-4. Choose a **Quick start** and apply it to fill the **Linked note** and link
-   settings immediately below. Applying a preset replaces the draft settings;
-   each result remains editable.
-5. Adjust the linked note's folder, path, title, properties, and link text. The
-   result beside each field uses the current example. Expand **Matching rules
-   and captures** when you need filters, regex extraction, or replacements.
-6. Inspect the full preview for new-note content and existing-note property
-   changes. Under **Save this profile**, choose a name and vault file, then
-   **Save and use** and **Save binding**. Other note types can select that file.
+Tag identity includes its library and exact Zotero name. Collection identity
+includes its library and collection key. Templates can map several tag names to
+one note, for example when their relationship predicates differ. Such inputs
+must agree on the generated title and body. Conflicting output is reported
+before writing; appendable lists and distinct relationship labels can combine.
 
-Quick starts illustrate different ways to organize notes:
-
-| Quick start | Example input | Linked note |
-| --- | --- | --- |
-| Classified tags: ~Class > topic : relationship | `~Method > Difference-in-differences : identifies policy effects` | `Classifiers/Method/Difference-in-differences.md`, with the predicate in its backlink text |
-| One note per tag | `sleep-dependent memory consolidation` | `Topics/sleep-dependent memory consolidation.md` |
-| Nested tags: field/topic | `Ecology/Islands/Colonization` | `Topics/Ecology/Islands/Colonization.md`, titled `Colonization` |
-| Zotero collection folders | `Dissertation/Chapter 3/Field experiments` | `Collections/Dissertation/Chapter 3/Field experiments.md`, titled `Field experiments` |
-
-The previews use the same evaluator as generation. Results beside fields show
-individual values; the full preview combines properties, content, and both link
-directions. Switch among Citation, Annotation, Comment, and both compilation
-examples, and browse their template variables. Previews read files without
-creating targets. **Used by** identifies the note types sharing the profile.
-**Edit** changes that shared definition; **Duplicate** creates an independent
-profile identity. **Open Markdown file** opens its saved configuration and body.
-
-New profiles select **Template**, with no assigned note type, even when Typed
-Note Workflows is installed. Template uses the configured folder, path, and
-initial body. Expand **Use a vault template or assign a note type** for those
-optional settings. **Typed note** uses Typed Note Workflows' native destination
-and initial content, then applies the shared target properties and backlinks.
-Ordered tag-to-type rules are available in that mode.
-
-Profiles retain their identity when moved or renamed within the vault. Duplicate
-identifiers, deleted profiles, and invalid configuration produce diagnostics.
-Use **Duplicate** when making an independent copy. Each generation or Apply
-operation reads a consistent profile snapshot; external edits take effect on
-the next operation.
+Tag and Collection note templates use `tag.*` or `collection.*`, their resolved
+`tagNote.*` or `collectionNote.*` fields, and explicit member lists. They do not
+inherit Reference data from an arbitrarily chosen member. A relationship with a
+particular Citation, Annotation, or Comment note provides that record's context
+for its link property and display title.
 
 ### Classifier tags
 
-The **Classified tags: ~Class > topic : relationship** preset recognizes
-`~<class> > <name> : <predicate>`.
-The ` : <predicate>` suffix is optional. Components are trimmed, and the first
-` : ` delimiter separates the name from the predicate; later colons remain in
-the predicate. The class and name are sanitized as individual filename
-components. Use **Nested tags: field/topic** when slashes should create nested
-folders.
+The classifier preset interprets `~<class> > <name> : <predicate>`, with an
+optional predicate. For `~Concept > islands : supports`, use:
 
-For `~Concept > island biogeography : supports`, the preset creates
-`Classifiers/Concept/island biogeography.md`. If an Annotation note is generated
-at `References/Annotations/Island area and species richness.md` for citation key
-`macarthur1967`, the target contains:
+| Setting | Value |
+| --- | --- |
+| Base directory | `Classifiers` |
+| Filename template | `{{ match.groups.class | strip | sanitizeFilepath }}/{{ match.groups.name | strip | sanitizeFilepath }}` |
+| Title template | `{{ match.groups.name | strip }}` |
+| Body template | `# {{ tagNote.title }}` |
+| `title` property | Text: `{{ tagNote.title }}` |
+| `aliases` property | List: `{{ tagNote.title }}` |
 
-```yaml
----
-title: island biogeography
-aliases:
-  - island biogeography
-reference-annotations:
-  - "[[References/Annotations/Island area and species richness|supports (macarthur1967)]]"
----
+The result is `Classifiers/Concept/islands.md`, titled `islands`. A matching
+expression can expose `match.groups`, indexed `match.captures`, and named
+replacement results in `match.values`. Replacement strings support `$1`, `$2`,
+`$<name>`, and `$$`; their results remain literal data. No match skips that input.
+When a relationship involves both a Tag and a Collection, `tag.match` and
+`collection.match` expose each one's captures separately; `match` uses the Tag's
+captures.
+
+Relationship display templates can use `{{ tag.name }}` for the complete raw
+tag name, even when several names map to one Tag note. For a shorter backlink
+label, an Annotation → Tag relationship can use:
+
+```liquid
+{% assign predicate = match.groups.predicate | strip %}{% if predicate != blank %}{{ predicate }} {% endif %}({{ reference.citationKey | default: reference.key }})
 ```
 
-Its initial body is `# island biogeography`. Without a predicate, the backlink
-label is `(macarthur1967)`. Without a citation key, it uses the Reference's
-Zotero item key. The actual generated note path, including a dialog override,
-determines the backlink destination.
+For an Annotation note at `Sources/Notes/macarthur1967/Island area.md`, the Tag
+note then includes:
 
-### Expressions and backlink labels
+```yaml
+title: islands
+aliases:
+  - islands
+reference-annotations:
+  - "[[Sources/Notes/macarthur1967/Island area|supports (macarthur1967)]]"
+```
 
-Liquid fields use the normal Reference, Citation-note, Annotation, and Comment
-variables. `tag.*` or `collection.*` describes the current input. Regex mode
-matches a tag or collection name, or the full collection path; no match produces
-no link. Use `match.groups.<name>` for named captures and `match.captures` for
-indexed captures, with the complete match at index zero. Named replacement rows
-support `$1`, `$2`, `$<name>`, and `$$`; their results are available through
-`match.values.<name>`. Captures and replacement results remain literal data,
-including text that resembles Liquid syntax.
+### Metadata property link names
 
-`origin.kind`, `origin.vaultNotePath`, and `origin.title` describe the actual
-originating note. `origin.backlinkProperty` selects the default property on the
-linked target:
+Every relationship has three independent switches, all enabled by default:
 
-| Originating note | Default backlink property |
-| --- | --- |
-| Citation note | `reference-citations` |
-| Annotation note | `reference-annotations` |
-| Comment note | `reference-comments` |
-| Either compilation | `reference-compilations` |
+- **Create/update forward link** writes the destination link on the origin.
+- **Create destination if missing** creates its note when absent.
+- **Create/update backlink** writes the origin link on an existing destination.
 
-**Link text in the originating note** labels its link to the linked note.
-**Link text back to the originating note** labels the return link stored on the
-linked note. These are independent of **Linked note title**. Presets use
-`{{ targetTitle }}` for their `title` and `aliases` property rows, so changing the
-linked note title also changes those values and Template's default initial
-heading. Property rows remain editable; aliases are serialized as a YAML list.
-A blank backlink display produces
-`[[path]]`, while a blank backlink property omits that relationship. Backlink
-property and display controls also appear in Annotation generation's
-corresponding-Citation-note options and the Comment-to-Citation settings. Those
-direct Citation-note relationships have no selected tag or collection.
+Creation dialogs expose these switches as per-operation overrides. Overrides do
+not change the saved defaults. Turning off destination creation can leave a
+forward link unresolved. A backlink does not create its destination by itself.
+Existing dependent notes retain their bodies; their configured properties and
+links can update. Explicitly selected notes follow normal regeneration settings.
+Turning off forward-link or backlink updates leaves that direction's existing
+links untouched. Enabled directions reconcile previously generated links while
+preserving manual links.
 
-Compilations evaluate profiles for each included record, combine outgoing links
-in the compilation's frontmatter, and point backlinks at the compilation file.
-Each member supplies its own Reference data for labels. Compilation generation
-does not create intermediary Annotation or Comment notes. Clipboard Markdown,
-previews, HTML, PDF, slides, CSV, and JSON do not create or update linked targets.
+Property names and forward/backlink display titles accept Liquid. Display titles
+default to blank, producing `[[path]]`. `origin.kind`, `origin.title`, and
+`origin.vaultNotePath` describe the origin; `destination.*` describes its
+counterpart. `reference-citation-text` remains a normal bibliographic text
+property, separate from these note links.
 
-### Applying changes to existing notes
+| Origin | Destination | Forward property | Backlink property |
+| --- | --- | --- | --- |
+| Annotation | Citation | `reference-citation-note` | `reference-annotations` |
+| Annotation | Tag | `reference-tag-notes` | `reference-annotations` |
+| Annotation | Collection | `reference-collection-notes` | `reference-annotations` |
+| Comment | Citation | `reference-citation-note` | `reference-comments` |
+| Comment | Tag | `reference-tag-notes` | `reference-comments` |
+| Comment | Collection | `reference-collection-notes` | `reference-comments` |
+| Citation | Annotation | `reference-annotations` | `reference-citation-note` |
+| Citation | Comment | `reference-comments` | `reference-citation-note` |
+| Citation | Tag | `reference-tag-notes` | `reference-citations` |
+| Citation | Collection | `reference-collection-notes` | `reference-citations` |
+| Tag | Citation | `reference-citations` | `reference-tag-notes` |
+| Tag | Annotation | `reference-annotations` | `reference-tag-notes` |
+| Tag | Comment | `reference-comments` | `reference-tag-notes` |
+| Tag | Collection | `reference-collection-notes` | `reference-tag-notes` |
+| Collection | Citation | `reference-citations` | `reference-collection-notes` |
+| Collection | Annotation | `reference-annotations` | `reference-collection-notes` |
+| Collection | Comment | `reference-comments` | `reference-collection-notes` |
+| Collection | Tag | `reference-tag-notes` | `reference-collection-notes` |
+| Compilation | Citation | `reference-citations` | `reference-compilations` |
+| Compilation | Annotation | `reference-annotations` | `reference-compilations` |
+| Compilation | Comment | `reference-comments` | `reference-compilations` |
+| Compilation | Tag | `reference-tag-notes` | `reference-compilations` |
+| Compilation | Collection | `reference-collection-notes` | `reference-compilations` |
 
-Configured target properties and backlinks apply to both new and existing
-linked notes. **Create missing notes** controls creation only: disabling it
-still updates existing targets and leaves links to missing targets unresolved.
-Existing target bodies and unrelated properties are preserved. Property rows
-can append unique list values, overwrite values, or skip existing values.
-Removing a scalar-property row does not delete that property from a target.
+### Creation scope
 
-Run **Zotero Atomic Fusion: Apply profiles to existing notes** from the command
-palette, or choose **Apply profiles** on the shared profiles settings page, to
-refresh outgoing links, target properties, and backlinks without regenerating
-originating bodies. It uses the current Zotero catalog and recorded generation
-paths, including dialog overrides. Existing individual notes without a record
-use their current configured destinations. It does not locate manually moved
-generated notes by their content. Saving settings or editing a profile file does
-not automatically rewrite notes.
+Creation expands only the direct relationships of explicitly selected notes.
+It never recursively creates destinations of those generated destinations.
+For example, creating an Annotation with Tag creation enabled and Citation
+creation disabled creates the Annotation and Tag notes only. Starting with a
+Tag note and enabling Tag → Citation creates its relevant Citation notes.
+Each destination is scheduled once per operation.
 
-Changed labels, target paths, or backlink properties replace previously generated
-relationships. Independent predicates, other bindings, and manual links are
-retained. Interrupted target updates can be retried with the same command; old
-target files are kept when a profile points elsewhere. Preserve the generated
-relationship records when backing up or synchronizing the vault:
-`<vault configuration folder>/plugins/zotero-atomic-fusion/link-relationships.json`
-(`.obsidian` is the usual configuration folder). These records distinguish
-generated links from manual values; links without a generation record are not
-assumed to belong to the plugin.
+Annotation and Comment relationships use their directly assigned tags. Citation
+relationships include tags on the Reference and its owned children. Reverse
+Tag → Citation relationships include the owners of tagged children; reverse
+Tag → Annotation or Comment relationships use direct assignments. Collection
+relationships use the Reference's direct collection memberships, inherited by
+its Annotations and Comments. Tag ↔ Collection relationships connect collections
+containing those References. Creating a Collection note uses that collection's
+direct memberships. Global filters apply to the eligible catalog.
 
-The default property-error policy reports skipped errors as warnings. Check the
-operation details when a profile or target cannot be updated. Shared image
-options for Annotation and Comment notes are under **Notes → Images and
-attachments**. **Remove mappings for this note type** removes bindings and
-property mappings without deleting shared profile files or generated notes.
+Compilations link from their included records and keep each record's context for
+labels. Reverse automatic compilation creation is unavailable because membership
+must be selected. Attachment workbench actions use applicable Citation,
+Annotation, Comment, Tag, and Collection notes; there is no Attachment-note type.
+Clipboard and document previews do not create notes.
+
+Generated relationship records distinguish plugin-written links from manual
+values, allowing changed labels and targets to be reconciled without deleting
+unrelated links. Back up the vault configuration's
+`plugins/zotero-atomic-fusion/note-relationships.json` with the vault. Saving
+settings does not rewrite notes automatically; the next creation/update
+operation uses the new settings.
 
 ## License
 

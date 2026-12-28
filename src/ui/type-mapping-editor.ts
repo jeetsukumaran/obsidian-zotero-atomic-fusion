@@ -21,12 +21,12 @@ export function typeMappingEditor(app: App, container: HTMLElement, value: strin
     });
     return () => closeTable();
   }
-  container.createEl('p', { cls: 'zaf-note-link-help', text: 'Rules match tags after global filters and this profile’s selection filters; the first match wins. Type and title accept capture expressions such as $1 or $<kind>. Blank titles use the note title template below. Expanded titles and current target types are checked during execution.' });
+  container.createEl('p', { cls: 'zaf-note-help', text: 'Rules match tags after global filters; the first match wins. Type and title accept capture expressions such as $1 or $<kind>. Blank titles use the note title template below. Expanded titles and current target types are checked during execution.' });
   const table = container.createEl('table', { cls: 'zaf-type-mapping-table', attr: { 'aria-label': 'Tag to type mappings' } });
   const header = table.createEl('thead').createEl('tr');
   for (const name of ['Tag pattern', 'Note type', 'Title', 'Flags', '']) header.createEl('th', { text: name, attr: { scope: 'col' } });
   const body = table.createEl('tbody');
-  const empty = container.createEl('p', { cls: 'zaf-note-link-help', text: 'No mappings yet.' });
+  const empty = container.createEl('p', { cls: 'zaf-note-help', text: 'No mappings yet.' });
   const save = (): void => change(mappings.length ? stringify(mappings) : '');
   const literalType = (name: string): string => name.replace(/\$/g, () => '$$');
   let suggestions: FuzzyTextSuggest[] = [];
@@ -48,7 +48,7 @@ export function typeMappingEditor(app: App, container: HTMLElement, value: strin
       const title = new TextComponent(row.createEl('td')).setPlaceholder('Default or $2').setValue(mapping.title ?? '')
         .onChange(value => { if (value.trim()) mapping.title = value; else delete mapping.title; save(); });
       title.inputEl.setAttribute('aria-label', `Note title ${index + 1}`);
-      title.inputEl.title = 'Optional title with regex captures. Blank uses the profile note title template. This field does not evaluate Liquid.';
+      title.inputEl.title = 'Optional title with regex captures. Blank uses the note title template. This field does not evaluate Liquid.';
       const flags = new TextComponent(row.createEl('td')).setPlaceholder('i').setValue(mapping.flags ?? '')
         .onChange(value => { if (value) mapping.flags = value; else delete mapping.flags; save(); });
       flags.inputEl.setAttribute('aria-label', `Flags ${index + 1}`);

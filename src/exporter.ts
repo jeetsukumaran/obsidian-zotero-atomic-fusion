@@ -1,14 +1,11 @@
 import type { AssetLoader } from './assets';
-import { LinkedNotes } from './linked-notes';
-import { noteOrigin, renderBacklink } from './backlinks';
-import { LinkRelationshipStore } from './link-relationships';
+import { noteOrigin } from './backlinks';
 import { renderNote } from './note';
-import { PropertyProcessing, PropertyProcessingStopped, type PropertyErrorDecision } from './property-processing';
+import { NoteOperations, catalogForContexts, type NoteOperationOptions } from './note-operations';
+import { PropertyProcessing, type PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
-import { correspondingCitationNoteOptions, CitationNoteExporter, citationNotePropertyNames, type CorrespondingCitationNoteOptions, type CitationNotePlan, type CitationNoteDestination, type CitationBacklinkRequest } from './citation-notes';
-import { referenceIdentity } from './reference-records';
-import { LinkedNoteCreationCancelled, type TypedNoteIntegration } from './typed-note-workflows';
-import { errorMessage, type AnnotationContext, type MissingImagePolicy, type AnnotationNoteDestination, type NoteDestination, type Settings, type VaultStore } from './types';
+import type { TypedNoteIntegration } from './typed-note-workflows';
+import type { AnnotationContext, AnnotationNoteDestination, Catalog, MissingImagePolicy, NoteDestination, Settings, VaultStore, ZoteroSource } from './types';
 
 export interface ExportResult<N extends NoteDestination = AnnotationNoteDestination> {
   notes: N[];
@@ -19,27 +16,16 @@ export interface ExportResult<N extends NoteDestination = AnnotationNoteDestinat
   errors: string[];
   warnings: string[];
   cancelled: boolean;
-  citationNotes?: ExportResult<CitationNoteDestination>;
 }
 
-export interface AnnotationExportOptions {
-  baseOverride?: string;
-  preserveUnmanagedFields?: boolean;
-  missingImagePolicy?: MissingImagePolicy;
-  updateOnly?: boolean;
-  createOnly?: boolean;
-  correspondingCitationNotes?: CorrespondingCitationNoteOptions;
-}
+export interface AnnotationExportOptions extends NoteOperationOptions { catalog?: Catalog; source?: ZoteroSource; }
 
+/** Render annotation content; NoteOperations schedules and writes every note kind. */
 export class AnnotationExporter {
   readonly templates: Templates;
-  private markdownLinks: LinkedNotes;
-  private markdownOperation?: PropertyProcessing;
-
-  constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly loadAssets: AssetLoader,
+  constructor(private readonly vault: VaultStore, private readonly settings: Settings, readonly loadAssets: AssetLoader,
     private readonly typedNotes?: TypedNoteIntegration, private readonly decidePropertyError?: PropertyErrorDecision) {
     this.templates = new Templates(vault, settings);
-    this.markdownLinks = new LinkedNotes(vault, this.templates, typedNotes);
   }
 
   async destination(context: AnnotationContext, baseOverride?: string): Promise<AnnotationNoteDestination> {
@@ -66,143 +52,21 @@ export class AnnotationExporter {
     return new PropertyProcessing(this.settings.propertyErrorPolicy, warnings, this.decidePropertyError);
   }
 
-  /** Render the same Markdown as a newly generated annotation note, without writing files. */
   async renderMarkdown(context: AnnotationContext, operation?: PropertyProcessing): Promise<{ text: string; warnings: string[] }> {
-    const warnings: string[] = [];
-    const processing = operation ?? this.propertyProcessing(warnings);
-    if (this.markdownOperation !== processing) {
-      this.templates.profileStore.reset();
-      this.markdownLinks = new LinkedNotes(this.vault, this.templates, this.typedNotes);
-      this.markdownOperation = processing;
-    }
+    const warnings: string[] = [], processing = operation ?? this.propertyProcessing(warnings);
     const destination = await this.destination(context);
-    const entry = await this.renderEntry(destination.context!, destination.annotationsBase!, this.settings.missingImagePolicy, warnings);
-    const profiles = await this.markdownLinks.validateProfiles(this.settings.annotationNoteLinks, processing);
-    const links = await this.templates.annotationNoteLinks(this.settings, entry.scope, target => this.markdownLinks.resolveTypedTarget(target), processing, profiles);
-    const properties = await this.templates.properties(this.settings, entry.scope, links, processing);
-    return { text: renderNote(undefined, { body: entry.body, properties }), warnings };
+    const entry = await this.renderEntry({ ...destination.context!, origin: noteOrigin(destination.context!, destination.path, 'annotation', destination.title) },
+      destination.annotationsBase!, this.settings.missingImagePolicy, warnings);
+    const properties = await this.templates.properties(this.settings, entry.scope, processing);
+    const coordinator = new NoteOperations(this.vault, this.settings, catalogForContexts([context]), { loadAssets: this.loadAssets, typedNotes: this.typedNotes, decidePropertyError: this.decidePropertyError });
+    const links = await coordinator.forwardProperties({ kind: 'annotation', context }, processing, Object.keys(properties));
+    return { text: renderNote(undefined, { body: entry.body, properties: { ...properties, ...links } }), warnings };
   }
 
   async export(contexts: AnnotationContext[], options: AnnotationExportOptions = {}, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult> {
-    this.templates.profileStore.reset();
-    const relationships = new LinkRelationshipStore(this.vault);
-    const preserve = options.preserveUnmanagedFields ?? this.settings.preserveUnmanagedFields;
-    const missingImagePolicy = options.missingImagePolicy ?? this.settings.missingImagePolicy;
-    const result: ExportResult = { notes: [], created: 0, updated: 0, unchanged: 0, skipped: 0, errors: [], warnings: [], cancelled: false };
-    const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, result.warnings, this.decidePropertyError);
-    let corresponding: CorrespondingCitationNoteOptions | undefined;
-    try { corresponding = correspondingCitationNoteOptions(options.correspondingCitationNotes); }
-    catch (error) { result.errors.push(errorMessage(error)); return result; }
-    const destinations = new Map<string, AnnotationNoteDestination[]>();
-    const planned: AnnotationNoteDestination[] = [];
-    for (const context of new Map(contexts.map(context => [context.zt.stableID, context])).values()) {
-      if (signal?.aborted) { result.cancelled = true; return result; }
-      try {
-        const annotationNote = await this.destination(context, options.baseOverride);
-        planned.push(annotationNote);
-        destinations.set(annotationNote.path, [...(destinations.get(annotationNote.path) ?? []), annotationNote]);
-      } catch (error) { result.errors.push(`${context.zt.itemKey}: ${errorMessage(error)}`); }
-    }
-    const linkedNotes = new LinkedNotes(this.vault, this.templates, this.typedNotes);
-    let citationNoteExporter: CitationNoteExporter | undefined;
-    let citationNotePlan: CitationNotePlan | undefined;
-    if (corresponding) {
-      const eligible = planned.filter(annotationNote => !(options.createOnly && this.vault.exists(annotationNote.path)) && !(options.updateOnly && !this.vault.exists(annotationNote.path)));
-      try {
-        citationNoteExporter = new CitationNoteExporter(this.vault, this.settings, this.typedNotes, linkedNotes);
-        citationNotePlan = await citationNoteExporter.plan(eligible.map(annotationNote => annotationNote.context!), { reservedPaths: new Set(destinations.keys()) }, signal);
-      } catch (error) { result.errors.push(errorMessage(error)); return result; }
-      if (citationNotePlan.cancelled) { result.cancelled = true; return result; }
-      if (citationNotePlan.errors.length) { result.errors.push(...citationNotePlan.errors); return result; }
-      if (citationNotePlan.skipped) result.warnings.push(`${citationNotePlan.skipped} annotations have no parent reference; their citation-note links and citation-note creation will be skipped.`);
-    }
-    const citationNotesByReference = new Map(citationNotePlan?.notes.map(note => [referenceIdentity(note.context), note]));
-    const citationNotePaths = new Set(citationNotePlan?.notes.map(note => note.path));
-    const successfulReferences = new Set<string>();
-    const noteBacklinks: CitationBacklinkRequest[] = [];
-    const citationNoteProperty = corresponding ? { name: corresponding.annotationProperty, type: 'text' as const, template: '[[{{ citationNote.vaultNotePath }}]]' } : undefined;
-    const propertySettings = corresponding ? { ...this.settings, properties: this.settings.properties.flatMap(row =>
-      row.name.trim() !== corresponding.annotationProperty ? [row] : corresponding.setAnnotationProperty ? [citationNoteProperty!] : []) } : this.settings;
-    if (corresponding?.setAnnotationProperty && !propertySettings.properties.some(row => row.name.trim() === corresponding.annotationProperty)) {
-      propertySettings.properties = [...propertySettings.properties, citationNoteProperty!];
-    }
-    const writtenAssets = new Map<string, Uint8Array>();
-    let profiles;
-    try { profiles = await linkedNotes.validateProfiles(this.settings.annotationNoteLinks, processing); }
-    catch (error) { result.errors.push(errorMessage(error)); result.cancelled = error instanceof PropertyProcessingStopped; return result; }
-    const linkedPaths = new Set<string>();
-    for (const [index, destination] of planned.entries()) {
-      if (signal?.aborted) { result.cancelled = true; break; }
-      const context = destination.context!;
-      const path = destination.path;
-      try {
-        if (destinations.get(path)!.length > 1) throw new Error(`Multiple annotations render to ${path}. Give them distinct filenames in the template.`);
-        const exists = this.vault.exists(path);
-        if (options.updateOnly && !exists) { result.skipped++; continue; }
-        if (options.createOnly && exists) { result.skipped++; continue; }
-        const citationNote = citationNotesByReference.get(referenceIdentity(context));
-        const origin = noteOrigin(context, path);
-        const scope = citationNote ? { ...context, reference: citationNote.context.reference, citationNote: citationNote.context.citationNote, citationNotesBase: citationNote.context.citationNotesBase, origin } : { ...context, origin };
-        const entry = await this.renderEntry(scope, destination.annotationsBase!, missingImagePolicy, result.warnings);
-        const backlinkFailures = processing.failures;
-        const backlink = citationNote && corresponding?.addBacklinks
-          ? await renderBacklink(this.templates, corresponding.backlinkProperty, corresponding.backlinkDisplayTitle, entry.scope,
-            path, citationNotePropertyNames(this.settings), processing) : undefined;
-        const backlinkFailed = processing.failures !== backlinkFailures;
-        const reserved = new Set([...destinations.keys(), ...citationNotePaths, ...entry.files.keys(), ...writtenAssets.keys()]);
-        const links = await this.templates.annotationNoteLinks(this.settings, entry.scope, target => linkedNotes.resolveTypedTarget(target), processing, profiles, signal);
-        const mappings = corresponding && !citationNote ? { ...propertySettings,
-          properties: propertySettings.properties.filter(row => row.name.trim() !== corresponding.annotationProperty) } : propertySettings;
-        const annotationNote = { ...entry, properties: await this.templates.properties(mappings, entry.scope, links, processing) };
-        const linkedWrites = await linkedNotes.prepare(links.targets, path,
-          reserved, signal, processing);
-        const plannedAssets = annotationNote.files;
-        for (const [assetPath, bytes] of plannedAssets) {
-          if (linkedPaths.has(assetPath)) throw new Error(`An asset path collides with a linked note: ${assetPath}`);
-          if (destinations.has(assetPath)) throw new Error(`An asset path collides with an annotation note: ${assetPath}`);
-          if (citationNotePaths.has(assetPath)) throw new Error(`An asset path collides with a citation note: ${assetPath}`);
-          const other = writtenAssets.get(assetPath);
-          if (other && !Buffer.from(other).equals(bytes)) throw new Error(`Different assets render to ${assetPath}. Give them distinct filenames in the template.`);
-        }
-        const oldText = exists ? await this.vault.read(path) : undefined;
-        const newText = renderNote(oldText, annotationNote, preserve);
-        if (signal?.aborted) { result.cancelled = true; break; }
-        for (const [assetPath, bytes] of plannedAssets) {
-          if (!this.vault.exists(assetPath)) await this.vault.createBinary(assetPath, bytes);
-          else if (!Buffer.from(await this.vault.readBinary(assetPath)).equals(bytes)) await this.vault.writeBinary(assetPath, bytes);
-          writtenAssets.set(assetPath, bytes);
-        }
-        if (!exists) { await this.vault.create(path, newText); result.created++; }
-        else if (oldText === newText) result.unchanged++;
-        else { await this.vault.process(path, current => renderNote(current, annotationNote, preserve)); result.updated++; }
-        result.notes.push(destination);
-        if (citationNote) {
-          successfulReferences.add(referenceIdentity(citationNote.context));
-          if (!backlinkFailed) noteBacklinks.push({ origin, path: citationNote.path, backlink });
-        }
-        await relationships.rememberOrigin(origin, Object.fromEntries(links.properties));
-        for (const write of linkedWrites) linkedPaths.add(write.path);
-        const failed = this.settings.annotationNoteLinks.map(binding => binding.id).filter(id => !profiles.some(profile => profile.id === id) || links.failedBindings.has(id));
-        await linkedNotes.writeAll(linkedWrites, origin, profiles.map(profile => profile.id), failed);
-      } catch (error) {
-        if (error instanceof LinkedNoteCreationCancelled) { result.cancelled = true; break; }
-        result.errors.push(`${context.reference.citationKey ?? context.zt.attachmentKey} / ${context.zt.itemKey}: ${errorMessage(error)}`);
-        if (error instanceof PropertyProcessingStopped) { result.cancelled = true; break; }
-      }
-      finally { onProgress?.(index + 1, planned.length); }
-    }
-    if (corresponding && citationNotePlan && citationNoteExporter && !result.cancelled && !signal?.aborted) {
-      result.citationNotes = await citationNoteExporter.exportPlan({ ...citationNotePlan, skipped: 0,
-        notes: citationNotePlan.notes.filter(note => successfulReferences.has(referenceIdentity(note.context))) }, {
-        propertyProcessing: processing,
-        // Metadata notes may be shared by annotations and their reference; only primary outputs are exclusive.
-        reservedPaths: new Set([...destinations.keys(), ...writtenAssets.keys()]),
-        noteBacklinks,
-      }, undefined, signal);
-      result.errors.push(...result.citationNotes.errors.map(error => `Citation notes: ${error}`));
-      result.warnings.push(...result.citationNotes.warnings);
-      result.cancelled = result.citationNotes.cancelled;
-    }
-    return result;
+    const operation = new NoteOperations(this.vault, this.settings, options.catalog ?? catalogForContexts(contexts),
+      { loadAssets: this.loadAssets, source: options.source, typedNotes: this.typedNotes, decidePropertyError: this.decidePropertyError });
+    const result = await operation.execute(contexts.map(context => ({ kind: 'annotation', context })), options, onProgress, signal);
+    return { ...result, notes: result.notes.filter(note => note.kind === 'annotation').map(note => ({ path: note.path, title: note.title, context: note.context as AnnotationContext })) };
   }
 }

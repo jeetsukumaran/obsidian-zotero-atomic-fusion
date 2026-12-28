@@ -2,14 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
-import { defaultMetadataPropertyProfile, metadataValues } from '../src/metadata';
 import { parseNote } from '../src/note';
-import { defaultNoteLinkMapping } from '../src/note-links';
 import { PropertyProcessing } from '../src/property-processing';
-import { defaultCorrespondingCitationNotes, CitationNoteExporter } from '../src/citation-notes';
 import { Templates } from '../src/templates';
-import type { MetadataPropertyProfile, NoteProperty, PropertyErrorPolicy } from '../src/types';
-import { bindMapping, fixture, MemoryVault } from './fixtures';
+import type { NoteProperty, PropertyErrorPolicy } from '../src/types';
+import { fixture, MemoryVault } from './fixtures';
 
 afterEach(() => vi.restoreAllMocks());
 const read = async (vault: MemoryVault, path: string) => parseNote(await vault.read(path)).document.toJS();
@@ -85,159 +82,5 @@ describe('property resolution', () => {
     expect(warnings).toHaveLength(policy === 'skip-warn' ? 3 : 0);
     expect(warn).toHaveBeenCalledTimes(policy === 'skip-silent' ? 0 : policy === 'stop' ? 1 : 3);
     expect(decide).toHaveBeenCalledTimes(policy === 'ask' ? 1 : 0);
-  });
-});
-
-describe('metadata item selection', () => {
-  it('applies profile patterns to the globally retained tag set', () => {
-    const { settings, records, contexts } = setup();
-    records[2]!.data.tags = [{ tag: 'raw/one' }, { tag: 'raw/private' }, { tag: 'raw/two', type: 1 }];
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'ends-with', value: 'private' }];
-    const profile = { ...defaultMetadataPropertyProfile('annotation-tags'), inclusionPatterns: ['^raw/'] };
-    expect(metadataValues(profile, contexts()[0]!).map(value => value.name)).toEqual(['raw/one']);
-  });
-
-  it('matches any inclusion, gives exclusions precedence, and filters tag types before deduplication', () => {
-    const { settings, records, contexts } = setup();
-    records[0]!.data.tags = [{ tag: 'topic/shared', type: 1 }, { tag: 'reference' }];
-    records[2]!.data.tags = [{ tag: 'topic/shared' }, { tag: 'topic/excluded' }, { tag: 'other' }];
-    const profile = { ...defaultMetadataPropertyProfile('annotation-and-reference-tags'),
-      inclusionPatterns: ['^topic/', '^reference$'], exclusionPatterns: ['excluded$'] };
-    expect(metadataValues(profile, contexts()[0]!).map(value => value.name)).toEqual(['reference', 'topic/shared']);
-  });
-
-  it('matches full collection paths independently of tag exclusions', () => {
-    const { settings, contexts } = setup();
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/.*/' }];
-    const profile: MetadataPropertyProfile = { ...defaultMetadataPropertyProfile('reference-collections'),
-      inclusionPatterns: ['^Ecology/'], exclusionPatterns: [] };
-    expect(metadataValues(profile, contexts()[0]!)).toMatchObject([{ collection: { name: 'Island biogeography', fullPathName: 'Ecology/Island biogeography' } }]);
-    profile.exclusionPatterns = ['Island'];
-    expect(metadataValues(profile, contexts()[0]!)).toEqual([]);
-  });
-});
-
-describe('note generation with metadata properties', () => {
-  it.each(['annotation', 'reference'] as const)('maps tags and collections into %s notes and merges link lists', async kind => {
-    const { settings, vault, contexts } = setup();
-    const source = kind === 'annotation' ? 'annotation-tags' : 'reference-tags';
-    const tags: MetadataPropertyProfile = { ...defaultMetadataPropertyProfile(source), name: 'Topics',
-      properties: [row('seen-{{ tag.name | replace: "/", "-" }}', '{{ tag.type }}', 'number'), row('all', '{{ tag.name }}', 'list')] };
-    const collections: MetadataPropertyProfile = { ...defaultMetadataPropertyProfile('reference-collections'), name: 'Collections',
-      properties: [row('all', '{{ collection.fullPathName }}', 'list')] };
-    settings[kind === 'annotation' ? 'annotationMetadataProperties' : 'citationNoteMetadataProperties'] = [tags, collections];
-    const link = { ...defaultNoteLinkMapping(source), propertyName: 'all' };
-    settings[kind === 'annotation' ? 'annotationNoteLinks' : 'citationNoteLinks'] = [bindMapping(vault, link)];
-    const exporter = kind === 'annotation' ? new AnnotationExporter(vault, settings, async () => []) : new CitationNoteExporter(vault, settings);
-    const result = await exporter.export([contexts()[0]!]);
-    expect(result.errors).toEqual([]);
-    const values = await read(vault, result.notes[0]!.path);
-    const names = kind === 'annotation' ? ['topic/first', 'topic/second'] : ['islands', 'evolution'];
-    expect(values.all).toEqual([...names, 'Ecology/Island biogeography', ...names.map(name => `[[${name}]]`)]);
-    for (const name of names) expect(values[`seen-${name.replace('/', '-')}`]).toBe(0);
-    expect((await exporter.export([contexts()[0]!])).unchanged).toBe(1);
-  });
-
-  it('skips only failed metadata rows and reports scalar collisions with ordinary properties', async () => {
-    const { settings, vault, contexts } = setup(); settings.propertyErrorPolicy = 'skip-warn';
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    settings.properties = [row('taken', 'original')];
-    settings.annotationMetadataProperties = [{ ...defaultMetadataPropertyProfile('annotation-tags'), name: 'Tags',
-      properties: [row('taken', '{{ tag.name }}'), row('broken', 'NaN', 'number'), row('all', '{{ tag.name }}', 'list')] }];
-    const result = await new AnnotationExporter(vault, settings, async () => []).export([contexts()[0]!]);
-    expect(result.errors).toEqual([]); expect(result.warnings).toHaveLength(4);
-    expect(await read(vault, result.notes[0]!.path)).toEqual({ taken: 'original', all: ['topic/first', 'topic/second'] });
-  });
-
-  it('skips invalid profile patterns under the default error policy', async () => {
-    const { settings, vault, contexts } = setup();
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    settings.annotationMetadataProperties = [{ ...defaultMetadataPropertyProfile('annotation-tags'), name: 'Broken', inclusionPatterns: ['['], properties: [row('bad', 'x')] }];
-    settings.annotationNoteLinks = [bindMapping(vault, { ...defaultNoteLinkMapping(), propertyName: 'links', inclusionPatterns: ['['] })];
-    const result = await new AnnotationExporter(vault, settings, async () => []).export([contexts()[0]!]);
-    expect(result).toMatchObject({ created: 1, errors: [] }); expect(result.warnings).toHaveLength(2); expect(warning).toHaveBeenCalledTimes(2);
-  });
-
-  it('renders linked property names and applies append/skip to the resolved names', async () => {
-    const { settings, vault, contexts } = setup();
-    const link = { ...defaultNoteLinkMapping(), propertyName: 'links-{{ tag.name | split: "/" | last }}', pathTemplate: 'Shared' };
-    link.linkedNote.create = true; link.linkedNote.backlinkEnabled = false;
-    link.linkedNote.properties = [
-      { ...row('from-{{ tag.name | split: "/" | first }}', '{{ tag.name }}', 'list'), ifExists: 'append' },
-      { ...row('keep-{{ tag.name | split: "/" | first }}', '{{ tag.name }}'), ifExists: 'skip' },
-    ];
-    settings.annotationNoteLinks = [bindMapping(vault, link)];
-    vault.files.set('Shared.md', '---\nfrom-topic: [earlier]\nkeep-topic: original\n---\nUser body');
-    const result = await new AnnotationExporter(vault, settings, async () => []).export([contexts()[0]!]);
-    expect(result.errors).toEqual([]);
-    expect(await read(vault, 'Shared.md')).toEqual({ 'from-topic': ['earlier', 'topic/first', 'topic/second'], 'keep-topic': 'original' });
-    expect(await read(vault, result.notes[0]!.path)).toEqual({ 'links-first': ['[[Shared]]'], 'links-second': ['[[Shared]]'] });
-    expect(await vault.read('Shared.md')).toContain('User body');
-  });
-
-  it('detects a backlink collision with a dynamic linked-property name', async () => {
-    const { settings, vault, contexts } = setup(); vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const link = { ...defaultNoteLinkMapping(), propertyName: 'links', pathTemplate: 'Shared' };
-    link.linkedNote.create = true;
-    link.linkedNote.backlinkProperty = 'origin';
-    link.linkedNote.properties = [row('{{ "origin" }}', 'collision'), row('good', 'value')];
-    settings.annotationNoteLinks = [bindMapping(vault, link)];
-    const result = await new AnnotationExporter(vault, settings, async () => []).export([contexts()[0]!]);
-    expect(result.errors).toEqual([]);
-    expect(await read(vault, 'Shared.md')).toEqual({ origin: 'collision', good: 'value' });
-  });
-
-  it.each(['{{ nil }}', '   '])('skips blank corresponding-citation-note link names: %s', async name => {
-    const { settings, vault, contexts } = setup();
-    settings.propertyErrorPolicy = 'stop';
-    const result = await new AnnotationExporter(vault, settings, async () => []).export(contexts(), {
-      correspondingCitationNotes: { ...defaultCorrespondingCitationNotes(settings), enabled: true, annotationProperty: name, backlinkProperty: name },
-    });
-    expect(result.errors).toEqual([]); expect(result.citationNotes?.created).toBe(1);
-    for (const note of [...result.notes, ...result.citationNotes!.notes]) expect(await read(vault, note.path)).toEqual({});
-  });
-
-  it('renders corresponding-citation-note forward link names for each annotation', async () => {
-    const { settings, vault, contexts } = setup();
-    settings.propertyErrorPolicy = 'stop';
-    const result = await new AnnotationExporter(vault, settings, async () => []).export(contexts(), {
-      correspondingCitationNotes: { ...defaultCorrespondingCitationNotes(settings), enabled: true,
-        annotationProperty: 'parent-{{ annotation.annotationType }}', backlinkProperty: '{{ nil }}' },
-    });
-    expect(result.errors).toEqual([]);
-    for (const [index, note] of result.notes.entries()) {
-      expect(await read(vault, note.path)).toEqual({ [`parent-${contexts()[index]!.annotation.annotationType}`]: `[[${result.citationNotes!.notes[0]!.path}]]` });
-    }
-  });
-
-  it.each(['stop', 'ask'] as const)('stops the entire batch before writes with policy %s', async policy => {
-    const { settings, vault, contexts } = setup(); vi.spyOn(console, 'warn').mockImplementation(() => {});
-    settings.propertyErrorPolicy = policy; settings.properties = [row('broken', 'invalid', 'number')];
-    const decide = vi.fn(async () => 'stop' as const);
-    const result = await new AnnotationExporter(vault, settings, async () => [], undefined, decide).export(contexts());
-    expect(result).toMatchObject({ created: 0, cancelled: true }); expect(result.errors).toHaveLength(1); expect(vault.writes).toBe(0);
-    expect(decide).toHaveBeenCalledTimes(policy === 'ask' ? 1 : 0);
-  });
-
-  it('shares skip-all across linked and corresponding citation notes, then resets for the next operation', async () => {
-    const { settings, vault, contexts } = setup(); vi.spyOn(console, 'warn').mockImplementation(() => {});
-    settings.propertyErrorPolicy = 'ask'; settings.properties = settings.citationNoteProperties = [row('broken', 'invalid', 'number')];
-    const link = { ...defaultNoteLinkMapping(), propertyName: 'links' }; link.linkedNote.create = true;
-    link.linkedNote.properties = [row('broken', 'invalid', 'number')]; settings.annotationNoteLinks = [bindMapping(vault, link)];
-    const decide = vi.fn(async () => 'skip' as const);
-    const exporter = new AnnotationExporter(vault, settings, async () => [], undefined, decide);
-    const options = { correspondingCitationNotes: { ...defaultCorrespondingCitationNotes(settings), enabled: true } };
-    const result = await exporter.export(contexts(), options);
-    expect(result.errors).toEqual([]); expect(result.citationNotes?.created).toBe(1); expect(decide).toHaveBeenCalledTimes(1);
-    await exporter.export(contexts(), options); expect(decide).toHaveBeenCalledTimes(2);
-  });
-
-  it('round-trips profiles, blank preferences, and error policy with the same processing defaults for links', () => {
-    const { settings, vault } = setup(); settings.propertyErrorPolicy = 'skip-silent';
-    settings.annotationNoteLinks = [defaultNoteLinkMapping('reference-collections'), defaultNoteLinkMapping('reference-tags')].map(mapping => bindMapping(vault, mapping));
-    settings.citationNoteMetadataProperties = [{ ...defaultMetadataPropertyProfile('reference-tags'), name: 'Tags', properties: [{ ...row('{{ tag.name }}', ''), emptyValue: 'skip' }] }];
-    expect(loadSettings(JSON.parse(JSON.stringify(settings)))).toEqual(settings);
-    expect(loadSettings({}).propertyErrorPolicy).toBe('skip-warn');
-    expect(loadSettings({}).annotationMetadataProperties).toEqual([]);
   });
 });

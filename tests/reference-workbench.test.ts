@@ -87,13 +87,15 @@ describe('references workbench', () => {
 
   it('creates missing unannotated citation notes without regenerating existing notes', async () => {
     const { catalog, settings, vault } = setup();
-    const exporter = new CitationNoteExporter(vault, settings), plan = await exporter.plan(catalog.references);
-    await vault.create(plan.notes[0]!.path, 'User-owned body');
-    const result = await exporter.exportPlan(plan, { createOnly: true });
-    expect(result).toMatchObject({ created: 1, unchanged: 1, errors: [] });
-    expect(await vault.read(plan.notes[0]!.path)).toBe('User-owned body');
-    expect(await vault.read(plan.notes[1]!.path)).toContain('Unannotated study');
-    expect([...vault.files.keys()]).toEqual(plan.notes.map(note => note.path));
+    settings.noteRelationships = settings.noteRelationships.map(row => ({ ...row, forwardLink: false, createDestination: false, backlink: false }));
+    const exporter = new CitationNoteExporter(vault, settings);
+    const destinations = await Promise.all(catalog.references.map(context => exporter.destination(context)));
+    await vault.create(destinations[0]!.path, 'User-owned body');
+    const result = await exporter.export(catalog.references, { createOnly: true, catalog });
+    expect(result).toMatchObject({ created: 1, errors: [] });
+    expect(await vault.read(destinations[0]!.path)).toBe('User-owned body');
+    expect(await vault.read(destinations[1]!.path)).toContain('Unannotated study');
+    expect([...vault.files.keys()]).toEqual(destinations.map(note => note.path));
   });
 });
 

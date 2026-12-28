@@ -56,6 +56,11 @@ export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: 
   if (kind === 'annotations') { annotations(); citation(); }
   else if (kind === 'comments') { comments(); citation(); annotations(); }
   else { citation(); if (kind === 'attachments') { annotations(); comments(); } else { comments(); annotations(); } }
+  const metadataOrigins = kind === 'attachments' ? [...associated.references, ...associated.comments, ...associated.annotations] : targets;
+  menu.addSeparator();
+  if (kind === 'attachments') add(menu, 'Create notes for attachment tags', () => owner.metadataNoteActions.attachmentTags(associated.attachments, snapshot!));
+  else add(menu, 'Create and link keyword tag notes', () => owner.metadataNoteActions.link('tag', metadataOrigins, snapshot!));
+  add(menu, 'Create and link collection notes', () => owner.metadataNoteActions.link('collection', metadataOrigins, snapshot!));
   return associated;
 }
 

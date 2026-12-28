@@ -49,10 +49,10 @@ describe('Obsidian vault file boundary', () => {
     const store = new ObsidianStore({ vault: { configDir: 'Settings', adapter } } as unknown as App);
     expect(await store.readLinkState()).toBeUndefined();
     await store.processLinkState(current => { expect(current).toBeUndefined(); return '{"version":1}'; });
-    expect(adapter.write).toHaveBeenCalledWith('Settings/plugins/zotero-atomic-fusion/link-relationships.json', '{"version":1}');
+    expect(adapter.write).toHaveBeenCalledWith('Settings/plugins/zotero-atomic-fusion/note-relationships.json', '{"version":1}');
     expect(await store.readLinkState()).toBe('{"version":1}');
     await store.processLinkState(current => { expect(current).toBe('{"version":1}'); return '{"version":2}'; });
-    expect(adapter.process).toHaveBeenCalledWith('Settings/plugins/zotero-atomic-fusion/link-relationships.json', expect.any(Function));
+    expect(adapter.process).toHaveBeenCalledWith('Settings/plugins/zotero-atomic-fusion/note-relationships.json', expect.any(Function));
     expect(await store.readLinkState()).toBe('{"version":2}');
   });
 });

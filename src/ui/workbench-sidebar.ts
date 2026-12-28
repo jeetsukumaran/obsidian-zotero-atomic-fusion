@@ -40,7 +40,7 @@ export class WorkbenchSidebar {
 
   constructor(private readonly container: HTMLElement, private readonly state: WorkbenchSidebarState, private readonly kind: WorkbenchKind,
     private readonly catalog: Catalog, private readonly rows: readonly ScopeItem[], private readonly changed: (filters: boolean) => void,
-    private readonly fitWidth: (width: number) => void, private readonly renameTags: (names: string[]) => void, extraLibraries: NonNullable<ZoteroRecord['library']>[] = [], index?: TagIndex) {
+    private readonly fitWidth: (width: number) => void, private readonly renameTags: (names: string[]) => void, extraLibraries: NonNullable<ZoteroRecord['library']>[] = [], index?: TagIndex, private readonly createCollectionNote?: (key: string) => void) {
     this.index = index ?? buildTagIndex(catalog);
     this.libraries = new Map([...extraLibraries.map(library => [libraryKey(library, ''), library] as const), ...[...catalog.items, ...catalog.collections].map(item => [libraryKey(item.library, ''), item.library] as const)]);
     this.render();
@@ -145,6 +145,10 @@ export class WorkbenchSidebar {
   }
   private collectionOption(parent: HTMLElement, text: string, key: string): void {
     const button = parent.createEl('button', { cls: 'zaf-collection-option', text, attr: { type: 'button', 'data-key': key, 'aria-pressed': String(this.state.collection === key), title: text } });
+    if (key && this.createCollectionNote) button.addEventListener('contextmenu', event => {
+      event.preventDefault(); event.stopPropagation();
+      new Menu().addItem(item => item.setTitle('Create Collection note').onClick(() => this.createCollectionNote!(key))).showAtMouseEvent(event);
+    });
     button.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();
       this.state.collection = key;

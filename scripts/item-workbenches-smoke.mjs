@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
+import { parse } from 'yaml';
 
 export async function verifyItemWorkbenches({ page, context, pluginID, vault, artifacts, checks, records, data, mutations }) {
   const library = records[0].library;
@@ -62,8 +63,14 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await page.screenshot({ path: join(artifacts, 'comment-note-generation.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
+  const citationPath = 'Sources/Notes/lovelace2024/@lovelace2024.md';
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Sources/Notes/')).map(file => file.path).sort()))
-    .toEqual([firstPath, secondPath].sort());
+    .toEqual([firstPath, secondPath, citationPath].sort());
+  const commentProperties = parse((await readFile(join(vault, firstPath), 'utf8')).split('---\n')[1]);
+  expect(commentProperties['reference-citation-note']).toEqual([`[[${citationPath.slice(0, -3)}]]`]);
+  expect(commentProperties['reference-tag-notes']).toEqual(['[[Sources/Tags/questions]]']);
+  const tagProperties = parse((await readFile(join(vault, 'Sources/Tags/questions.md'), 'utf8')).split('---\n')[1]);
+  expect(tagProperties['reference-comments']).toContain(`[[${firstPath.slice(0, -3)}]]`);
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Comment notes').hover(); await menu('Generate aggregate comment note').click();
   await modal.getByRole('button', { name: 'Export', exact: true }).click();
@@ -75,7 +82,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const aggregate = await readFile(join(vault, 'Sources/Compilations/Zotero export.md'), 'utf8');
   expect(aggregate).toContain('First **research** question'); expect(aggregate).toContain('Second hypothesis');
-  checks.push('Comment generation creates the selected notes and completes directly; aggregate comments retain their separate vault save dialog.');
+  checks.push('Comment generation creates its direct Citation, Tag, and Collection notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
 
   workbench = await open('annotations');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();

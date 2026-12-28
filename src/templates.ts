@@ -1,17 +1,14 @@
-import { LinkProfileStore } from './link-profiles';
 import { setTimeout as delay } from 'node:timers/promises';
 import { scalarText } from './scalar-text';
 import { Context, filters, Liquid, toPromise } from 'liquidjs';
 import { listItems, propertyText, propertyValue, validateBacklinkProperty } from './properties';
 import { TemplateValue } from './template-value';
 import { AnnotationContentEmitter, combinedHighlightImageComment, type AnnotationContent } from './annotation-content';
-import { resolveNoteLinks, type NoteLinks, type ResolveTypedNoteTarget } from './note-links';
 import { liquidDate } from './reference-date';
-import { metadataValues } from './metadata';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
 import { commentDestination, annotationDestination, noteTemplateScope, prepareAnnotation, citationNoteDestination } from './note-destinations';
 import { resolveVaultPath, sanitizeFilepath, templatePath } from './paths';
-import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkBinding, type NoteLinkMapping, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
+import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
 
 /** Supply the citation-key fallback uniformly to text, files, and typed values. */
 function templateVariables(context: object): object {
@@ -20,12 +17,10 @@ function templateVariables(context: object): object {
 }
 
 export class Templates {
-  readonly profileStore: LinkProfileStore;
   private readonly liquid: Liquid;
   private readonly parsed = new Map<string, ReturnType<Liquid['parse']>>();
 
   constructor(private readonly vault: VaultStore, private readonly settings?: Settings) {
-    this.profileStore = new LinkProfileStore(vault);
     this.liquid = new Liquid({
       strictFilters: true, strictVariables: false, ownPropertyOnly: true,
       root: [''], extname: '.md', cache: false,
@@ -192,7 +187,7 @@ export class Templates {
     return (await this.renderPropertyRows(mappings, context, settings, processing)).values;
   }
 
-  /** Render both fields before conversion, retaining resolved names for linked-note update rules. */
+  /** Render both fields before conversion, retaining resolved names for property update rules. */
   async renderPropertyRows(mappings: NoteProperty[], context: object, settings = this.settings,
     processing = new PropertyProcessing(settings?.propertyErrorPolicy), output = new PropertyOutput(), location = 'Property'): Promise<PropertyOutput> {
     context = this.scope(context, settings);
@@ -213,46 +208,14 @@ export class Templates {
     return output;
   }
 
-  async resolveProfileBindings(bindings: NoteLinkBinding[], processing = new PropertyProcessing(this.settings?.propertyErrorPolicy)): Promise<NoteLinkMapping[]> {
-    const mappings: NoteLinkMapping[] = [];
-    const ids = new Set<string>(), duplicates = new Set<string>();
-    for (const binding of bindings) { if (ids.has(binding.id)) duplicates.add(binding.id); ids.add(binding.id); }
-    for (const binding of bindings) {
-      try {
-        if (duplicates.has(binding.id)) throw new Error('Link bindings must have distinct identifiers. Recreate the duplicated binding.');
-        mappings.push(await this.profileStore.resolve(binding));
-      }
-      catch (error) { await processing.failure(error, `Shared link profile ${binding.profilePath || binding.profileId || '(unselected)'}, binding ${binding.propertyName || binding.id}`); }
-    }
-    return mappings;
-  }
-
-  async annotationNoteLinks(settings: Settings, context: AnnotationContext, resolveTypedTarget?: ResolveTypedNoteTarget,
-    processing = new PropertyProcessing(settings.propertyErrorPolicy), resolvedProfiles?: NoteLinkMapping[], signal?: AbortSignal): Promise<NoteLinks> {
-    return resolveNoteLinks(resolvedProfiles ?? await this.resolveProfileBindings(settings.annotationNoteLinks, processing), context,
-      (template, scope) => this.renderText(template, scope, settings), resolveTypedTarget, processing, signal);
-  }
-
-  async noteProperties(kind: 'annotation' | 'citation' | 'comment', settings: Settings, context: NoteLinkContext, resolvedLinks: NoteLinks,
+  async noteProperties(kind: 'annotation' | 'citation' | 'comment', settings: Settings, context: NoteLinkContext,
     processing = new PropertyProcessing(settings.propertyErrorPolicy)): Promise<Record<string, Json>> {
-    const output = await this.renderPropertyRows(kind === 'comment' ? settings.commentProperties : kind === 'annotation' ? settings.properties : settings.citationNoteProperties, context, settings, processing);
-    for (const profile of settings[kind === 'comment' ? 'commentMetadataProperties' : kind === 'annotation' ? 'annotationMetadataProperties' : 'citationNoteMetadataProperties']) {
-      try {
-        for (const value of metadataValues(profile, context)) {
-          await this.renderPropertyRows(profile.properties, { ...context, ...value }, settings, processing, output,
-            `Metadata property profile “${profile.name}”, ${value.name}, property`);
-        }
-      } catch (error) { await processing.failure(error, `Metadata property profile “${profile.name}”`); }
-    }
-    for (const [name, links] of resolvedLinks.properties) {
-      try { output.add({ name, type: 'list', template: '' }, links); }
-      catch (error) { await processing.failure(error, `Metadata links property “${name}”`); }
-    }
-    return output.values;
+    const properties = kind === 'comment' ? settings.commentProperties : kind === 'annotation' ? settings.properties : settings.citationNoteProperties;
+    return this.renderProperties(properties, context, settings, processing);
   }
 
-  async properties(settings: Settings, context: AnnotationContext, resolvedLinks?: NoteLinks,
+  async properties(settings: Settings, context: AnnotationContext,
     processing = new PropertyProcessing(settings.propertyErrorPolicy)): Promise<Record<string, Json>> {
-    return this.noteProperties('annotation', settings, context, resolvedLinks ?? await this.annotationNoteLinks(settings, context, undefined, processing), processing);
+    return this.noteProperties('annotation', settings, context, processing);
   }
 }

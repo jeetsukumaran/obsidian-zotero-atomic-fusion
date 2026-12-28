@@ -9,7 +9,7 @@ const stateWrites = new WeakMap<object, Promise<void>>();
 export class ObsidianStore implements VaultStore {
   constructor(private readonly app: App) {}
 
-  private get linkStatePath(): string { return `${this.app.vault.configDir}/plugins/zotero-atomic-fusion/link-relationships.json`; }
+  private get linkStatePath(): string { return `${this.app.vault.configDir}/plugins/zotero-atomic-fusion/note-relationships.json`; }
 
   async readLinkState(): Promise<string | undefined> {
     return await this.app.vault.adapter.exists(this.linkStatePath) ? this.app.vault.adapter.read(this.linkStatePath) : undefined;

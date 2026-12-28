@@ -7,7 +7,7 @@ type Renderer = Pick<Templates, 'renderText' | 'renderTextTemplate'>;
 type ReadField = (name: string) => Promise<string>;
 
 /** Resolve actual template dependencies, including file templates, without retaining promises in contexts. */
-function derivedFields(definitions: Record<string, (read: ReadField) => Promise<string>>) {
+export function derivedFields(definitions: Record<string, (read: ReadField) => Promise<string>>) {
   const values = new Map<string, string>();
   const read = async (name: string, chain: string[]): Promise<string> => {
     if (chain.includes(name)) throw new Error(`Circular note-template dependency: ${[...chain, name].join(' → ')}`);

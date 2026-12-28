@@ -166,6 +166,7 @@ describe('property types', () => {
 
   it('serializes typed annotation properties and stops invalid exports before writes', async () => {
     const settings = defaultSettings();
+    for (const row of settings.noteRelationships) row.forwardLink = row.createDestination = row.backlink = false;
     settings.propertyErrorPolicy = 'stop';
     settings.properties = [
       { name: 'title', type: 'text', template: '1984' },

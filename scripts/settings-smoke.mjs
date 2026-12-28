@@ -30,8 +30,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   };
   const navigate = async (name, parent = 'Annotation notes') => {
     await home();
-    if (['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks'].includes(name)) await row(parent).click();
-    if (['Tag metadata', 'Collections metadata'].includes(name)) await row('Tags and collections').click();
+    if (name === 'Properties') await row(parent).click();
     await row(name).click();
     await settingsPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
   };
@@ -44,7 +43,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const homeRows = ['Connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Shared link profiles', 'Images and attachments'];
+    const homeRows = ['Connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Tag notes', 'Collection notes', 'Metadata property link names', 'Images and attachments'];
     let previousY = -Infinity;
     for (const name of homeRows) {
       await expect(row(name)).toBeVisible();
@@ -56,7 +55,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations']]) {
       await expect(row(name).locator('.setting-item-description')).toHaveText(`Configure Obsidian notes generated from Zotero ${item}`);
     }
-    for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks']) await expect(row(name)).toHaveCount(0);
+    for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks', 'Shared link profiles']) await expect(row(name)).toHaveCount(0);
     await row('Compilations').click();
     await expect(row('Compilation base folder').getByRole('textbox')).toHaveValue('Sources/Compilations');
     await home();
@@ -176,8 +175,23 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await navigate('Annotation notes');
     await expect(row('Annotation note filename template')).toBeVisible();
     await expect(settingsPage.getByText('Content', { exact: true })).toBeVisible();
-    for (const name of ['Properties', 'Tags and collections', 'Backlinks']) await expect(row(name)).toBeVisible();
+    await expect(row('Properties')).toBeVisible();
+    for (const name of ['Tags and collections', 'Backlinks']) await expect(row(name)).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-annotation-notes.png') });
+    await navigate('Metadata property link names');
+    const originalRelationship = (await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag');
+    await row('Annotation notes → Tag notes').getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText('[[Sources/Tags/islands]]');
+    expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'reference-tag-notes': ['[[Sources/Tags/islands]]'] });
+    await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ tag.name }}');
+    await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText('|islands]]');
+    await editor.getByLabel('Example tag name', { exact: true }).fill('dispersal');
+    await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText('|dispersal]]');
+    await settingsPage.screenshot({ path: join(artifacts, 'settings-relationship-preview.png') });
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')).toEqual(originalRelationship);
+    checks.push('Central relationship templates preview forward links and backlinks through the note planner; tag.name uses the selected example and Cancel preserves defaults.');
+
     await home();
     const helpWindow = context.waitForEvent('page');
     void helpWindow.catch(() => {});
@@ -319,40 +333,10 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect.poll(async () => (await saved()).maxFilenameLength).toBeNull();
     checks.push('Template editors preserve both source forms, reject missing file paths, discard Escape/Cancel drafts, and restore defaults only on Save; optional filename limits still support blank.');
 
-    await navigate('Backlinks');
-    const backlinkSetting = row('Default backlink property');
-    await settingsPage.screenshot({ path: join(artifacts, 'settings-reference-backlinks.png') });
-    const editBacklink = () => backlinkSetting.getByLabel('Edit default backlink property', { exact: true }).click();
-    await editBacklink();
-    await expect(editor.getByLabel('Backlink property name')).toHaveValue('reference-annotations');
-    for (const invalid of ['tags', 'title']) {
-      await editor.getByLabel('Backlink property name').fill(invalid);
-      await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-    }
-    const backlinkTemplate = 'reference-annotations{% if reference.title contains "|" %}-{{ reference.title | split: "|" | last | strip }}{% endif %}';
-    await editor.getByLabel('Backlink property name').fill(backlinkTemplate);
-    await saveEditor();
-    expect((await saved()).correspondingCitationNoteBacklinkProperty).toBe(backlinkTemplate);
-    await editBacklink();
-    await expect(editor.getByLabel('Backlink property name')).toHaveValue(backlinkTemplate);
-    await editor.getByRole('button', { name: 'Restore defaults' }).click();
-    await expect(editor.getByLabel('Backlink property name')).toHaveValue('reference-annotations');
-    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect((await saved()).correspondingCitationNoteBacklinkProperty).toBe(backlinkTemplate);
-    await editBacklink();
-    await editor.getByRole('button', { name: 'Restore defaults' }).click();
-    await settingsPage.setViewportSize({ width: 780, height: 720 });
-    expect(await editor.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    await settingsPage.screenshot({ path: join(artifacts, 'settings-reference-backlink-template.png') });
-    await saveEditor();
-    expect((await saved()).correspondingCitationNoteBacklinkProperty).toBe('reference-annotations');
-    await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    checks.push('The default citation-note backlink property editor persists Liquid verbatim, rejects reserved/conflicting literal names, and supports Cancel and Restore defaults.');
-
     const originalReferences = await current();
     await navigate('Citation notes');
     await expect(row('Base directory').getByRole('textbox')).toHaveValue('Sources/Notes');
-    for (const name of ['Note filename template', 'Note title', 'Note body', 'Properties', 'Tags and collections', 'Backlinks']) await expect(row(name)).toBeVisible();
+    for (const name of ['Note filename template', 'Note title', 'Note body', 'Properties']) await expect(row(name)).toBeVisible();
     await row('Base directory').getByRole('textbox').fill('References test');
     await expect.poll(async () => (await saved()).citationNotesBase).toBe('References test');
     expect((await saved()).annotationsBase).toBe(originalReferences.annotationsBase);
@@ -387,25 +371,6 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     expect(await settingsPage.locator('.zaf-property-table-setting').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-reference-properties-narrow.png') });
     await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    await navigate('Tag metadata', 'Citation notes');
-    await add('zaf-settings-note-links', 'binding');
-    const referenceProfile = settingsPage.locator('.zaf-link-binding-dialog:visible');
-    expect(await referenceProfile.getByLabel('Tag source').locator('option').allTextContents()).toEqual(['Reference tags']);
-    await referenceProfile.getByLabel('Outgoing link property').fill('topics');
-    await referenceProfile.getByRole('button', { name: 'New profile', exact: true }).click();
-    const sharedProfile = settingsPage.locator('.zaf-shared-link-profile-dialog:visible');
-    await sharedProfile.getByLabel('Profile name', { exact: true }).fill('Settings citation');
-    await sharedProfile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings citation.md');
-    await expect(sharedProfile.getByLabel('Backlink property name', { exact: true })).toHaveValue('{{ origin.backlinkProperty }}');
-    await expect(sharedProfile.getByLabel('Example note kind', { exact: true })).toHaveValue('citation');
-    await sharedProfile.getByRole('button', { name: 'Save and use', exact: true }).click();
-    await referenceProfile.getByRole('button', { name: 'Save binding' }).click();
-    expect((await saved()).citationNoteLinks[0].source).toBe('reference-tags');
-    expect((await saved()).annotationNoteLinks).toEqual(originalReferences.annotationNoteLinks);
-    await settingsPage.getByRole('button', { name: 'Remove mappings', exact: true }).click();
-    await expect.poll(async () => (await saved()).citationNoteLinks).toEqual([]);
-    checks.push('Citation-note settings persist independently, restore their own defaults, expose a seven-row properties table, and restrict link profiles to reference tags and collections.');
-
     await navigate('Properties');
     const properties = 'zaf-settings-properties';
     const originalProperties = (await current()).properties;
@@ -426,80 +391,6 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.getByRole('button', { name: 'Restore defaults', exact: true }).click();
     await expect.poll(async () => (await saved()).properties).toEqual(originalProperties);
 
-    await navigate('Tag metadata');
-    const links = 'zaf-settings-note-links';
-    const binding = settingsPage.locator('.zaf-link-binding-dialog:visible');
-    const profile = settingsPage.locator('.zaf-shared-link-profile-dialog:visible');
-    const saveShared = async () => {
-      await profile.getByRole('button', { name: 'Save and use', exact: true }).click();
-      await binding.getByRole('button', { name: 'Save binding', exact: true }).click();
-    };
-    const openShared = async () => {
-      await edit(links, 0, 'binding');
-      await binding.getByRole('button', { name: 'Edit', exact: true }).click();
-    };
-    const cancelShared = async () => {
-      await profile.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await binding.getByRole('button', { name: 'Cancel', exact: true }).click();
-    };
-    const readShared = async () => {
-      const path = (await saved()).annotationNoteLinks[0].profilePath;
-      const text = await readFile(join(vault, path), 'utf8');
-      return parse(text.split('---')[1])['zaf-link-profile'];
-    };
-    await add(links, 'binding');
-    await binding.getByLabel('Outgoing link property').fill('classifiers');
-    await binding.getByLabel('Tag source').selectOption('annotation-and-reference-tags');
-    await binding.getByRole('button', { name: 'New profile', exact: true }).click();
-    await profile.getByLabel('Profile name', { exact: true }).fill('Settings tags');
-    await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings tags.md');
-    await profile.getByLabel('Linked note folder', { exact: true }).fill('Classifiers');
-    await profile.getByLabel('Linked note path', { exact: true }).fill('{{ tag.name | replace: "::", "/" }}');
-    await profile.getByLabel('Link text in the originating note', { exact: true }).fill('{{ tag.name }}');
-    await saveShared();
-    const originalProfiles = (await saved()).annotationNoteLinks;
-    await edit(links, 0, 'binding');
-    await binding.getByLabel('Outgoing link property').fill('discarded');
-    await settingsPage.keyboard.press('Escape');
-    expect((await saved()).annotationNoteLinks).toEqual(originalProfiles);
-    await edit(links, 0, 'binding');
-    await binding.getByLabel('Outgoing link property').fill('retry-binding');
-    await page.evaluate(id => {
-      const plugin = window.app.plugins.plugins[id]; plugin.saveBeforeSettingsTest = plugin.saveSettings;
-      plugin.saveSettings = async () => { throw new Error('Persistence test'); };
-    }, pluginID);
-    await binding.getByRole('button', { name: 'Save binding' }).click();
-    await expect(binding.getByRole('status')).toContainText('Persistence test');
-    expect((await current()).annotationNoteLinks).toEqual(originalProfiles);
-    expect((await saved()).annotationNoteLinks).toEqual(originalProfiles);
-    await page.evaluate(id => {
-      const plugin = window.app.plugins.plugins[id]; plugin.saveSettings = plugin.saveBeforeSettingsTest; delete plugin.saveBeforeSettingsTest;
-    }, pluginID);
-    await binding.getByLabel('Outgoing link property').fill('classifiers');
-    await binding.getByRole('button', { name: 'Save binding' }).click();
-    await listRows(links).first().getByLabel('Copy binding', { exact: true }).click();
-    await binding.getByLabel('Outgoing link property').fill('copied');
-    await binding.getByRole('button', { name: 'Save binding' }).click();
-    expect((await saved()).annotationNoteLinks[0].id).not.toBe((await saved()).annotationNoteLinks[1].id);
-    expect((await saved()).annotationNoteLinks[0].profileId).toBe((await saved()).annotationNoteLinks[1].profileId);
-    await listRows(links).nth(1).getByLabel('Move binding up', { exact: true }).click();
-    await expect(listRows(links).first()).toContainText('copied');
-    await listRows(links).first().getByLabel('Move binding down', { exact: true }).click();
-    await listRows(links).last().getByLabel('Delete binding', { exact: true }).click();
-    await navigate('Collections metadata');
-    await add(links, 'binding');
-    await binding.getByLabel('Outgoing link property').fill('classifiers');
-    await expect(binding.getByLabel('Include manual tags')).toHaveCount(0);
-    await expect(binding.getByLabel('Inclusion patterns')).toHaveCount(0);
-    await binding.getByRole('button', { name: 'New profile', exact: true }).click();
-    await profile.getByLabel('Profile name', { exact: true }).fill('Settings collections');
-    await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings collections.md');
-    await profile.getByLabel('Linked note folder', { exact: true }).fill('');
-    await profile.getByLabel('Linked note path', { exact: true }).fill('{{ collection.fullPathName }}');
-    await profile.getByLabel('Link text in the originating note', { exact: true }).fill('{{ collection.name }}');
-    await saveShared();
-    await navigate('Tag metadata');
-    // Keep the same annotation after exclusion tests remove its identifying tag.
     const sampleAnnotationID = await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(context => context.annotation.tags.list.includes('theory')).zt.stableID, pluginID);
     const exportedProperties = async () => {
       const markdown = await page.evaluate(async ({ id, sampleAnnotationID }) => {
@@ -513,7 +404,6 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       }, { id: pluginID, sampleAnnotationID });
       return parse(markdown.split('---')[1]);
     };
-    expect((await exportedProperties()).classifiers).toContain('[[Classifiers/theory|theory]]');
     await navigate('Properties');
     await add(properties, 'property');
     await editor.getByLabel('Property name').fill('Keyword');
@@ -548,231 +438,6 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     expect((await exportedProperties()).tags).toEqual(['two-words', 'second']);
     await listRows(properties).last().getByLabel('Delete property', { exact: true }).click();
     checks.push('One Property type and Value editor exports Text, List, Number, Checkbox, Date, Date & time, and Tags with automatic quoting and no YAML or scalar/list mode.');
-    await navigate('Tag metadata');
-    const expectedClassifiers = (await exportedProperties()).classifiers;
-    const exportDefaults = await page.evaluate(async id => {
-      const plugin = window.app.plugins.plugins[id];
-      const saved = { annotationsBase: plugin.settings.annotationsBase, filenameSource: plugin.settings.filenameSource,
-        filenameTemplate: plugin.settings.filenameTemplate, autoCreateAnnotationNote: plugin.settings.autoCreateAnnotationNote, annotationNoteLinks: structuredClone(plugin.settings.annotationNoteLinks) };
-      Object.assign(plugin.settings, { annotationsBase: 'Profile repair', filenameSource: 'inline', filenameTemplate: '{{ annotation.key }}', autoCreateAnnotationNote: true });
-      await plugin.saveSettings();
-      const snapshot = plugin.session.snapshot;
-      const annotation = snapshot.catalog.annotations.find(context => context.annotation.tags.list.includes('theory'));
-      plugin.annotationAction('annotation-notes', [annotation], snapshot, {
-        targetLabel: 'Mouse-selected', table: { availableFields: [], displayedFields: [], rows: [{}] },
-      });
-      return saved;
-    }, pluginID);
-    let profileExportDialog = page.locator('.zaf-modal:visible');
-    for (const candidate of context.pages()) {
-      const dialog = candidate.locator('.zaf-modal:visible');
-      if (await dialog.isVisible()) profileExportDialog = dialog;
-    }
-    await expect(profileExportDialog.getByLabel('Annotation base folder', { exact: true })).toHaveValue('Profile repair');
-    // A dialog must retain its captured templates even when settings change in another window.
-    await page.evaluate(async id => {
-      const plugin = window.app.plugins.plugins[id];
-      plugin.settings.annotationNoteLinks[0].propertyName = 'next-action-links';
-      await plugin.saveSettings();
-    }, pluginID);
-    await profileExportDialog.getByRole('button', { name: 'Generate', exact: true }).click();
-    await expect(profileExportDialog).toHaveCount(0);
-    const repairedAnnotationNote = await readFile(join(vault, 'Profile repair/ANNOT001.md'), 'utf8');
-    expect(parse(repairedAnnotationNote.split('---')[1]).classifiers).toEqual(expectedClassifiers);
-    await page.evaluate(async ({ id, profiles }) => {
-      const plugin = window.app.plugins.plugins[id];
-      plugin.settings.annotationNoteLinks = profiles;
-      plugin.settings.annotationsBase = 'Profile repair/open';
-      await plugin.saveSettings();
-      const snapshot = plugin.session.snapshot;
-      const annotation = snapshot.catalog.annotations.find(context => context.annotation.tags.list.includes('theory'));
-      const activeLeaf = window.app.workspace.getMostRecentLeaf();
-      await plugin.openAnnotationNotes([annotation], snapshot);
-      for (const leaf of window.app.workspace.getLeavesOfType('markdown')) {
-        if (leaf.view.file?.path === 'Profile repair/open/ANNOT001.md') leaf.detach();
-      }
-      await window.app.workspace.revealLeaf(activeLeaf);
-    }, { id: pluginID, profiles: exportDefaults.annotationNoteLinks });
-    const openedAnnotationNote = await readFile(join(vault, 'Profile repair/open/ANNOT001.md'), 'utf8');
-    expect(parse(openedAnnotationNote.split('---')[1]).classifiers).toEqual(expectedClassifiers);
-    await page.evaluate(async ({ id, defaults }) => {
-      const plugin = window.app.plugins.plugins[id];
-      Object.assign(plugin.settings, defaults);
-      await plugin.saveSettings();
-      plugin.settingsTab.update();
-      for (const path of ['Profile repair/ANNOT001.md', 'Profile repair/open/ANNOT001.md']) {
-        await window.app.vault.delete(window.app.vault.getAbstractFileByPath(path));
-      }
-    }, { id: pluginID, defaults: exportDefaults });
-    checks.push('Saved shared profile bindings apply without refreshing to clipboard generation, atomic note generation, and automatic creation on open. New paths apply immediately; an open generation dialog retains its captured settings.');
-
-    await settingsPage.screenshot({ path: join(artifacts, 'settings-properties.png') });
-    await settingsPage.setViewportSize({ width: 780, height: 720 });
-    await openShared();
-    await profile.getByLabel('Link text in the originating note').scrollIntoViewIfNeeded();
-    const profileSaveBox = await profile.getByRole('button', { name: 'Save and use' }).boundingBox();
-    expect(profileSaveBox.y + profileSaveBox.height).toBeLessThan(720);
-    expect(await profile.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    await settingsPage.screenshot({ path: join(artifacts, 'settings-profile-narrow.png') });
-    await expect(profile.locator('[data-preview-field="forward"] pre')).toContainText('[[');
-    const themeClasses = await settingsPage.evaluate(() => {
-      const classes = document.body.className;
-      document.body.classList.remove('theme-light'); document.body.classList.add('theme-dark');
-      return classes;
-    });
-    await settingsPage.screenshot({ path: join(artifacts, 'settings-profile-links-dark.png') });
-    await profile.getByLabel('Linked note path', { exact: true }).scrollIntoViewIfNeeded();
-    await settingsPage.screenshot({ path: join(artifacts, 'settings-profile-path-dark.png') });
-    await settingsPage.evaluate(classes => { document.body.className = classes; }, themeClasses);
-    await cancelShared();
-    await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    await settingsPage.getByRole('button', { name: 'Remove mappings', exact: true }).click();
-    expect((await saved()).annotationNoteLinks).toHaveLength(1);
-    expect((await saved()).annotationNoteLinks[0].source).toBe('reference-collections');
-    await navigate('Collections metadata');
-    await settingsPage.getByRole('button', { name: 'Remove mappings', exact: true }).click();
-    await expect.poll(async () => (await saved()).annotationNoteLinks).toEqual([]);
-    await navigate('Tag metadata');
-    checks.push('Properties and bindings add, copy, reorder, delete, and discard drafts; failed saves roll back and retry, generated Markdown uses shared profiles immediately, and the profile editor fits narrow windows.');
-
-    await add(links, 'binding');
-    await binding.getByLabel('Outgoing link property').fill('topic-links');
-    await binding.getByLabel('Include automatic tags', { exact: true }).click();
-    await binding.getByRole('button', { name: 'New profile', exact: true }).click();
-    await profile.getByLabel('Profile name', { exact: true }).fill('Settings linked topics');
-    await profile.getByLabel('Profile Markdown file', { exact: true }).fill('Templates/Settings linked topics.md');
-    await profile.getByLabel('Linked note folder', { exact: true }).fill('Linked topics');
-    await profile.getByText('Matching rules and captures', { exact: true }).click();
-    await profile.getByLabel('Exclusion patterns', { exact: true }).fill('[');
-    await expect(profile.getByRole('button', { name: 'Save and use' })).toBeDisabled();
-    await profile.getByLabel('Exclusion patterns', { exact: true }).fill('^private/');
-    await expect(profile.getByLabel('Create missing notes', { exact: true })).toHaveClass(/is-enabled/);
-    await expect(profile.getByLabel('Add backlink to the originating note', { exact: true })).toHaveClass(/is-enabled/);
-    await expect(profile.getByLabel('Backlink property name')).toHaveValue('{{ origin.backlinkProperty }}');
-    await profile.getByLabel('Add backlink to the originating note', { exact: true }).click();
-    await expect(profile.getByLabel('Add backlink to the originating note', { exact: true })).not.toHaveClass(/is-enabled/);
-    await profile.getByLabel('Add backlink to the originating note', { exact: true }).click();
-    await profile.getByLabel('Backlink property name').fill('reference-annotations-{{ tag.name | upcase }}');
-    await profile.getByText('Use a vault template or assign a note type', { exact: true }).click();
-    await profile.getByLabel('Body template source', { exact: true }).selectOption('file');
-    await expect(profile.getByRole('button', { name: 'Save and use' })).toBeDisabled();
-    await expect(binding.getByLabel('Outgoing link property')).toHaveValue('topic-links');
-    expect((await saved()).annotationNoteLinks).toEqual([]);
-    await profile.getByLabel('Body template path', { exact: true }).fill('Templates/topic.md');
-    await profile.getByLabel('Body template source', { exact: true }).selectOption('inline');
-    await profile.getByLabel('Initial body', { exact: true }).fill('# {{ targetTitle }}\n{{ targetPath }}\n{{ annotation.vaultNotePath }}\n{{ reference.title }}\n{{ annotation.highlight }}');
-    await expect(profile.getByRole('heading', { name: 'Linked note properties', exact: true })).toBeVisible();
-    await profile.getByRole('button', { name: 'Add property', exact: true }).click();
-    await editor.getByLabel('Property name').fill('status');
-    await expect(editor.getByLabel('Property type')).toHaveValue('list');
-    await expect(editor.getByLabel('If property exists')).toHaveValue('append');
-    await editor.getByLabel('Property type').selectOption('text');
-    await expect(editor.getByLabel('If property exists')).toHaveValue('overwrite');
-    await expect(editor.getByLabel('If property exists').locator('option[value=append]')).toHaveCount(0);
-    await editor.getByLabel('If property exists').selectOption('skip');
-    await editor.getByLabel('Property type').selectOption('list');
-    await editor.getByLabel('If property exists').selectOption('append');
-    await editor.getByLabel('Value', { exact: true }).fill('First value');
-    await settingsPage.setViewportSize({ width: 780, height: 720 });
-    await editor.getByLabel('Value', { exact: true }).scrollIntoViewIfNeeded();
-    await settingsPage.screenshot({ path: join(artifacts, 'linked-note-property-editor.png') });
-    expect(await editor.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    await saveEditor();
-    await settingsPage.setViewportSize({ width: 780, height: 720 });
-    await profile.getByLabel('Backlink property name', { exact: true }).scrollIntoViewIfNeeded();
-    expect(await profile.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    const linkedSaveBox = await profile.getByRole('button', { name: 'Save and use' }).boundingBox();
-    expect(linkedSaveBox.y + linkedSaveBox.height).toBeLessThan(720);
-    await settingsPage.screenshot({ path: join(artifacts, 'linked-note-profile.png') });
-    await saveShared();
-    await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    expect(await readShared()).toMatchObject({ exclusionPatterns: ['^private/'], linkedNote: {
-      create: true, backlinkEnabled: true, backlinkProperty: 'reference-annotations-{{ tag.name | upcase }}', templatePath: 'Templates/topic.md', properties: [{ name: 'status', template: 'First value', type: 'list', ifExists: 'append' }],
-    } });
-    expect((await readShared()).linkedNote).not.toHaveProperty('update');
-    const linkedDefaults = await page.evaluate(async id => {
-      const plugin = window.app.plugins.plugins[id];
-      const saved = { annotationsBase: plugin.settings.annotationsBase, filenameSource: plugin.settings.filenameSource, filenameTemplate: plugin.settings.filenameTemplate };
-      Object.assign(plugin.settings, { annotationsBase: 'Linked annotations', filenameSource: 'inline', filenameTemplate: '{{ annotation.key }}' });
-      await plugin.saveSettings(); return saved;
-    }, pluginID);
-    const generateLinked = async () => {
-      await page.evaluate(id => {
-        const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
-        const annotation = snapshot.catalog.annotations.find(context => context.annotation.tags.list.includes('theory'));
-        plugin.annotationAction('annotation-notes', [annotation], snapshot, { targetLabel: 'Mouse-selected', table: { availableFields: [], displayedFields: [], rows: [{}] } });
-      }, pluginID);
-      let dialog;
-      await expect.poll(async () => {
-        for (const candidate of context.pages()) {
-          const modal = candidate.locator('.zaf-modal:visible');
-          if (await modal.isVisible()) { dialog = modal; return true; }
-        }
-        return false;
-      }).toBe(true);
-      await dialog.getByRole('button', { name: 'Generate', exact: true }).click();
-      await expect(dialog).toHaveCount(0);
-    };
-    await generateLinked();
-    const linkedPath = join(vault, 'Linked topics/theory.md');
-    const linkedText = await readFile(linkedPath, 'utf8');
-    expect(linkedText).toContain('# theory\nLinked topics/theory.md\nLinked annotations/ANNOT001.md\n');
-    expect(parse(linkedText.split('---')[1])).toEqual({ status: ['First value'], 'reference-annotations-THEORY': ['[[Linked annotations/ANNOT001]]'] });
-    await page.evaluate(async () => {
-      const file = window.app.vault.getAbstractFileByPath('Linked topics/theory.md');
-      await window.app.fileManager.processFrontMatter(file, properties => { properties.manual = 'keep'; });
-      await window.app.vault.process(file, text => text.replace('---\n', '---\n# Fixture YAML comment\n') + '\nHandwritten body  \n');
-      const manager = window.app.fileManager;
-      window.zafMetadataCalls = [];
-      window.zafOriginalMetadata = manager.processFrontMatter;
-      manager.processFrontMatter = function(file, ...args) {
-        window.zafMetadataCalls.push(file.path);
-        return window.zafOriginalMetadata.call(this, file, ...args);
-      };
-    });
-    await openShared();
-    await expect(profile.getByRole('heading', { name: 'Linked note properties', exact: true })).toBeVisible();
-    await profile.getByRole('button', { name: 'Add property', exact: true }).click();
-    await editor.getByLabel('Property name').fill('discarded');
-    await editor.getByLabel('Value', { exact: true }).fill('Discarded nested draft');
-    await saveEditor();
-    await cancelShared();
-    expect((await readShared()).linkedNote.properties).toHaveLength(1);
-    await openShared();
-    await profile.getByLabel('Edit linked note property', { exact: true }).click();
-    await editor.getByLabel('Value', { exact: true }).fill('Second value');
-    await saveEditor();
-    await profile.getByLabel('Initial body', { exact: true }).fill('Must not replace an existing note body');
-    await saveShared();
-    await generateLinked(); await generateLinked();
-    const updatedLinked = await readFile(linkedPath, 'utf8');
-    expect(parse(updatedLinked.split('---')[1])).toEqual({ status: ['First value', 'Second value'], manual: 'keep', 'reference-annotations-THEORY': ['[[Linked annotations/ANNOT001]]'] });
-    expect(updatedLinked).toContain('# theory'); expect(updatedLinked).toContain('Handwritten body');
-    expect(updatedLinked.endsWith('\nHandwritten body  \n')).toBe(true);
-    expect(updatedLinked).not.toContain('# Fixture YAML comment');
-    expect(await page.evaluate(() => window.zafMetadataCalls)).toContain('Linked topics/theory.md');
-    await page.evaluate(() => { window.app.fileManager.processFrontMatter = window.zafOriginalMetadata; delete window.zafOriginalMetadata; delete window.zafMetadataCalls; });
-    expect(updatedLinked).not.toContain('Must not replace');
-    await openShared();
-    await profile.getByText('Matching rules and captures', { exact: true }).click();
-    await profile.getByLabel('Exclusion patterns', { exact: true }).fill('^theory$');
-    await saveShared();
-    await generateLinked();
-    const excludedLinked = await readFile(linkedPath, 'utf8');
-    expect(parse(excludedLinked.split('---')[1])['reference-annotations-THEORY']).toEqual([]);
-    expect(excludedLinked).toContain('Handwritten body');
-    expect(parse((await readFile(join(vault, 'Linked annotations/ANNOT001.md'), 'utf8')).split('---')[1])['topic-links']).toEqual([]);
-    await listRows(links).first().getByLabel('Delete binding', { exact: true }).click();
-    await page.evaluate(async ({ id, defaults }) => {
-      const plugin = window.app.plugins.plugins[id]; Object.assign(plugin.settings, defaults); await plugin.saveSettings();
-      for (const path of ['Linked annotations/ANNOT001.md', 'Linked topics/theory.md']) await window.app.vault.delete(window.app.vault.getAbstractFileByPath(path));
-    }, { id: pluginID, defaults: linkedDefaults });
-    checks.push('Link profiles expose creation, backlinks, and the additional properties table on one page; validation and Cancel preserve saved settings.');
-    checks.push('Backlink property templates persist in the profile editor and render tag names with case filters when creating and updating linked notes.');
-    checks.push('Existing linked-note properties are committed through the host processFrontMatter API; YAML comments may be removed while unmanaged values and handwritten body whitespace survive.');
-    checks.push('Tags and collections have separate metadata pages; profiles validate exclusions and creation templates, preserve nested drafts on Cancel, create linked notes with all destination variables, update configured properties, preserve user content, and append unique backlinks across repeated generation.');
-
     await navigate('References workbench');
     const originalAnnotationColumns = (await saved()).annotationWorkbenchColumns;
     await expect(listRows('zaf-settings-columns')).toHaveCount(7);

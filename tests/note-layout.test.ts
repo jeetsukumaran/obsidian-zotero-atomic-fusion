@@ -11,6 +11,10 @@ import { itemFixture } from './item-fixtures';
 describe('default note layout', () => {
   it.each([true, false])('groups all primary notes by the parent key (citation key available: %s)', async hasCitationKey => {
     const input = itemFixture();
+    for (const row of input.settings.noteRelationships) {
+      row.createDestination = false;
+      row.forwardLink = row.backlink = ['annotation', 'comment'].includes(row.origin) && row.destination === 'citation';
+    }
     if (!hasCitationKey) input.records[0]!.data.extra = '';
     input.records[2]!.data.annotationText = 'Shared heading';
     const secondAttachmentAnnotation = structuredClone(input.records[2]!);
@@ -42,7 +46,7 @@ describe('default note layout', () => {
     ]);
     expect(vault.files.size).toBe(5);
     for (const note of [...annotations.notes, ...commentNotes.notes]) {
-      expect(parseNote(await vault.read(note.path)).document.toJS()['reference-citation-note']).toBe(`[[${citationPath}]]`);
+      expect(parseNote(await vault.read(note.path)).document.toJS()['reference-citation-note']).toEqual([`[[${citationPath.slice(0, -3)}]]`]);
     }
   });
 
@@ -53,7 +57,8 @@ describe('default note layout', () => {
       context.comment.note = '';
     }
     const result = await new CommentExporter(vault, input.settings, input.catalog, input.source).export(input.comments);
-    expect(result.errors).toHaveLength(2);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('Multiple comment notes');
     expect(result.created).toBe(0);
     expect(vault.writes).toBe(0);
   });

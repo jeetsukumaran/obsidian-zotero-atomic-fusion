@@ -1,19 +1,19 @@
-import type { LinkProfileExpression } from './types';
+import type { NoteExpression } from './metadata-note-settings';
 
-export interface LinkProfileMatch {
+export interface NoteMatch {
   groups: Record<string, string>;
   captures: string[];
   values: Record<string, string>;
 }
-export interface LinkProfileExpressionInput {
+export interface NoteExpressionInput {
   values: { name: string; fullPathName?: string }[];
   inclusionPatterns: string[];
   exclusionPatterns: string[];
-  expression: LinkProfileExpression;
+  expression: NoteExpression;
 }
 
 /** Called in the cancellable worker; replacement results remain data for Liquid. */
-export function evaluateLinkProfileExpression(input: LinkProfileExpressionInput): (LinkProfileMatch | null)[] {
+export function evaluateNoteExpression(input: NoteExpressionInput): (NoteMatch | null)[] {
   const inclusions = input.inclusionPatterns.filter(pattern => pattern.trim()).map(pattern => new RegExp(pattern));
   const exclusions = input.exclusionPatterns.filter(pattern => pattern.trim()).map(pattern => new RegExp(pattern));
   const expression = input.expression;

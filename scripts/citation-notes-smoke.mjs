@@ -6,6 +6,12 @@ import { parse } from 'yaml';
 
 /** Both menu entry points generate the parent reference once in an isolated vault. */
 export async function verifyCitationNotes({ page, pluginID, vault, artifacts, checks }) {
+  const relationships = await page.evaluate(id => {
+    const settings = window.app.plugins.plugins[id].settings;
+    const original = structuredClone(settings.noteRelationships);
+    for (const row of settings.noteRelationships) row.forwardLink = row.createDestination = row.backlink = false;
+    return original;
+  }, pluginID);
   const workbench = page.locator('.zaf-workbench:visible').last();
   const modal = page.locator('.modal:visible').last();
   const menuItem = page.locator('.menu-item').filter({ has: page.getByText('Generate citation notes', { exact: true }) });
@@ -70,4 +76,5 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
   }, { id: pluginID, path });
   checks.push('Actions and row context menus generate one citation note for a shared parent, use captured settings, retain a blank body, and repeat without changing the note.');
   checks.push('Annotation properties and bodies resolve citationNote.vaultNotePath to the generated citation note and annotation.vaultNotePath to their own destination.');
+  await page.evaluate(({ id, relationships }) => { window.app.plugins.plugins[id].settings.noteRelationships = relationships; }, { id: pluginID, relationships });
 }

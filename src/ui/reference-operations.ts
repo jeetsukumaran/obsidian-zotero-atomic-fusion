@@ -6,6 +6,10 @@ import { dirname, join } from 'node:path';
 import type AtomicFusionPlugin from '../main';
 import { copyCitations, referenceBibliography, type BibliographyFormat, type CitationFormat } from '../reference-bibliography';
 import { CitationNoteExporter } from '../citation-notes';
+import { NoteOperations } from '../note-operations';
+import type { NoteRelationship } from '../note-relationships';
+import { createAssetLoader } from '../assets';
+import { noteRelationshipControls } from './note-relationship-controls';
 import { referenceIdentity } from '../reference-records';
 import { ObsidianStore } from '../obsidian-store';
 import { errorMessage, type ReferenceContext } from '../types';
@@ -82,28 +86,31 @@ export class ReferenceOperations {
   }
 
   async openCitationNotes(input: ReferenceContext[]): Promise<void> {
-    const contexts = structuredClone(input), settings = structuredClone(this.owner.settings), app = this.owner.app;
+    const contexts = [...new Map(structuredClone(input).map(context => [referenceIdentity(context), context])).values()], settings = structuredClone(this.owner.settings), app = this.owner.app;
     try {
       await this.owner.session.run(async () => {
         this.owner.session.assertGlobalFilters(settings);
-        const vault = new ObsidianStore(app), exporter = new CitationNoteExporter(vault, settings, typedNoteIntegration(app), undefined, propertyErrorDecision(app));
-        const plan = await exporter.plan(contexts);
-        if (plan.errors.length) throw new Error(plan.errors.join('\n'));
-        if (!await confirmBulkOpen(app, 'Open citation notes', plan.notes.length, settings.bulkOpenWarningThreshold,
-          `Open ${plan.notes.length} citation notes in Obsidian tabs. Missing notes may need to be created.`)) return;
-        const missing = plan.notes.filter(note => !vault.exists(note.path));
+        const vault = new ObsidianStore(app), exporter = new CitationNoteExporter(vault, settings, typedNoteIntegration(app), propertyErrorDecision(app));
+        const notes = await Promise.all(contexts.map(context => exporter.destination(context)));
+        const relationships = structuredClone(settings.noteRelationships);
+        if (!await confirmBulkOpen(app, 'Open citation notes', notes.length, settings.bulkOpenWarningThreshold,
+          `Open ${notes.length} citation notes in Obsidian tabs. Missing notes may need to be created.`)) return;
+        const missing = notes.filter(note => !vault.exists(note.path));
         if (missing.length && !settings.autoCreateCitationNote) {
-          const choice = await this.confirmCreation(missing.map(note => note.path));
+          const choice = await this.confirmCreation(missing.map(note => note.path), relationships);
           if (!choice) return;
           if (choice.always) { this.owner.settings.autoCreateCitationNote = true; await this.owner.saveSettings(); }
         }
         if (missing.length) {
-          const result = await exporter.exportPlan({ ...plan, notes: missing }, { createOnly: true });
+          const snapshot = this.owner.session.snapshot!;
+          const result = await new NoteOperations(vault, settings, snapshot.catalog, { source: snapshot.source,
+            loadAssets: createAssetLoader(settings, snapshot.source), typedNotes: typedNoteIntegration(app), decidePropertyError: propertyErrorDecision(app) })
+            .execute(missing.map(note => ({ kind: 'citation' as const, context: note.context })), { createOnly: true, relationships });
           if (result.warnings.length) this.owner.report('Citation note details', result.warnings);
           if (result.cancelled) { if (result.errors.length) this.owner.report('Citation note errors', result.errors); return; }
           if (result.errors.length) throw new Error(result.errors.join('\n'));
         }
-        for (const note of plan.notes) {
+        for (const note of notes) {
           const file = app.vault.getAbstractFileByPath(note.path);
           if (!(file instanceof TFile)) throw new Error(`No citation note file at ${note.path}.`);
           await app.workspace.getLeaf('tab').openFile(file);
@@ -112,7 +119,7 @@ export class ReferenceOperations {
     } catch (error) { this.owner.report('Open citation notes', [errorMessage(error)]); }
   }
 
-  private confirmCreation(paths: string[]): Promise<{ always: boolean } | undefined> {
+  private confirmCreation(paths: string[], relationships: NoteRelationship[]): Promise<{ always: boolean } | undefined> {
     return new Promise(resolve => {
       let result: { always: boolean } | undefined;
       const modal = new class extends Modal { override onClose(): void { resolve(result); } }(this.owner.app);
@@ -121,6 +128,7 @@ export class ReferenceOperations {
       const list = modal.contentEl.createDiv({ cls: 'zaf-review-items' });
       for (const path of paths) list.createEl('p', { text: path, cls: 'zaf-note-path' });
       let always = false;
+      noteRelationshipControls(modal.contentEl, relationships, ['citation']);
       new Setting(modal.contentEl).setName('Always automatically create missing citation notes').addToggle(toggle => toggle.onChange(value => { always = value; }));
       const buttons = modal.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
       new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => modal.close());
@@ -130,7 +138,7 @@ export class ReferenceOperations {
   }
 
   generate(input: ReferenceContext[], scope: string): void {
-    const contexts = structuredClone(input), settings = structuredClone(this.owner.settings), app = this.owner.app;
+    const contexts = [...new Map(structuredClone(input).map(context => [referenceIdentity(context), context])).values()], settings = structuredClone(this.owner.settings), app = this.owner.app;
     const controller = new AbortController(); let running = false;
     const modal = new class extends Modal { override onClose(): void { if (running) controller.abort(); } }(app);
     modal.modalEl.addClass('zaf-modal'); modal.titleEl.setText(GENERATE_CITATION_NOTES_LABEL);
@@ -139,6 +147,8 @@ export class ReferenceOperations {
     modal.contentEl.createEl('p', { text: 'Generate one note per reference. Existing notes have their bodies and generated properties replaced.' });
     new Setting(modal.contentEl).setName('Citation note base directory').addText(input => { input.setValue(baseOverride).onChange(value => { baseOverride = value; }); input.inputEl.setAttribute('aria-label', 'Citation note base directory'); });
     new Setting(modal.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(preserveUnmanagedFields).onChange(value => { preserveUnmanagedFields = value; }));
+    const relationships = structuredClone(settings.noteRelationships);
+    noteRelationshipControls(modal.contentEl, relationships, ['citation']);
     const status = modal.contentEl.createDiv({ cls: 'zaf-operation-status', attr: { role: 'status' } });
     const buttons = modal.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
     new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => modal.close());
@@ -146,15 +156,14 @@ export class ReferenceOperations {
       if (running) return;
       running = true; submit.setDisabled(true);
       // Freeze the inputs before the first asynchronous operation.
-      const options = { baseOverride, preserveUnmanagedFields };
+      const options = { baseOverride, preserveUnmanagedFields, relationships: structuredClone(relationships) };
       try {
         await this.owner.session.run(async () => {
           this.owner.session.assertGlobalFilters(settings);
-          const vault = new ObsidianStore(app), exporter = new CitationNoteExporter(vault, settings, typedNoteIntegration(app), undefined, propertyErrorDecision(app));
-          const plan = await exporter.plan(contexts, options, controller.signal);
-          if (plan.cancelled) return;
-          if (plan.errors.length) throw new Error(plan.errors.join('\n'));
-          const result = await exporter.exportPlan(plan, options,
+          const snapshot = this.owner.session.snapshot!;
+          const operation = new NoteOperations(new ObsidianStore(app), settings, snapshot.catalog, { source: snapshot.source,
+            loadAssets: createAssetLoader(settings, snapshot.source), typedNotes: typedNoteIntegration(app), decidePropertyError: propertyErrorDecision(app) });
+          const result = await operation.execute(contexts.map(context => ({ kind: 'citation' as const, context })), options,
             (done, total) => status.setText(`${done} / ${total}`), controller.signal);
           if (result.warnings.length) this.owner.report('Citation note details', result.warnings);
           if (result.cancelled) { if (result.errors.length) this.owner.report('Citation note errors', result.errors); return; }

@@ -1,7 +1,6 @@
 import type { SettingDefinitionPage } from 'obsidian';
 import { run, type SettingsContext } from './context';
-import { blockIDSetting, citationNoteBacklinkSetting, commentCitationBacklinkSetting, templateSetting } from './templates';
-import { tagsAndCollectionsPage } from './links';
+import { blockIDSetting, templateSetting } from './templates';
 import { propertiesPage } from './properties';
 
 export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
@@ -30,9 +29,7 @@ export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage
         blockIDSetting(ctx),
         templateSetting(ctx, 'body', 'Body template', 'LiquidJS supports loops, conditions, filters, includes, and layouts inside this vault.'),
       ] },
-      propertiesPage(ctx), tagsAndCollectionsPage(ctx, 'annotation'),
-      { type: 'page', name: 'Backlinks',
-        desc: 'Choose the property on citation notes that links back to annotation notes.', items: [citationNoteBacklinkSetting(ctx)] },
+      propertiesPage(ctx),
       { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Notes → Images and attachments.' },
     ],
   };
@@ -49,10 +46,7 @@ export function citationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
         templateSetting(ctx, 'citationNoteTitle', 'Note title', 'Defaults to reference.citation.apaLong, falling back to reference.title or reference.key; use reference.citation.apaShort for a parenthetical citation. Sets citationNote.title for filenames, properties, links, and the note body.'),
         templateSetting(ctx, 'citationNoteBody', 'Note body', 'Blank by default. LiquidJS supports loops, conditions, filters, includes, and layouts inside this vault.'),
       ] },
-      propertiesPage(ctx, 'citation'), tagsAndCollectionsPage(ctx, 'citation'),
-      { type: 'page', name: 'Backlinks', desc: 'Backlinks from linked targets to Citation notes.', items: [
-        { name: 'Shared profile backlinks', desc: 'Set the property and display title in each shared link profile. The Citation default property is reference-citations.' },
-      ] },
+      propertiesPage(ctx, 'citation'),
     ],
   };
 }
@@ -67,8 +61,7 @@ export function commentNotesPage(ctx: SettingsContext): SettingDefinitionPage {
     templateSetting(ctx, 'commentTitle', 'Title template', 'Sets comment.title. Reference metadata remains in reference.*.'),
     templateSetting(ctx, 'commentBody', 'Body template', 'comment.note contains converted Markdown when generating notes. Embedded images are copied from locally available files.'),
     ] },
-    propertiesPage(ctx, 'comment'), tagsAndCollectionsPage(ctx, 'comment'),
-    { type: 'page', name: 'Backlinks', desc: 'Choose the property and display title for Comment backlinks on Citation notes.', items: [commentCitationBacklinkSetting(ctx)] },
+    propertiesPage(ctx, 'comment'),
     { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Notes → Images and attachments.' },
   ] };
 }
@@ -78,8 +71,6 @@ export function compilationsPage(ctx: SettingsContext): SettingDefinitionPage {
     { type: 'group', heading: 'Destination', items: [
       { name: 'Compilation base folder', desc: 'Default vault-relative folder for aggregate Annotation and Comment notes.', control: { type: 'text', key: 'compilationsBase' } },
     ] },
-    { type: 'page', name: 'Annotation compilation links', desc: 'Evaluate shared profiles for each included Annotation and point backlinks to the compilation.', items: [tagsAndCollectionsPage(ctx, 'annotation', true)] },
-    { type: 'page', name: 'Comment compilation links', desc: 'Evaluate shared profiles for each included Comment and point backlinks to the compilation.', items: [tagsAndCollectionsPage(ctx, 'comment', true)] },
-    { name: 'Backlinks', desc: 'Shared profiles use reference-compilations by default. Each included record supplies its own Reference data for the backlink display title.' },
+    { name: 'Metadata links', desc: 'Configure outbound links in Metadata property link names. Only records included in a compilation supply its links.' },
   ] };
 }

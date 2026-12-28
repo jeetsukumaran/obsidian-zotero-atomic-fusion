@@ -3,11 +3,10 @@ import { parse } from 'yaml';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
-import { defaultNoteLinkMapping } from '../src/note-links';
 import { CitationNoteExporter, citationNoteTargets } from '../src/citation-notes';
 import { Templates } from '../src/templates';
 import { projectAnnotationCatalog } from '../src/workbench/model';
-import { bindMapping, fixture, MemoryVault } from './fixtures';
+import { fixture, MemoryVault } from './fixtures';
 
 function setup() {
   const settings = defaultSettings(), vault = new MemoryVault();
@@ -36,7 +35,7 @@ describe('vault note path variables', () => {
     expect(JSON.stringify(context)).toBe(before);
   });
 
-  it('uses the same citation-note path for generation, annotation properties, file templates, and link profiles', async () => {
+  it('uses the same citation-note path for generation, annotation properties, file templates, and relationships', async () => {
     const { settings, templates, context, annotations, references, vault } = setup();
     settings.citationNoteFilenameSource = 'file'; settings.citationNoteFilenameTemplatePath = 'Templates/reference-name.md';
     vault.files.set('Templates/reference-name.md', '{% include "./reference-part" %}');
@@ -47,11 +46,6 @@ describe('vault note path variables', () => {
       { name: 'self', template: '{{ annotation.vaultNotePath }}', type: 'text' }];
     settings.bodySource = 'file'; settings.bodyTemplatePath = 'Templates/{{ citationNote.vaultNotePath }}';
     vault.files.set(`Templates/${path}`, '[[{{ citationNote.vaultNotePath }}]]\n{{ annotation.vaultNotePath }}');
-    const profile = defaultNoteLinkMapping(); profile.propertyName = 'topics';
-    profile.baseDirectory = '{{ citationNote.vaultNotePath | remove: ".md" }}/Topics';
-    profile.linkedNote.create = true;
-    profile.linkedNote.template = '{{ citationNote.vaultNotePath }}\n{{ annotation.vaultNotePath }}';
-    settings.annotationNoteLinks = [bindMapping(vault, profile)];
     expect((await references.export([context])).notes[0]!.path).toBe(path);
     const result = await annotations.export([context]);
     expect(result.errors).toEqual([]);
@@ -60,7 +54,6 @@ describe('vault note path variables', () => {
     const text = await vault.read(annotationPath);
     expect(parse(text.split('---\n')[1]!)).toMatchObject({ reference: `[[${path}]]`, self: annotationPath });
     expect(text).toContain(`[[${path}]]\n${annotationPath}`);
-    expect(await vault.read('References/PARENT01/Topics/theory.md')).toContain(`${path}\n${annotationPath}`);
     expect(await templates.renderText('{{ citationNote.vaultNotePath }}', context)).toBe(path);
   });
 

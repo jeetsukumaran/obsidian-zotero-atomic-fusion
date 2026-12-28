@@ -5,7 +5,8 @@ import { errorMessage, type Settings } from '../types';
 import { connectionPage, connectionStatus } from './settings/connection';
 import type { SettingsContext } from './settings/context';
 import { annotationNotesPage, citationNotesPage, commentNotesPage, compilationsPage } from './settings/notes';
-import { sharedLinkProfilesPage } from './settings/shared-link-profiles';
+import { metadataNotesPage } from './settings/metadata-notes';
+import { noteRelationshipsPage } from './settings/note-relationships';
 import { assetsPage } from './settings/assets';
 import { globalFiltersPage } from './settings/global-filters';
 import { workbenchPage } from './settings/workbench';
@@ -43,7 +44,7 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
       },
       { type: 'group', heading: 'Notes', items: [
         citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
-        compilationsPage(ctx), sharedLinkProfilesPage(ctx), assetsPage(ctx),
+        compilationsPage(ctx), metadataNotesPage(ctx, 'tag'), metadataNotesPage(ctx, 'collection'), noteRelationshipsPage(ctx), assetsPage(ctx),
       ] },
     ];
   }

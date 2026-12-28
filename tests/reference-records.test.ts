@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
-import { CitationNoteExporter, defaultCorrespondingCitationNotes } from '../src/citation-notes';
+import { CitationNoteExporter } from '../src/citation-notes';
 import { isReference, referenceOwners } from '../src/reference-records';
 import { Templates } from '../src/templates';
 import { projectAnnotationCatalog, projectReferenceCatalog } from '../src/workbench/model';
@@ -106,12 +106,11 @@ describe('citation notes for every reference', () => {
     const { settings, records, collections } = standaloneFixture();
     const catalog = buildCatalog(records, collections, settings), vault = new MemoryVault();
     const exporter = new AnnotationExporter(vault, settings, async () => []);
-    const result = await exporter.export(catalog.annotations, { correspondingCitationNotes: { ...defaultCorrespondingCitationNotes(settings), enabled: true } });
+    const result = await exporter.export(catalog.annotations, { catalog });
     expect(result.errors).toEqual([]);
-    expect(result.citationNotes?.created).toBe(1);
     const path = 'Sources/Notes/ATTACH01/@ATTACH01.md';
     for (const note of result.notes) {
-      expect(properties(await vault.read(note.path))['reference-citation-note']).toBe(`[[${path}]]`);
+      expect(properties(await vault.read(note.path))['reference-citation-note']).toEqual([`[[${path.replace(/\.md$/, '')}]]`]);
       expect(properties(await vault.read(note.path))['reference-title']).toBe('Article PDF');
     }
     expect(properties(await vault.read(path))['reference-annotations']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));
@@ -137,7 +136,7 @@ describe('citation notes for every reference', () => {
     const catalog = buildCatalog(records, collections, settings), vault = new MemoryVault();
     const result = await new CitationNoteExporter(vault, settings).export(catalog.references);
     expect(result.errors).toEqual([]);
-    expect(result.created).toBe(3);
+    expect(result.notes).toHaveLength(3);
     const note = result.notes.find(note => note.context.zt.referenceKey === 'NOTE0001')!;
     expect(note.title).toBe('NOTE0001');
     expect(note.path).toBe('Sources/Notes/NOTE0001/@NOTE0001.md');
@@ -161,7 +160,7 @@ describe('citation notes for every reference', () => {
     const column = { ...settings.annotationWorkbenchColumns[1]!, name: 'My annotation', imageSize: 160, wrap: true };
     expect(loadSettings({ annotationWorkbenchColumns: [column] }).annotationWorkbenchColumns).toEqual([column]);
     expect(loadSettings({ annotationWorkbenchColumns: [{ ...column, imageSize: -1 }] }).annotationWorkbenchColumns[0]!.imageSize).toBe(96);
-    expect(settings.properties.find(property => property.name === 'reference-citation-note')?.template).toBe('[[{{citationNote.vaultNotePath}}]]');
+    expect(settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
   });
 
   it('does not send unsupported title updates for standalone Zotero notes', async () => {

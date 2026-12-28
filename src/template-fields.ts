@@ -22,7 +22,7 @@ const descriptions: Record<string, string> = {
   'comment.dateAdded': 'Child notes workbench columns: local creation timestamp (YYYY-MM-DDTHH:mm:ss).',
   'comment.dateModified': 'Child notes workbench columns: local modification timestamp (YYYY-MM-DDTHH:mm:ss).',
   collections: 'Direct collection memberships of the reference. Loop over this list to read each collection.',
-  'collections.name': 'Name of a direct reference collection. Available as collection.name in metadata profiles or a collection loop.',
+  'collections.name': 'Name of a direct reference collection. Available as collection.name in Collection note and relationship templates, or a collection loop.',
   'collections.fullPathName': 'Full collection hierarchy, including the collection itself, with parent names separated by /.',
   zt: 'Library and item identifiers and links computed for this annotation.',
   raw: 'Zotero records, after global filters, before template-friendly fields are added.',
@@ -182,25 +182,46 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
   for (const name of Object.keys(descriptions)) if (!fields.has(name)) add(name, fieldTypes[name] ?? 'Text');
   fields.set('annotation.image', { name: 'annotation.image', type: 'Object or empty', description: descriptions['annotation.image']! });
   add('annotation.vaultNotePath', 'Text', 'Configured vault-relative annotation note destination, including .md, whether or not the note exists. Available in annotation templates, workbench fields, and Liquid-enabled settings. Circular destination dependencies report an error.');
-  add('targetPath', 'Text', 'Linked-note content/property templates only: resolved vault-relative linked note path, including .md.');
-  add('targetTitle', 'Text', 'Linked-note content/property templates only: rendered link title, or the destination filename without .md when the title is blank.');
   add('annotationsBase', 'Text', 'Resolved annotation base folder; available after rendering the base-folder template.');
   add('citationNotesBase', 'Text', 'Resolved citation-note base directory. Available in annotation and citation-note templates when a parent reference exists.');
   add('citationNote.vaultNotePath', 'Text', 'Configured vault-relative citation note destination, including .md, whether or not the note exists. Available in annotation and citation-note templates, workbench fields, and Liquid-enabled settings. Circular destination dependencies report an error.');
-  add('tag', 'Object', 'Tags workbench: current tag or virtual union row. Metadata profile links: current native tag record with name and type added.');
-  add('tag.name', 'Text', 'Tags workbench: displayed tag name or conflation label. Tag metadata profiles: current selected tag name after global filters and profile selection.');
+  add('tag', 'Object', 'Tags workbench: current tag or virtual union row. Tag note and relationship templates: the original Zotero tag with its library identity.');
+  add('tag.name', 'Text', 'Tags workbench: displayed tag name or conflation label. Tag note and relationship templates: the exact original Zotero tag name after global filtering, including any classifier predicate.');
   add('tag.names', 'List', 'Tags workbench: distinct original Zotero tag names represented by the row.');
   add('tag.color', 'Text', 'Tags workbench: hex color, empty when uncolored, Mixed for different union member colors, or Unavailable when the reader cannot supply colors.');
-  add('tag.library', 'Text', 'Tags workbench: library display name, or qualified identity when unnamed.');
+  add('tag.library', 'Text or object', 'Tags workbench: library display name, or qualified identity when unnamed. Tag notes and relationships: library object with type, id, and optional name.');
   add('tag.libraries', 'List', 'Tags workbench: stable library identities for the row. Conflation stays within each library.');
   add('tag.members', 'List', 'Tags workbench: original tags, each with name, color, and a library object containing type, id, and optional name.');
   add('tag.counts', 'Object', 'Tags workbench: distinct direct assignments in the current scope. No inherited assignments.');
   for (const kind of ['references', 'comments', 'attachments', 'annotations']) add(`tag.counts.${kind}`, 'Number', `Tags workbench: directly assigned ${kind === 'comments' ? 'Child notes' : kind}. Standalone attachments count in both References and Attachments.`);
-  add('tag.type', 'Number', 'Metadata profiles: 0 for manual tags (including missing native type), 1 for automatic tags.');
-  add('collection', 'Object', 'Annotation and citation note links with Reference collections: current collection, including native fields and fullPathName.');
-  add('collection.name', 'Text', 'Current collection name in a metadata profile, or when looping over collections.');
+  add('collection', 'Object', 'Collection note and relationship templates: the collection with its native fields and fullPathName.');
+  add('collection.name', 'Text', 'Current Collection note or relationship collection name, or a collection loop value.');
   add('collection.fullPathName', 'Text', 'Current collection name preceded by all parent collection names, separated by /.');
-  add('name', 'Text', 'Metadata profiles: current tag.name or collection.name.');
+  for (const kind of ['tag', 'collection']) {
+    add(`${kind}Note.title`, 'Text', `Rendered ${kind === 'tag' ? 'Tag' : 'Collection'} note title.`);
+    add(`${kind}Note.vaultNotePath`, 'Text', `Resolved ${kind === 'tag' ? 'Tag' : 'Collection'} note path, including .md. Does not imply the note exists.`);
+    add(`${kind}.id`, 'Text', `Stable ${kind === 'tag' ? 'Tag' : 'Collection'} identity qualified by library; independent of the generated note path.`);
+    add(`${kind}.libraryIdentity`, 'Text', 'Stable local library identity when available, otherwise the library type and identifier.');
+    add(`${kind}.match`, 'Object', `Captures and replacements from this ${kind === 'tag' ? 'Tag' : 'Collection'} note expression. Remains distinct when both kinds appear in a relationship.`);
+    add(`${kind}.match.groups`, 'Object', `Named regex captures for this ${kind === 'tag' ? 'Tag' : 'Collection'}.`);
+    add(`${kind}.match.captures`, 'List', 'Regex captures; index zero is the complete match.');
+    add(`${kind}.match.values`, 'Object', 'Named regex replacement results, treated as literal data.');
+  }
+  add('collection.key', 'Text', 'Native Zotero collection key.');
+  add('collection.library', 'Object', 'Library object for this collection, with type, id, and optional name.');
+  add('members', 'Object or list', 'Tag and Collection note templates: explicit member context lists. Compilation relationship templates: selected Annotation or Comment contexts as a list. Metadata note templates do not select an arbitrary scalar Reference.');
+  add('members.references', 'List', 'Tag notes: directly tagged Reference contexts. Collection notes: directly contained Reference contexts. Each entry exposes reference.*, citationNote.*, zt.*, and raw.* when available.');
+  add('members.annotations', 'List', 'Tag notes: directly tagged Annotation contexts. Collection notes: Annotation contexts owned by contained References. Each entry exposes annotation.*, reference.*, and zt.*.');
+  add('members.comments', 'List', 'Tag notes: directly tagged child-note contexts. Collection notes: child-note contexts owned by contained References. Each entry exposes comment.*, reference.*, and zt.*.');
+  add('members.attachments', 'List', 'Tag notes: directly tagged Attachment contexts. Collection notes: Attachment contexts owned by contained References. Each entry exposes attachment.*, reference.*, and zt.*. Standalone attachments also appear in members.references.');
+  add('match.groups', 'Object', 'Named captures from this metadata note expression. Relationships use the participating Tag expression when present, otherwise Collection. Use tag.match or collection.match to select either explicitly.');
+  add('match.captures', 'List', 'Regex captures; index zero is the complete match.');
+  add('match.values', 'Object', 'Named regex replacement results, treated as literal data.');
+  for (const endpoint of ['origin', 'destination']) {
+    add(`${endpoint}.kind`, 'Text', 'Note kind for this relationship endpoint.');
+    add(`${endpoint}.title`, 'Text', 'Rendered title of this relationship endpoint.');
+    add(`${endpoint}.vaultNotePath`, 'Text', 'Resolved path of this relationship endpoint, including operation overrides.');
+  }
   add('assets', 'List', 'Imported assets in body/property templates. Each entry has key, kind, extension, and path; loop with {% for asset in assets %}.');
   for (const field of ['key', 'kind', 'extension']) add(`asset.${field}`, 'Text', 'Available in the asset-path template, or when looping over assets.');
   add('asset.path', 'Text', 'Available when looping over imported assets in body/property templates.');

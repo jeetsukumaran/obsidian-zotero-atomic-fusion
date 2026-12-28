@@ -1,25 +1,23 @@
 import type { App } from 'obsidian';
-import type { LinkedNoteProperty, PropertyType } from '../../types';
-import { validateLinkedNoteProperty } from '../../note-links';
+import type { NotePropertyRule, PropertyType } from '../../types';
+import { validateMetadataNoteProperty } from '../../metadata-note-settings';
 import { isListProperty, isPropertyTemplate, PROPERTY_DESCRIPTIONS, PROPERTY_TYPES, validateProperty } from '../../properties';
 import { SettingsEditor, selectField, textField } from './editor';
 
-export function editProperty(app: App, value: LinkedNoteProperty, save: (value: LinkedNoteProperty) => Promise<void>, linked = false, namespace?: 'tag' | 'collection'): void {
-  new SettingsEditor(app, linked ? 'Linked note property' : 'Note property', value, {
-    save, validate: draft => { if (linked) validateLinkedNoteProperty(draft); else validateProperty(draft); },
+export function editProperty(app: App, value: NotePropertyRule, save: (value: NotePropertyRule) => Promise<void>, namespace?: 'tag' | 'collection'): void {
+  new SettingsEditor(app, 'Note property', value, {
+    save, validate: draft => { if (namespace) validateMetadataNoteProperty(draft); else validateProperty(draft); },
     render: (container, draft, validate) => {
-      container.createEl('p', { text: linked
-        ? 'Set a property on new and existing linked notes. Templates can use the selected input, Reference and originating-note fields, origin.vaultNotePath, targetPath, targetTitle, and match.groups or match.values.'
-        : namespace ? `Names and values accept LiquidJS with ${namespace}.name${namespace === 'collection' ? ' and collection.fullPathName' : ''}, plus the standard note variables.`
+      container.createEl('p', { text: namespace ? `Names and values accept LiquidJS with ${namespace}.name${namespace === 'collection' ? ' and collection.fullPathName' : ''}, plus the standard note variables. Choose how to update existing properties.`
         : 'Property names and values accept LiquidJS templates. For example, use List and {{ annotation.tagsCombined.list }} to store annotation and reference tags after exclusions.' });
       const nameField = container.createDiv(), typeField = container.createDiv(), valueField = container.createDiv(), policy = container.createDiv();
       const renderPolicy = (): void => {
         policy.empty();
-        if (!linked) return;
+        if (!namespace) return;
         selectField(policy, 'If property exists', draft.ifExists ?? 'overwrite', {
           ...(isListProperty(draft.type) ? { append: 'Add value if not already listed' } : {}),
           overwrite: 'Overwrite value', skip: 'Skip update',
-        }, value => { draft.ifExists = value as LinkedNoteProperty['ifExists']; validate(); });
+        }, value => { draft.ifExists = value as NotePropertyRule['ifExists']; validate(); });
       };
       const description = valueField.createDiv({ cls: 'setting-item-description' });
       const showType = (): void => {
@@ -43,7 +41,8 @@ export function editProperty(app: App, value: LinkedNoteProperty, save: (value: 
         draft.emptyValue = value as 'keep' | 'skip'; validate();
       }).setDesc('Applies to empty strings and whitespace. Null or nil always skips the property.');
       textField(valueField, 'Value', draft.template, value => { draft.template = value; validate(); },
-        'Enter a value or LiquidJS template, such as {{ reference.title }}, [[{{ annotation.vaultNotePath }}]], or {{ annotation.tagsCombined.list }}. YAML quoting is automatic.', 6);
+        namespace ? `Enter a value or LiquidJS template, such as {{ ${namespace}.name }} or {{ ${namespace}Note.title }}. Matching rules expose match.groups and match.values. YAML quoting is automatic.`
+          : 'Enter a value or LiquidJS template, such as {{ reference.title }}, [[{{ annotation.vaultNotePath }}]], or {{ annotation.tagsCombined.list }}. YAML quoting is automatic.', 6);
       showType(); renderPolicy();
     },
   }).open();

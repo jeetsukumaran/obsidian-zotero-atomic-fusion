@@ -12,10 +12,8 @@ import { taggedItems } from '../src/workbench/tag-replacement';
 import { AnnotationWriter, ReferenceWriter } from '../src/workbench/writes';
 import { Templates } from '../src/templates';
 import { AnnotationExporter } from '../src/exporter';
-import { defaultMetadataPropertyProfile } from '../src/metadata';
-import { defaultNoteLinkMapping } from '../src/note-links';
 import { templateFields } from '../src/template-fields';
-import { bindMapping, fixture, MemoryVault } from './fixtures';
+import { fixture, MemoryVault } from './fixtures';
 import { writeAPI } from './write-api-fixture';
 
 function sample() {
@@ -175,20 +173,17 @@ describe('catalog global filters', () => {
     expect(catalog().annotations[0]!.annotation.tags.list).toEqual(['automatic']);
   });
 
-  it('keeps exclusions effective across ordinary properties, metadata properties, links, and exports', async () => {
+  it('keeps exclusions effective across ordinary properties, Tag notes, links, and exports', async () => {
     const { settings, catalog } = sample();
     settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'secret/' }];
-    const profile = defaultMetadataPropertyProfile('annotation-tags');
-    profile.properties = [{ name: 'selected', type: 'list', template: '{{ tag.name }}' },
-      { name: 'raw-tags', type: 'list', template: '{{ raw.annotation.data.tags | map: "tag" }}' }];
-    settings.annotationMetadataProperties = [profile];
+    settings.properties.push({ name: 'raw-tags', type: 'list', template: '{{ raw.annotation.data.tags | map: "tag" }}' });
     const vault = new MemoryVault();
-    const link = defaultNoteLinkMapping(); link.propertyName = 'topics'; settings.annotationNoteLinks = [bindMapping(vault, link)];
-    const result = await new AnnotationExporter(vault, settings, async () => []).export(catalog().annotations);
+    const filtered = catalog();
+    const result = await new AnnotationExporter(vault, settings, async () => []).export(filtered.annotations, { catalog: filtered });
     expect(result.errors).toEqual([]);
     for (const text of vault.files.values()) expect(String(text)).not.toContain('secret/');
     const text = await vault.read(result.notes[0]!.path);
-    expect(text).toContain('[[visible]]');
+    expect(text).toContain('[[Sources/Tags/visible]]');
     expect(text).toContain('raw-tags:');
   });
 });

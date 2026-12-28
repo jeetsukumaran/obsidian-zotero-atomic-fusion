@@ -1,5 +1,6 @@
 import type { App } from 'obsidian';
-import { isObject, type LinkedNoteSettings } from './types';
+import { isObject } from './types';
+import type { MetadataNoteSettings } from './metadata-note-settings';
 
 export interface PreparedTypedNote {
   readonly path: string;
@@ -20,8 +21,8 @@ export interface TypedNoteIntegration {
 
 export interface UnmatchedTagChoice { noteType?: string; applyToAll: boolean; }
 
-export class LinkedNoteCreationCancelled extends Error {
-  constructor() { super('Linked note creation cancelled.'); }
+export class MetadataNoteCreationCancelled extends Error {
+  constructor() { super('Metadata note creation cancelled.'); }
 }
 
 export function typedNoteWorkflowsPlugin(app: App): unknown {
@@ -58,9 +59,9 @@ export function typedNoteWorkflowsClient(app: App): TypedNoteWorkflowsClient | u
   };
 }
 
-export function validateTypedNoteSettings(settings: LinkedNoteSettings, client?: TypedNoteWorkflowsClient): void {
-  if (settings.creationMode === 'template' && (!settings.create || !settings.noteType)) return;
+export function validateTypedNoteSettings(settings: Pick<MetadataNoteSettings, 'creationMode' | 'noteType' | 'typeSource'>, client?: TypedNoteWorkflowsClient): void {
+  if (settings.creationMode === 'template' && !settings.noteType) return;
   if (!client) throw new Error('Enable a Typed Note Workflows build with integration API version 1, or choose the template protocol without a type.');
   if (settings.creationMode === 'typed-note-workflows' && settings.typeSource !== 'fixed') return;
-  if (!settings.noteType || !client.getNoteTypes().includes(settings.noteType)) throw new Error('Choose an available linked note type.');
+  if (!settings.noteType || !client.getNoteTypes().includes(settings.noteType)) throw new Error('Choose an available metadata note type.');
 }

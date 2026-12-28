@@ -495,7 +495,7 @@ export class WorkbenchView extends ItemView {
     this.sidebar = new WorkbenchSidebar(this.collectionPane, this.sidebarState, this.kind, this.snapshot.catalog,
       [...this.rows.values()].filter(row => this.flags.contains(row.id)), filters => {
         if (filters) this.schedule(); else this.app.workspace.requestSaveLayout();
-      }, width => this.sidebarResizer?.fit(width), names => this.owner.tagOperations.open(names, this.sidebarState.libraries), [], workbenchIndexes(this.snapshot).tags);
+      }, width => this.sidebarResizer?.fit(width), names => this.owner.tagOperations.open(names, this.sidebarState.libraries), [], workbenchIndexes(this.snapshot).tags, key => this.owner.metadataNoteActions.collection(key, this.snapshot!));
     this.collectionPane.scrollTop = scroll;
   }
 

@@ -346,8 +346,9 @@ describe('selection documents', () => {
     expect(slides).toContain('Reveal.initialize'); expect(slides).toContain('width:1280,height:720');
     expect(() => renderDocument('Bad size', [], 'html', { ...defaultFormatting(), fontSize: NaN })).toThrow('Font size');
   });
-  it('creates one aggregate note without intermediary atomic notes and refuses to replace it', async () => {
+  it('creates only the aggregate when related-note creation is disabled and refuses to replace it', async () => {
     const vault = new MemoryVault(), settings = defaultSettings(), contexts = fixture().catalog.annotations;
+    for (const row of settings.noteRelationships) row.forwardLink = row.createDestination = row.backlink = false;
     const exporter = new AnnotationExporter(vault, settings, async context => context.zt.itemKey === 'ANNOT002' ? [{ key: 'image', kind: 'image', extension: 'png', bytes: png }] : []);
     const options = { title: 'Collected annotations', base: 'exports/{{ document.count }}', filename: '{{ document.title | sanitizeFilepath }}', format: 'markdown' as const };
     const result = await exportDocument(vault, exporter, settings, contexts, options, async () => new Uint8Array());

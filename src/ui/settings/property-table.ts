@@ -1,46 +1,44 @@
 import { ButtonComponent, ExtraButtonComponent, Notice, type App } from 'obsidian';
 import { PROPERTY_TYPES } from '../../properties';
-import { errorMessage, type LinkedNoteProperty } from '../../types';
+import { errorMessage, type NotePropertyRule } from '../../types';
 import { preview } from './context';
 import { editProperty } from './property-editor';
 
 export function propertyTable(app: App, container: HTMLElement, options: {
-  read: () => LinkedNoteProperty[];
-  write: (properties: LinkedNoteProperty[]) => Promise<void>;
+  read: () => NotePropertyRule[];
+  write: (properties: NotePropertyRule[]) => Promise<void>;
   label: string;
-  linked?: boolean;
   namespace?: 'tag' | 'collection';
 }): void {
   const run = (action: () => Promise<void>): void => { void action().catch(error => new Notice(errorMessage(error))); };
-  const write = async (properties: LinkedNoteProperty[]): Promise<void> => { await options.write(properties); render(); };
-  const edit = (property?: LinkedNoteProperty, copy = false): void => {
-    editProperty(app, property ?? { name: '', template: '', type: options.linked ? 'list' : 'text', emptyValue: 'keep',
-      ...(options.linked ? { ifExists: 'append' } : {}) }, async value => {
+  const write = async (properties: NotePropertyRule[]): Promise<void> => { await options.write(properties); render(); };
+  const edit = (property?: NotePropertyRule, copy = false): void => {
+    editProperty(app, property ?? { name: '', template: '', type: 'text', emptyValue: 'keep',
+      ...(options.namespace ? { ifExists: 'overwrite' } : {}) }, async value => {
       const rows = [...options.read()], index = property ? rows.indexOf(property) : -1;
       if (property && index < 0) throw new Error('This property changed while the editor was open. Reopen it to edit the current value.');
       if (!property) rows.push(value);
       else if (copy) rows.splice(index + 1, 0, value);
       else rows[index] = value;
       await write(rows);
-    }, options.linked, options.namespace);
+    }, options.namespace);
   };
   const render = (): void => {
     container.empty();
     const scroll = container.createDiv({ cls: 'zaf-property-table-scroll' });
     const table = scroll.createEl('table', { cls: 'zaf-note-property-table', attr: { 'aria-label': options.label } });
-    if (options.linked) table.addClass('zaf-linked-note-property-table');
     const header = table.createEl('thead').createEl('tr');
-    for (const text of ['Property', 'Value', 'Type', 'Empty value', ...(options.linked ? ['If present'] : []), 'Actions']) header.createEl('th', { text, attr: { scope: 'col' } });
+    for (const text of ['Property', 'Value', 'Type', 'Empty value', ...(options.namespace ? ['If present'] : []), 'Actions']) header.createEl('th', { text, attr: { scope: 'col' } });
     const body = table.createEl('tbody');
     options.read().forEach((property, index, rows) => {
       const row = body.createEl('tr', { cls: 'zaf-settings-entry' });
       for (const text of [preview(property.name), preview(property.template), PROPERTY_TYPES[property.type], property.emptyValue ?? 'keep',
-        ...(options.linked ? [property.ifExists ?? 'overwrite'] : [])]) row.createEl('td', { text });
+        ...(options.namespace ? [property.ifExists ?? 'overwrite'] : [])]) row.createEl('td', { text });
       const actions = row.createEl('td', { cls: 'zaf-property-actions' });
       const button = (icon: string, label: string, action: () => void, disabled = false): void => {
         new ExtraButtonComponent(actions).setIcon(icon).setTooltip(label).setDisabled(disabled).onClick(action);
       };
-      const noun = options.linked ? 'linked note property' : 'property';
+      const noun = 'property';
       button('pencil', `Edit ${noun}`, () => edit(property));
       button('copy', `Copy ${noun}`, () => edit(property, true));
       for (const [offset, icon, direction] of [[-1, 'arrow-up', 'up'], [1, 'arrow-down', 'down']] as const) {

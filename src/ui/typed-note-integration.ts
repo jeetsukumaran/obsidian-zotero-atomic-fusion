@@ -39,3 +39,10 @@ export function typedNoteIntegration(app: App): TypedNoteIntegration {
     }),
   };
 }
+
+/** Previews resolve destinations without asking the user to make creation decisions. */
+export function typedNotePreviewIntegration(app: App): TypedNoteIntegration {
+  return { client: () => typedNoteWorkflowsClient(app), chooseUnmatched: name => {
+    throw new Error(`No type mapping matches “${name}”. Choose a matching example or assign a type when creating notes.`);
+  } };
+}

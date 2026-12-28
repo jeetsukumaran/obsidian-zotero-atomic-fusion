@@ -95,6 +95,7 @@ describe('local secondary assets', () => {
     const directory = await mkdtemp(join(tmpdir(), 'zaf-missing-image-'));
     try {
       const settings = defaultSettings();
+      settings.noteRelationships.forEach(row => { row.forwardLink = false; row.createDestination = false; row.backlink = false; });
       expect(settings.missingImagePolicy).toBe('abort');
       settings.missingImagePolicy = saved; settings.zoteroDataDirectory = directory; settings.importAttachment = true;
       await writeFile(join(directory, 'source.pdf'), '%PDF-1.7');
