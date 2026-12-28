@@ -91,7 +91,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
               fields.empty();
               if (field !== 'body' && draft[`${field}Expression`].mode === 'regex') {
                 const expression = draft[`${field}Expression`];
-                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'tag' ? 'tag.name (the raw Zotero tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. A nonmatch keeps the original input. Replacement results are not evaluated as Liquid.` });
+                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'tag' ? 'tag.name (the raw Zotero tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
                 textField(fields, 'Regex pattern', expression.pattern, value => { expression.pattern = value; change(); }, 'JavaScript regular expression without / delimiters. Use ^ and $ to match the entire input.', 3);
                 textField(fields, 'Replacement', expression.replacement, value => { expression.replacement = value; change(); }, 'Use $1, $2, $<name>, $& or $$ for a literal $. Empty replacement removes the match.', 3);
                 textField(fields, 'Regex flags', expression.flags, value => { expression.flags = value; change(); }, 'For example, i ignores case; g replaces every match.');

@@ -29,7 +29,7 @@ describe('live library note preview session', () => {
     await previews.ensure(); await previews.ensure();
     expect(state.load).not.toHaveBeenCalled();
     expect(previews.catalog).toBe(state.data.catalog);
-    const theory = previews.options('tag').find(option => option.label.startsWith('theory ·'))!;
+    const theory = previews.options('tag').find(option => option.label === 'theory')!;
     previews.select('tag', theory.id);
     const node = previews.metadataNode('tag')!;
     expect(node.memberIDs.annotations).toHaveLength(1);
@@ -41,6 +41,26 @@ describe('live library note preview session', () => {
     expect(previews.templateExample().asset).toMatchObject({ key: 'ATTACH01', kind: 'attachment', extension: 'pdf' });
     expect(vault.writes).toBe(0);
     previews.dispose();
+  });
+
+  it('omits personal-library suffixes from metadata previews while distinguishing group libraries', async () => {
+    const state = setup();
+    expect(state.previews.options('tag').map(option => option.label)).toContain('islands');
+    expect(state.previews.options('collection').map(option => option.label)).toContain('Ecology/Island biogeography');
+    expect(state.previews.options('tag').some(option => option.label.includes('My library'))).toBe(false);
+    const groupLibrary = { type: 'group' as const, id: 42, name: 'Shared research' };
+    const records = structuredClone(state.data.records); records.forEach(record => { record.library = groupLibrary; });
+    const collections = structuredClone(state.data.collections); collections.forEach(collection => { collection.library = groupLibrary; });
+    state.setSnapshot({ ...state.session.snapshot!, catalog: buildCatalog([...state.data.records, ...records], [...state.data.collections, ...collections], state.settings) });
+    await state.previews.refresh();
+    for (const [kind, name] of [['tag', 'islands'], ['collection', 'Ecology/Island biogeography']] as const) {
+      const options = state.previews.options(kind);
+      const personal = options.find(option => option.label === name)!, group = options.find(option => option.label === `${name} · Shared research`)!;
+      expect(personal.id).not.toBe(group.id);
+      state.previews.select(kind, personal.id); expect(state.previews.metadataNode(kind)!.library.type).toBe('user');
+      state.previews.select(kind, group.id); expect(state.previews.metadataNode(kind)!.library.type).toBe('group');
+    }
+    state.previews.dispose();
   });
 
   it('loads once for concurrent callers, notifies selections, and retains IDs across refreshes', async () => {
@@ -124,7 +144,7 @@ describe('live library note preview session', () => {
     state.settings.tagNotes.creationMode = 'typed-note-workflows'; state.settings.tagNotes.noteType = 'Topic';
     const first = state.previews.scope('tag');
     await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(1));
-    state.previews.select('tag', state.previews.options('tag').find(option => option.label.startsWith('theory ·'))!.id);
+    state.previews.select('tag', state.previews.options('tag').find(option => option.label === 'theory')!.id);
     const second = state.previews.scope('tag');
     await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(2));
     state.settings.tagNotes.titleTemplate = 'Changed {{ tag.name }}';
@@ -152,7 +172,7 @@ describe('live library note preview session', () => {
   it('keeps filtered-out mapping inputs selectable and exposes the selected real capture scope', async () => {
     const state = setup(), { previews } = state;
     state.settings.tagNotes.filters.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'islands' }];
-    const option = previews.options('tag').find(option => option.label.startsWith('islands ·'))!;
+    const option = previews.options('tag').find(option => option.label === 'islands')!;
     previews.select('tag', option.id);
     await expect(previews.scope('tag')).rejects.toThrow('does not match');
     expect(previews.options('tag')).toContainEqual(option);

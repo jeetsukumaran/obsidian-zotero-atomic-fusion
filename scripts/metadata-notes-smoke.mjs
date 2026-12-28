@@ -30,6 +30,11 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
   };
   const save = async () => { await editor().getByRole('button', { name: 'Save', exact: true }).click(); await expect(editor()).toHaveCount(0); };
+  const expectSeparated = async (first, second) => {
+    const [above, below] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+    // Leave room for both focused control outlines, not just nonoverlapping boxes.
+    expect(below.y - above.y - above.height).toBeGreaterThanOrEqual(8);
+  };
   const relation = (origin, destination) => row(`${origin} notes → ${destination} notes`);
   const frontmatter = async path => parse((await readFile(join(vault, path), 'utf8')).split('---\n')[1]);
   const exists = path => page.evaluate(path => !!window.app.vault.getAbstractFileByPath(path), path);
@@ -67,6 +72,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(ui.getByRole('button', { name: 'Use classifier preset', exact: true })).toHaveCount(0);
     await ui.evaluate(() => document.fonts.ready);
     await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true })).toBeEnabled();
+    await expect(row('Preview input').getByRole('status')).not.toContainText('My library');
+    expect(await ui.getByRole('combobox', { name: 'Preview input', exact: true }).locator('option').allTextContents()).not.toEqual(expect.arrayContaining([expect.stringContaining('My library')]));
     await expect(row('Base directory').getByLabel('Base directory result')).not.toBeEmpty();
     const layout = () => row('Creation method').evaluate(node => {
       const parents = [];
@@ -125,6 +132,30 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   ]);
   await row('Relationship link property names').scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
+  for (const kind of ['Tag', 'Collection']) {
+    await home(); await row(`${kind} notes`).click();
+    for (const field of ['Filename template', 'Title template']) for (const [width, zoom] of [[1300, 1], [780, 1.33]]) {
+      await ui.setViewportSize({ width, height: 900 });
+      await ui.evaluate(zoom => require('electron').webFrame.setZoomFactor(zoom), zoom);
+      await row(field).getByRole('button', { name: 'Edit', exact: true }).click();
+      const expression = editor().getByLabel('Expression type', { exact: true });
+      const source = editor().getByLabel('Template source', { exact: true });
+      const artifact = `${kind.toLowerCase()}-${field.replaceAll(' ', '-')}-spacing-${width}`;
+      await expression.focus();
+      await ui.screenshot({ path: join(artifacts, `${artifact}-expression.png`) });
+      await expectSeparated(expression, source);
+      await expression.selectOption('regex'); await expression.selectOption('template');
+      await source.focus();
+      await ui.screenshot({ path: join(artifacts, `${artifact}-source.png`) });
+      await expectSeparated(expression, source);
+      await source.selectOption('file');
+      await expectSeparated(source, editor().getByLabel('Template note path', { exact: true }));
+      await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+      await ui.evaluate(() => require('electron').webFrame.setZoomFactor(1));
+    }
+  }
+  await ui.setViewportSize({ width: 1300, height: 1000 });
+  checks.push('Tag and Collection filename/title editors separate Expression type, Template source, and file-path controls on opening and after mode changes, including focused controls at 133% zoom.');
   await verifyCreationMethods('Tag notes', 'tagNotes');
   await verifyCreationMethods('Collection notes', 'collectionNotes');
   checks.push('Tag and Collection creation methods default to Template, include visible relationship defaults between Properties and Input rules, keep native destination/body slots read-only, preserve focus and scroll on keyboard selection, and persist independent method settings.');
@@ -199,7 +230,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await ui.screenshot({ path: join(artifacts, 'tag-note-filename-narrow.png') });
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.setViewportSize({ width: 1300, height: 1000 });
-  await selectPreview(ui, 'evolution ·');
+  await selectPreview(ui, 'evolution');
   await expect(row('Matching rules and captures').getByLabel('Matching result')).toContainText('Does not match the regular expression.');
   await expect(row('Filename template').getByRole('status')).toContainText('does not match the rule');
   await selectPreview(ui, '~Concept > islands : supports');
@@ -469,7 +500,19 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       for (const other of ['baseDirectory', 'filename', 'title'].filter(other => other !== field)) {
         expect((await saved())[key][`${other}Expression`]).toEqual(prior[`${other}Expression`]);
       }
+      await ui.setViewportSize({ width: 780, height: 720 });
+      await ui.evaluate(() => require('electron').webFrame.setZoomFactor(1.33));
       await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
+      const bounds = await editor().evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom, width: innerWidth, height: innerHeight,
+          fits: node.scrollWidth <= node.clientWidth + 1 };
+      });
+      expect(bounds.x).toBeGreaterThanOrEqual(0); expect(bounds.right).toBeLessThanOrEqual(bounds.width + 1);
+      expect(bounds.y).toBeGreaterThanOrEqual(0); expect(bounds.bottom).toBeLessThanOrEqual(bounds.height + 1);
+      expect(bounds.fits).toBe(true);
+      await expect(editor().getByLabel('Predicted result', { exact: true })).toHaveText(expected);
+      await ui.screenshot({ path: join(artifacts, `${kind}-${field}-regex-opening.png`) });
       await editor().getByLabel('Expression type', { exact: true }).selectOption('template');
       await editor().getByLabel('Expression type', { exact: true }).selectOption('regex');
       await expect(editor().getByLabel('Regex pattern', { exact: true })).toHaveValue(pattern);
@@ -478,6 +521,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       await expect(editor().getByLabel('Expression type', { exact: true })).toHaveValue('template');
       await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
       expect((await saved())[key][`${field}Expression`].mode).toBe('regex');
+      await ui.evaluate(() => require('electron').webFrame.setZoomFactor(1));
+      await ui.setViewportSize({ width: 1300, height: 1000 });
     }
     await expect(row('Body template').getByLabel('Body template result')).toContainText(`# ${title}`);
     await row('Preview input').scrollIntoViewIfNeeded();
@@ -511,6 +556,6 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       await plugin.saveSettings();
     }, { id: pluginID, key, settings: before[key], relationships: before.noteRelationships });
   }
-  checks.push('Tag and Collection base directory, filename, and title regex modes independently validate, preview, persist, cancel, retain drafts, and create the exact previewed notes. Narrow editors and changing library records are covered.');
+  checks.push('Tag and Collection base directory, filename, and title regex modes independently validate, preview, persist, cancel, retain drafts, and create the exact previewed notes. Initial openings in a narrow window at 133% zoom and changing library records are covered.');
 
 }

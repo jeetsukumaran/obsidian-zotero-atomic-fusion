@@ -128,8 +128,10 @@ export class NotePreviewSession {
       label: `${referenceLabel(context.reference.title, context.zt.referenceKey)} · ${context.annotation.page ?? ''} · ${context.annotation.highlight || context.annotation.comment || context.zt.itemKey}` })));
     this.choices.set('comment', this.comments.map(context => ({ id: context.zt.stableID,
       label: `${referenceLabel(context.reference.title, context.zt.referenceKey)} · ${context.comment.title || context.zt.itemKey}` })));
-    for (const kind of ['tag', 'collection'] as const) this.choices.set(kind, this.metadata[kind === 'tag' ? 'tags' : 'collections'].map(node => ({ id: node.id,
-      label: `${kind === 'collection' ? stringValue((node.scope.collection as Record<string, unknown>).fullPathName) : node.name} · ${node.library.name || node.libraryIdentity}` })));
+    for (const kind of ['tag', 'collection'] as const) this.choices.set(kind, this.metadata[kind === 'tag' ? 'tags' : 'collections'].map(node => {
+      const name = kind === 'collection' ? stringValue((node.scope.collection as Record<string, unknown>).fullPathName) : node.name;
+      return { id: node.id, label: node.library.type === 'group' ? `${name} · ${node.library.name || node.libraryIdentity}` : name };
+    }));
     for (const kind of kinds) if (!this.selection(kind)) {
       const first = this.options(kind)[0];
       if (first) this.selected.set(kind, first.id); else this.selected.delete(kind);

@@ -2481,6 +2481,8 @@ SOFTWARE.
 .zaf-settings-editor .modal-content { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .zaf-settings-editor-fields { min-height: 0; overflow-y: auto; padding-right: 8px; }
 .zaf-settings-editor-fields .setting-item { flex-wrap: wrap; gap: 12px; }
+/* Conditional field wrappers must not collapse native first/last-row spacing. */
+.modal.zaf-settings-editor .zaf-settings-editor-fields .setting-item:not(.setting-item-heading):where(:not(.setting-group *)) { padding-block: var(--size-4-4); }
 .zaf-settings-editor-fields .setting-item-control { min-width: 0; }
 .zaf-settings-editor-fields input, .zaf-settings-editor-fields select { max-width: 100%; }
 .zaf-settings-editor-fields textarea { resize: vertical; }

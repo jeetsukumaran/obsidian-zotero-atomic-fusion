@@ -115,6 +115,24 @@ describe.each(['tag', 'collection'] as const)('%s note field expressions', kind 
 });
 
 describe('shared note replacement evaluation', () => {
+  it.each([
+    '~Foo bar > Foo bar foo :predicate',
+    '~Foo bar > Foo bar foo:mention',
+    '~Foo bar >   Foo bar foo   :predicate',
+    '~Foo bar > Foo bar foo',
+    '~Foo bar > Foo bar foo   ',
+  ])('consumes an optional predicate when extracting a tag name from %s', async input => {
+    expect(await evaluateNoteReplacement(input, regex('^.*>\\s*([^:]+?)\\s*(?::.*)?$', '$1'))).toBe('Foo bar foo');
+    const named = '^\\s*~\\s*(?<category>[^>]+?)\\s*>\\s*(?<name>[^:]+?)\\s*(?::.*)?$';
+    expect(await evaluateNoteReplacement(input, regex(named, '$<category>/$<name>'))).toBe('Foo bar/Foo bar foo');
+  });
+
+  it('preserves a predicate outside the matched portion of a tag name', async () => {
+    const input = '~Foo bar > Foo bar foo :predicate';
+    expect(await evaluateNoteReplacement(input, regex('^.*> ([^:]+)', '$1'))).toBe('Foo bar foo :predicate');
+    expect(await evaluateNoteReplacement(input, regex('^.*> ([^:])\\s*', '$1'))).toBe('Foo bar foo :predicate');
+  });
+
   it('preserves native replacement semantics and resets global and sticky state', async () => {
     for (const flags of ['', 'g', 'y', 'gy']) {
       const expression = regex('(?<letter>a)', '$<letter>-$1-$$-$&', flags);

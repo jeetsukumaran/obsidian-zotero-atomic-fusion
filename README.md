@@ -254,13 +254,13 @@ Regex mode transforms the raw `tag.name` for Tag notes or
 all parent names separated by `/`. Enter a JavaScript regex without `/`
 delimiters. Replacement strings support `$1`, `$2`, `$<name>`, `$&`, and `$$`
 for a literal dollar sign. Use `i` to ignore case and `g` to replace every match.
-Unmatched text remains unchanged; anchor with `^` and `$` when replacing the
-whole input. Replacement output is literal text, so Liquid expressions in that
-output are not evaluated.
+Only matched text is replaced: any unmatched prefix or suffix remains unchanged.
+Anchor with `^` and `$` when replacing the whole input. Replacement output is
+literal text, so Liquid expressions in that output are not evaluated.
 
 For the tag `~Subject > Network science :textbook`, choose Regular expression
 for all three fields and use the pattern
-`^~(?<category>[^ ]+) > (?<name>.+?) :.*$` with these replacements:
+`^\s*~\s*(?<category>[^>]+?)\s*>\s*(?<name>[^:]+?)\s*(?::.*)?$` with these replacements:
 
 | Field | Replacement | Result |
 | --- | --- | --- |
@@ -272,6 +272,14 @@ The note is written to `Topics/Subject/Network science.md`. For the collection
 path `Ecology/Island biogeography`, the pattern
 `^(?<category>[^/]+)/(?<name>.*)$` with the same replacements produces
 `Topics/Ecology/Island biogeography.md`, titled `Island biogeography`.
+
+The tag pattern also accepts multiword categories and an optional predicate.
+To keep only the name after the last `>` and before the first following `:`, use
+`^.*>\s*([^:]+?)\s*(?::.*)?$` with replacement `$1` and no flags. For example,
+`~Foo bar > Foo bar foo :predicate` becomes `Foo bar foo`. The final
+`(?::.*)?$` consumes the optional predicate; a pattern that stops before the
+colon leaves that suffix in the result. `[^:]+` matches one or more non-colon
+characters, whereas `[^:]` matches just one.
 
 Live previews use the selected library record and the same plan used for note
 creation and relationship links. Normal path validation and filename
