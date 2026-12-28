@@ -34,7 +34,7 @@ const frames = join(temporary, 'frames');
 const pluginID = 'zotero-atomic-fusion';
 const pluginDirectory = join(vault, '.obsidian/plugins', pluginID);
 await Promise.all([mkdir(pluginDirectory, { recursive: true }), mkdir(profile), mkdir(staged), mkdir(frames)]);
-await build({ stdin: { contents: "export { defaultSettings } from './src/defaults'; export { metadataNotePreset } from './src/metadata-note-settings';", resolveDir: process.cwd() },
+await build({ stdin: { contents: "export { defaultSettings } from './src/defaults';", resolveDir: process.cwd() },
   outfile: join(temporary, 'defaults.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [{ name: 'capture-workers', setup(builder) {
     builder.onResolve({ filter: /\?worker$/ }, args => ({ path: resolve(args.resolveDir, args.path.slice(0, -7)), namespace: 'worker' }));
     builder.onLoad({ filter: /.*/, namespace: 'worker' }, async args => {
@@ -42,7 +42,7 @@ await build({ stdin: { contents: "export { defaultSettings } from './src/default
       return { contents: result.outputFiles[0].text, loader: 'text' };
     });
   } }] });
-const { defaultSettings, metadataNotePreset } = createRequire(import.meta.url)(join(temporary, 'defaults.cjs'));
+const { defaultSettings } = createRequire(import.meta.url)(join(temporary, 'defaults.cjs'));
 const settings = defaultSettings();
 const referenceCount = records.filter(record => !record.data.parentItem && record.data.itemType !== 'annotation').length;
 const server = createServer((request, response) => {
@@ -96,10 +96,13 @@ settings.tagWorkbenchColumns[0].widthPreference = 'long';
 settings.tagWorkbenchColumns[0].wrap = true;
 settings.headingTemplate = "{% if annotation.tags.list.size > 0 %}{{ annotation.tags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
 settings.properties = settings.properties.filter(property => ['reference-citation-note', 'annotation-key', 'annotation-page-label'].includes(property.name));
-settings.tagNotes = metadataNotePreset('classifier');
-settings.tagNotes.baseDirectory = 'Concepts';
-settings.tagNotes.expression.pattern = '^~(?<class>Concept) > (?<name>.+?)(?: : (?<predicate>.*))?$';
-settings.tagNotes.filenameTemplate = '{{ match.groups.name | strip | sanitizeFilepath }}';
+Object.assign(settings.tagNotes, {
+  baseDirectory: 'Concepts', filenameTemplate: '{{ match.groups.name | strip | sanitizeFilepath }}',
+  titleTemplate: '{{ match.groups.name | strip }}',
+  expression: { mode: 'regex', input: 'name', pattern: '^~(?<class>Concept) > (?<name>.+?)(?: : (?<predicate>.*))?$', flags: '', replacements: [] },
+  properties: [{ name: 'title', type: 'text', template: '{{ tagNote.title }}', ifExists: 'overwrite' },
+    { name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' }],
+});
 settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag').forwardProperty = 'concepts';
 for (const asset of ['main.js', 'manifest.json', 'styles.css']) await cp(join('dist', pluginID, asset), join(pluginDirectory, asset));
 await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify(settings));

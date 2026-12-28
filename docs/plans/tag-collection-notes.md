@@ -2,7 +2,7 @@
 
 This design replaces shared link profiles. The owner approved implementation
 after reviewing the relationship table, three independent controls, no recursive
-creation, classifier naming, and the `reference-tag-notes` and
+creation, custom capture naming, and the `reference-tag-notes` and
 `reference-collection-notes` property names.
 
 ## Scope and settled behavior
@@ -12,8 +12,19 @@ creation, classifier naming, and the `reference-tag-notes` and
   Notes group, which retains Citation, Comment, Annotation, Compilation, and
   Images and attachments settings. Tag and Collection templates independently
   define their folder, filename, title, body, and properties.
-- Template is the default. Typed Note Workflows remains available, including
-  native creation and type mapping. Template creation can assign a type.
+- Template and Typed note are mutually exclusive creation tabs, with Template
+  selected by default. The selected method persists while each method retains
+  its settings. Template shows base directory, filename, and body. Typed note
+  shows native creation and type mapping settings; Typed Note Workflows owns its
+  path and initial body. Template creation can assign a type when the integration
+  is installed. Title, properties, matching rules, and mapping filters are common.
+- Tag and Collection mapping filters use the same text/regex predicates as
+  Global filters. Inclusion and exclusion sets are independently enabled: any
+  inclusion match admits a name, then any exclusion match rejects it; empty
+  inclusions allow all. Filters run before capture extraction for both creation
+  methods and leave workbench records intact. Tags expose their raw name;
+  Collections expose name, full path, and key. Custom capture examples use
+  ordinary matching settings.
 - Relationship link property names defines 23 directed relationships. Each has
   forward-link creation/update, missing-destination creation, and backlink
   creation/update switches, all initially enabled. Property names and display
@@ -59,6 +70,14 @@ template reads. It no longer discovers or loads shared profiles.
 
 ## Verification
 
+The creation-tab and mapping-filter revision passes all 749 unit tests, source
+and CSS lint, type checking, query-engine checks, and the production build.
+Isolated Obsidian checks cover both creation tabs, keyboard navigation, retained
+settings, invalid-filter recovery, direct and linked mapping exclusions, and
+the real Typed Note Workflows integration. Screenshots of both tabs and the
+mapping filters were inspected. The README HTML build also passes.
+
+The original architecture implementation was verified as follows.
 The pre-change `npm run check` passed. The final check also passed on Node
 26.15.1: source/CSS lint, lint regression checks, type checking, all 743 unit
 tests, query-engine checks, and the production build. The final log is
@@ -77,7 +96,9 @@ Tag → Citation creation, all independent switches, existing body preservation,
 same-target conflicts, literal capture values, stable library identity,
 operation overrides, native creation, manual links, and compilation contexts.
 UI checks use the real settings and generation dialogs and inspect actual
-generated Markdown. Settings checks verify the three Metadata pages belong to
+generated Markdown. Settings checks verify method tabs, persistence, keyboard
+navigation, mapping-filter editing, and filtered note creation. They also verify
+the three Metadata pages belong to
 their own group, rather than Notes, and capture the Metadata group on the home
 screen. Passing helper tests alone is insufficient.
 

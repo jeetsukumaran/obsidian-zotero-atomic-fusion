@@ -186,15 +186,17 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 ## Tag and Collection notes
 
 Each Zotero keyword tag and collection can have a corresponding Obsidian note.
-**Metadata → Tag notes** and **Metadata → Collection notes** provide the same creation controls as the
-other note types: base directory, filename, title, body, and properties. Liquid
-fields can use inline text or Markdown template files in the vault. The defaults
-use `Sources/Tags` and `Sources/Collections`.
+**Metadata → Tag notes** and **Metadata → Collection notes** each have two creation
+tabs. **Template**, selected by default, shows the base directory, filename, and
+body settings. Liquid fields can use inline text or Markdown template files in
+the vault; default folders are `Sources/Tags` and `Sources/Collections`.
+**Typed note** shows the Typed Note Workflows settings, whose native creation API
+supplies the destination and initial body. The selected tab is saved as the
+creation method. Switching tabs retains each method's settings.
 
-Choose **Template** to use these fields. **Typed note** retains the Typed Note
-Workflows integration: its native creation API supplies the path and initial
-content, after which configured properties and relationships are applied.
-Template is the default.
+Title, properties, matching rules, and mapping filters apply to both methods.
+When Typed Note Workflows is installed, Template can also **Assign note type**
+while retaining its own path and body.
 
 Tag identity includes its library and exact Zotero name. Collection identity
 includes its library and collection key. Templates can map several tag names to
@@ -208,10 +210,31 @@ inherit Reference data from an arbitrarily chosen member. A relationship with a
 particular Citation, Annotation, or Comment note provides that record's context
 for its link property and display title.
 
-### Classifier tags
+### Mapping filters
 
-The classifier preset interprets `~<class> > <name> : <predicate>`, with an
-optional predicate. For `~Concept > islands : supports`, use:
+Each note type's **Mapping filters** page has independently enabled inclusion
+and exclusion sets. An empty inclusion set allows every name. Otherwise, any
+inclusion match admits it, then any exclusion match removes it. These filters
+control note mappings while keeping the Zotero records visible in workbenches.
+
+Rules use the same predicates as Global filters, with case-sensitive text or
+`/regex/flags` values. Tag rules match the raw tag name. Collection rules can
+match the name, full collection path, or collection key. For example, include
+tag names containing `/^~(Concept|Method) >/i`, then exclude names containing
+`private`. Mapping filters run before capture extraction and apply to previews,
+direct creation, and related-note creation.
+
+### Custom tag captures
+
+To interpret `~<class> > <name> : <predicate>` with an optional predicate, open
+**Matching rules and captures**, choose **Regular expression** and **Name**, and
+enter this pattern with no flags:
+
+```regex
+^\s*~\s*(?<class>[^>]*[^\s>])\s*>\s*(?<name>\S(?:.*?\S)?)(?:\s+:\s+(?<predicate>.*))?\s*$
+```
+
+For a raw tag such as `~Concept > islands : supports`, configure:
 
 | Setting | Value |
 | --- | --- |
@@ -220,7 +243,7 @@ optional predicate. For `~Concept > islands : supports`, use:
 | Title template | `{{ match.groups.name | strip }}` |
 | Body template | `# {{ tagNote.title }}` |
 | `title` property | Text: `{{ tagNote.title }}` |
-| `aliases` property | List: `{{ tagNote.title }}` |
+| `aliases` property | List: `{{ tagNote.title }}`; add value if not already listed |
 
 The result is `Classifiers/Concept/islands.md`, titled `islands`. A matching
 expression can expose `match.groups`, indexed `match.captures`, and named

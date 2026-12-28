@@ -7,20 +7,14 @@ export interface NoteMatch {
 }
 export interface NoteExpressionInput {
   values: { name: string; fullPathName?: string }[];
-  inclusionPatterns: string[];
-  exclusionPatterns: string[];
   expression: NoteExpression;
 }
 
 /** Called in the cancellable worker; replacement results remain data for Liquid. */
 export function evaluateNoteExpression(input: NoteExpressionInput): (NoteMatch | null)[] {
-  const inclusions = input.inclusionPatterns.filter(pattern => pattern.trim()).map(pattern => new RegExp(pattern));
-  const exclusions = input.exclusionPatterns.filter(pattern => pattern.trim()).map(pattern => new RegExp(pattern));
   const expression = input.expression;
   const regex = expression.mode === 'regex' ? new RegExp(expression.pattern, expression.flags) : undefined;
   return input.values.map(value => {
-    const filterText = value.fullPathName ?? value.name;
-    if (inclusions.length && !inclusions.some(pattern => pattern.test(filterText)) || exclusions.some(pattern => pattern.test(filterText))) return null;
     if (!regex) return { groups: {}, captures: [], values: {} };
     const text = expression.input === 'fullPathName' ? value.fullPathName ?? value.name : value.name;
     regex.lastIndex = 0;

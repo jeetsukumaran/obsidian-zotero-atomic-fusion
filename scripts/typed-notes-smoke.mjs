@@ -37,19 +37,33 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   await ui.setViewportSize({ width: 1300, height: 1000 });
   const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) }).last();
   const editor = () => ui.locator('.zaf-settings-editor:visible').last();
+  const templateTab = ui.getByRole('tab', { name: 'Template', exact: true });
+  const typedTab = ui.getByRole('tab', { name: 'Typed note', exact: true });
   await row('Tag notes').click();
-  await expect(row('Creation method').getByRole('combobox')).toHaveValue('template');
+  await expect(templateTab).toHaveAttribute('aria-selected', 'true');
+  await expect(row('Typed note settings')).toHaveCount(0);
+  await expect(row('Assign note type').getByRole('combobox')).toHaveValue('');
+  await typedTab.click();
+  await expect(typedTab).toHaveAttribute('aria-selected', 'true');
+  for (const name of ['Base directory', 'Filename template', 'Body template', 'Assign note type']) await expect(row(name)).toHaveCount(0);
   await row('Typed note settings').getByRole('button', { name: 'Edit', exact: true }).click();
   await editor().getByLabel('Note type', { exact: true }).selectOption('topic');
   await editor().getByRole('button', { name: 'Save', exact: true }).click();
-  await row('Creation method').getByRole('combobox').selectOption('typed-note-workflows');
+  await templateTab.click();
+  await expect(templateTab).toHaveAttribute('aria-selected', 'true');
+  await expect(row('Assign note type').getByRole('combobox')).toHaveValue('topic');
+  for (const name of ['Base directory', 'Filename template', 'Body template']) await expect(row(name)).toBeVisible();
+  await typedTab.click();
+  await row('Typed note settings').getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor().getByLabel('Note type', { exact: true })).toHaveValue('topic');
+  await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await row('Title template').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Predicted result')).toContainText('Typed/island biogeography.md');
   expect(await page.evaluate(() => window.nativeCreationCalls)).toBe(0);
   await ui.screenshot({ path: join(artifacts, 'typed-tag-note-preview.png') });
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
-  checks.push('With real Typed Note Workflows installed, Tag notes default to Template; the native title preview resolves its path without creating notes.');
+  checks.push('With real Typed Note Workflows installed, Tag notes default to Template, retain type selection across mutually exclusive creation tabs, expose optional type assignment in Template, and preview native destinations without creating notes.');
 
   const generate = async () => {
     await page.evaluate(id => {
@@ -64,6 +78,15 @@ export async function verifyTypedNotes({ page, context, pluginID, vault, artifac
   };
   const text = path => readFile(join(vault, path), 'utf8');
   const fm = async path => parse((await text(path)).split('---\n')[1]);
+  await page.evaluate(id => {
+    window.app.plugins.plugins[id].settings.tagNotes.filters.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'theory' }];
+  }, pluginID);
+  await generate();
+  expect(await page.evaluate(() => !!window.app.vault.getAbstractFileByPath('Typed/theory.md'))).toBe(false);
+  expect(await page.evaluate(() => window.nativeCreationCalls)).toBe(0);
+  expect((await fm('Annotations/ANNOT001.md'))['reference-tag-notes'] ?? []).toEqual([]);
+  await page.evaluate(id => { window.app.plugins.plugins[id].settings.tagNotes.filters.exclusions.enabled = false; }, pluginID);
+  checks.push('Mapping exclusions apply before native Tag creation and links; disabling that set allows the same input.');
   await generate();
   expect(await fm('Typed/theory.md')).toMatchObject({ title: 'theory', ready: false, 'content-type': 'topic', 'reference-annotations': ['[[Annotations/ANNOT001]]'] });
   expect((await fm('Annotations/ANNOT001.md'))['reference-tag-notes']).toEqual(['[[Typed/theory]]']);

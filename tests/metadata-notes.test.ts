@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { buildMetadataNodes, MetadataNotes } from '../src/metadata-notes';
-import { defaultMetadataNoteSettings, metadataNotePreset } from '../src/metadata-note-settings';
+import { defaultMetadataNoteSettings, validateMetadataNoteSettings } from '../src/metadata-note-settings';
 import { parseNote } from '../src/note';
+import { NoteOperations } from '../src/note-operations';
+import { defaultNoteRelationships } from '../src/note-relationships';
 import { PropertyProcessing } from '../src/property-processing';
 import { Templates } from '../src/templates';
 import { libraryKey, type Settings } from '../src/types';
@@ -21,15 +23,98 @@ function classifier(settings: Settings) {
   return buildMetadataNodes(catalog, settings).tags.filter(node => node.name.startsWith('~'));
 }
 
+function classifierSettings() {
+  const settings = defaultMetadataNoteSettings('tag');
+  settings.baseDirectory = 'Classifiers';
+  settings.expression = { mode: 'regex', input: 'name',
+    pattern: '^\\s*~\\s*(?<class>[^>]*[^\\s>])\\s*>\\s*(?<name>\\S(?:.*?\\S)?)(?:\\s+:\\s+(?<predicate>.*))?\\s*$', flags: '', replacements: [] };
+  settings.filenameTemplate = '{{ match.groups.class | strip | sanitizeFilepath }}/{{ match.groups.name | strip | sanitizeFilepath }}';
+  settings.titleTemplate = '{{ match.groups.name | strip }}';
+  settings.properties.push({ name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' });
+  return settings;
+}
+
 describe('first-class metadata notes', () => {
   it('loads independent Template defaults and only current settings fields', () => {
     const defaults = defaultSettings();
     expect(defaults.tagNotes.creationMode).toBe('template');
     expect(defaults.collectionNotes.creationMode).toBe('template');
     expect(defaults.tagNotes).not.toBe(defaults.collectionNotes);
+    expect(defaults.tagNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
+    expect(defaults.tagNotes.filters).not.toBe(defaults.collectionNotes.filters);
     const loaded = loadSettings({ tagNotes: { ...defaultMetadataNoteSettings('tag'), baseDirectory: 'Topics' } });
     expect(loaded.tagNotes.baseDirectory).toBe('Topics');
     expect(loaded.collectionNotes.baseDirectory).toBe('Sources/Collections');
+  });
+
+  it('applies Tag mapping inclusion OR, exclusion priority, regex flags, and disabled sets to raw names', async () => {
+    const state = setup(), nodes = buildMetadataNodes(state.catalog, state.settings).tags;
+    const islands = nodes.find(node => node.name === 'islands')!, theory = nodes.find(node => node.name === 'theory')!;
+    state.settings.tagNotes.titleTemplate = 'Rendered title';
+    const filters = state.settings.tagNotes.filters;
+    filters.inclusions.rules = [{ field: 'tag', predicate: 'equals', value: '/ISLANDS/gi' }, { field: 'tag', predicate: 'equals', value: 'theory' }];
+    filters.exclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/THEORY/i' }];
+    expect(await state.notes.plan(islands)).toMatchObject({ title: 'Rendered title' });
+    expect(await state.notes.plan(islands)).toBeDefined();
+    expect(await state.notes.plan(theory)).toBeUndefined();
+    filters.exclusions.enabled = false;
+    expect(await state.notes.plan(theory)).toBeDefined();
+    filters.inclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'unmatched' }];
+    expect(await state.notes.plan(islands)).toBeUndefined();
+    filters.inclusions.rules = [];
+    expect(await state.notes.plan(islands)).toBeDefined();
+    filters.inclusions.enabled = false;
+    filters.inclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/[/' }];
+    expect(await state.notes.plan(theory)).toBeDefined();
+    expect(state.vault.writes).toBe(0);
+  });
+
+  it('filters Collection mappings by leaf name, full path, and stable key', async () => {
+    const state = setup(), nodes = buildMetadataNodes(state.catalog, state.settings).collections;
+    const parent = nodes.find(node => node.key === 'COLLECT1')!, child = nodes.find(node => node.key === 'COLLECT2')!;
+    const filters = state.settings.collectionNotes.filters;
+    filters.inclusions.rules = [{ field: 'fullPathName', predicate: 'starts-with', value: '/ecology\\//i' }];
+    expect(await state.notes.plan(parent)).toBeUndefined();
+    expect(await state.notes.plan(child)).toBeDefined();
+    filters.inclusions.rules.push({ field: 'name', predicate: 'equals', value: 'Ecology' });
+    filters.exclusions.rules = [{ field: 'key', predicate: 'equals', value: 'COLLECT2' }];
+    expect(await state.notes.plan(parent)).toBeDefined();
+    expect(await state.notes.plan(child)).toBeUndefined();
+    filters.exclusions.enabled = false;
+    expect(await state.notes.plan(child)).toBeDefined();
+  });
+
+  it.each(['tag', 'collection'] as const)('filters explicit %s roots and relationship destinations without removing catalog records', async kind => {
+    const state = setup(), index = buildMetadataNodes(state.catalog, state.settings);
+    const node = kind === 'tag' ? index.tags.find(node => node.name === 'islands')! : index.collections.find(node => node.key === 'COLLECT2')!;
+    const settings = state.settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
+    settings.filters.exclusions.rules = [{ field: kind === 'tag' ? 'tag' : 'name', predicate: 'is-not-empty', value: '' }];
+    settings.bodySource = 'file'; settings.bodyTemplatePath = 'Missing excluded template.md';
+    state.settings.noteRelationships = defaultNoteRelationships().map(row => {
+      const enabled = row.origin === 'citation' && row.destination === kind;
+      return { ...row, forwardLink: enabled, createDestination: enabled, backlink: enabled };
+    });
+    const operation = new NoteOperations(state.vault, state.settings, state.catalog);
+    const excluded = await operation.execute([{ kind, id: node.id }]);
+    expect(excluded).toMatchObject({ skipped: 1, notes: [], errors: [] });
+    const dependent = await operation.execute([{ kind: 'citation', context: state.catalog.references[0]! }]);
+    expect(dependent.errors).toEqual([]);
+    expect(dependent.notes.map(note => note.kind)).toEqual(['citation']);
+    expect(parseNote(await state.vault.read(dependent.notes[0]!.path)).document.toJS())
+      .not.toHaveProperty(kind === 'tag' ? 'reference-tag-notes' : 'reference-collection-notes');
+    expect(buildMetadataNodes(state.catalog, state.settings)).toEqual(index);
+  });
+
+  it('validates active mapping rules with the global matcher and rejects unsupported fields', () => {
+    const settings = defaultMetadataNoteSettings('tag');
+    settings.filters.inclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/[/' }];
+    expect(() => validateMetadataNoteSettings(settings, 'tag')).toThrow('Invalid filter regex');
+    settings.filters.inclusions.rules = [{ field: 'type', predicate: 'equals', value: '1' }];
+    expect(() => validateMetadataNoteSettings(settings, 'tag')).toThrow('Tag note filters use tag');
+    expect(() => loadSettings({ collectionNotes: { ...defaultMetadataNoteSettings('collection'), filters: settings.filters } }))
+      .toThrow('Collection note filters use name, fullPathName, key');
+    settings.filters.inclusions.enabled = false;
+    expect(() => validateMetadataNoteSettings(settings, 'tag')).not.toThrow();
   });
 
   it('uses exact tag strings and stable local library identities', () => {
@@ -59,7 +144,7 @@ describe('first-class metadata notes', () => {
   });
 
   it('maps classifier tags to one path while preserving each raw tag and match', async () => {
-    const state = setup(); state.settings.tagNotes = metadataNotePreset('classifier');
+    const state = setup(); state.settings.tagNotes = classifierSettings();
     state.settings.tagNotes.properties.push({ name: 'predicates', type: 'list', template: '{{ match.groups.predicate }}', ifExists: 'append' });
     const nodes = classifier(state.settings), plans = await Promise.all(nodes.map(node => state.notes.plan(node)));
     expect(plans.map(plan => plan!.path)).toEqual(['Classifiers/Concept/islands.md', 'Classifiers/Concept/islands.md']);
@@ -73,7 +158,7 @@ describe('first-class metadata notes', () => {
   });
 
   it('keeps Tag and Collection captures independently accessible in a combined relationship scope', async () => {
-    const state = setup(); state.settings.tagNotes = metadataNotePreset('classifier');
+    const state = setup(); state.settings.tagNotes = classifierSettings();
     state.settings.collectionNotes.expression = { mode: 'regex', input: 'fullPathName', pattern: '^(?<parent>[^/]+)/(?<name>.+)$', flags: '', replacements: [] };
     const tag = (await state.notes.plan(classifier(state.settings)[0]!))!;
     const collection = (await state.notes.plan(buildMetadataNodes(state.catalog, state.settings).collections[1]!))!;
@@ -119,7 +204,7 @@ describe('first-class metadata notes', () => {
   });
 
   it.each(['title', 'body', 'property'] as const)('rejects divergent %s values before a shared destination is written', async field => {
-    const state = setup(); state.settings.tagNotes = metadataNotePreset('classifier');
+    const state = setup(); state.settings.tagNotes = classifierSettings();
     if (field === 'title') state.settings.tagNotes.titleTemplate = '{{ match.groups.predicate }}';
     if (field === 'body') state.settings.tagNotes.bodyTemplate = '{{ match.groups.predicate }}';
     if (field === 'property') state.settings.tagNotes.properties.push({ name: 'predicate', type: 'text', template: '{{ match.groups.predicate }}' });

@@ -22,9 +22,10 @@ export function hasActiveGlobalFilters(settings: GlobalFilters): boolean {
 
 type Matcher = (values: string[]) => boolean;
 
-export function compileFilterRule(rule: FilterRule, kind: FilterTarget): Matcher {
+export function compileFilterRule(rule: FilterRule, kind: FilterTarget | 'collections'): Matcher {
   if (!/^[A-Za-z][\w]*(?:\.[A-Za-z][\w]*)*$/.test(rule.field)) throw new Error('Enter a field name, such as title, tags.tag, or annotationColor.');
   if (kind === 'tags' && !['tag', 'type'].includes(rule.field)) throw new Error('Tag filters use the tag or type field.');
+  if (kind === 'collections' && !['name', 'fullPathName', 'key'].includes(rule.field)) throw new Error('Collection filters use the name, fullPathName, or key field.');
   if (rule.field === 'annotationColor') {
     if (kind !== 'annotations' || !Object.hasOwn(COLOR_PREDICATES, rule.predicate) || !Array.isArray(rule.value)
       || !rule.value.length || rule.value.some(color => !/^#[0-9a-f]{6}$/i.test(color))) throw new Error('Choose one or more annotation colors and a color predicate.');

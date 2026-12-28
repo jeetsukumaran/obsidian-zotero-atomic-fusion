@@ -1,7 +1,13 @@
+import { compileFilterRule } from './filters';
 import { validateProperty, validatePropertyUpdate } from './properties';
-import { isObject, type NotePropertyRule, type TemplateSource } from './types';
+import { isObject, type NotePropertyRule, type TargetFilters, type TemplateSource } from './types';
 
 export type MetadataNoteKind = 'tag' | 'collection';
+
+export const METADATA_NOTE_FILTER_FIELDS: Record<MetadataNoteKind, Record<string, string>> = {
+  tag: { tag: 'Tag name' },
+  collection: { name: 'Collection name', fullPathName: 'Full collection path', key: 'Collection key' },
+};
 
 export interface NoteExpression {
   mode: 'template' | 'regex';
@@ -12,6 +18,7 @@ export interface NoteExpression {
 }
 
 export interface MetadataNoteSettings {
+  filters: TargetFilters;
   creationMode: 'template' | 'typed-note-workflows';
   baseDirectory: string;
   filenameSource: TemplateSource;
@@ -37,6 +44,7 @@ export interface MetadataNoteSettings {
 export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNoteSettings {
   const note = kind === 'tag' ? 'tagNote' : 'collectionNote';
   return {
+    filters: { inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } },
     creationMode: 'template', baseDirectory: kind === 'tag' ? 'Sources/Tags' : 'Sources/Collections',
     filenameSource: 'inline', filenameTemplate: kind === 'tag' ? '{{ tag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}',
     filenameTemplatePath: '', filenameAutoSanitize: true,
@@ -46,22 +54,6 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
     expression: { mode: 'template', input: kind === 'collection' ? 'fullPathName' : 'name', pattern: '', flags: '', replacements: [] },
     noteType: '', typeSource: 'fixed', typeMappings: '', typeMappingPath: '', preserveUnmanagedFields: true,
   };
-}
-
-export function metadataNotePreset(kind: 'classifier' | 'plain-tag' | 'hierarchical-tag' | 'collection'): MetadataNoteSettings {
-  const settings = defaultMetadataNoteSettings(kind === 'collection' ? 'collection' : 'tag');
-  if (kind === 'classifier') {
-    settings.baseDirectory = 'Classifiers';
-    settings.expression = { mode: 'regex', input: 'name',
-      pattern: '^\\s*~\\s*(?<class>[^>]*[^\\s>])\\s*>\\s*(?<name>\\S(?:.*?\\S)?)(?:\\s+:\\s+(?<predicate>.*))?\\s*$', flags: '', replacements: [] };
-    settings.filenameTemplate = '{{ match.groups.class | strip | sanitizeFilepath }}/{{ match.groups.name | strip | sanitizeFilepath }}';
-    settings.titleTemplate = '{{ match.groups.name | strip }}';
-    settings.properties.push({ name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' });
-  } else if (kind === 'hierarchical-tag') {
-    settings.filenameTemplate = "{% assign parts = tag.name | split: '/' %}{% for part in parts %}{{ part | strip | sanitizeFilepath }}{% unless forloop.last %}/{% endunless %}{% endfor %}";
-    settings.titleTemplate = "{{ tag.name | split: '/' | last | strip }}";
-  }
-  return settings;
 }
 
 export function validateMetadataNoteProperty(property: NotePropertyRule): void {
@@ -77,11 +69,30 @@ export function loadMetadataNoteSettings(value: unknown, kind: MetadataNoteKind)
   const result = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, value[key] ?? fallback])) as unknown as MetadataNoteSettings;
   const expression = isObject(value.expression) ? value.expression : {};
   result.expression = { ...defaults.expression, ...expression };
-  validateMetadataNoteSettings(result);
+  validateMetadataNoteSettings(result, kind);
   return structuredClone(result);
 }
 
-export function validateMetadataNoteSettings(settings: MetadataNoteSettings): void {
+/** Mapping filters retain the global predicate and inclusion/exclusion semantics. */
+export function compileMetadataNoteFilters(filters: TargetFilters, kind: MetadataNoteKind): (fields: Record<string, string>) => boolean {
+  if (!isObject(filters)) throw new Error('Metadata note filters must contain inclusion and exclusion sets.');
+  const compile = (mode: 'inclusions' | 'exclusions') => {
+    const set = filters[mode];
+    if (!isObject(set) || typeof set.enabled !== 'boolean' || !Array.isArray(set.rules)) throw new Error('Metadata note filter sets require an enabled switch and a list of rules.');
+    return set.enabled ? set.rules.map(rule => {
+      if (!isObject(rule) || typeof rule.field !== 'string' || !Object.hasOwn(METADATA_NOTE_FILTER_FIELDS[kind], rule.field)) {
+        throw new Error(`${kind === 'tag' ? 'Tag' : 'Collection'} note filters use ${Object.keys(METADATA_NOTE_FILTER_FIELDS[kind]).join(', ')} fields.`);
+      }
+      return { field: rule.field, match: compileFilterRule(rule, kind === 'tag' ? 'tags' : 'collections') };
+    }) : [];
+  };
+  const inclusions = compile('inclusions'), exclusions = compile('exclusions');
+  const matches = (rule: (typeof inclusions)[number], fields: Record<string, string>) => rule.match(Object.hasOwn(fields, rule.field) ? [fields[rule.field]!] : []);
+  return fields => (!inclusions.length || inclusions.some(rule => matches(rule, fields))) && !exclusions.some(rule => matches(rule, fields));
+}
+
+export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kind: MetadataNoteKind): void {
+  compileMetadataNoteFilters(settings.filters, kind);
   if (!['template', 'typed-note-workflows'].includes(settings.creationMode)) throw new Error('Choose a metadata note creation method.');
   if (!['fixed', 'inline', 'file'].includes(settings.typeSource)) throw new Error('Choose a note type source.');
   for (const field of ['baseDirectory', 'filenameTemplate', 'filenameTemplatePath', 'titleTemplate', 'titleTemplatePath', 'bodyTemplate', 'bodyTemplatePath', 'noteType', 'typeMappings', 'typeMappingPath'] as const) {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { App } from 'obsidian';
 import { defaultSettings } from '../src/defaults';
 import { buildMetadataNodes, MetadataNotes } from '../src/metadata-notes';
-import { defaultMetadataNoteSettings, metadataNotePreset } from '../src/metadata-note-settings';
+import { defaultMetadataNoteSettings } from '../src/metadata-note-settings';
 import { parseNote } from '../src/note';
 import { PropertyProcessing } from '../src/property-processing';
 import { Templates } from '../src/templates';
@@ -30,6 +30,15 @@ function setup() {
 }
 
 describe('Typed Note Workflows metadata-note creation', () => {
+  it('filters metadata mappings before native preparation or unmatched-type prompts', async () => {
+    const state = setup(); state.settings.tagNotes.typeSource = 'inline';
+    state.settings.tagNotes.filters.exclusions.rules = [{ field: 'tag', predicate: 'is-not-empty', value: '' }];
+    expect(await state.notes.plan(state.nodes[0]!)).toBeUndefined();
+    expect(state.client.prepareNote).not.toHaveBeenCalled();
+    expect(state.integration.chooseUnmatched).not.toHaveBeenCalled();
+    expect(state.vault.writes).toBe(0);
+  });
+
   it('prepares the native destination without writes, then retains native content and adds configured properties', async () => {
     const state = setup(), plan = (await state.notes.plan(state.nodes[0]!))!;
     expect(plan.path).toBe('Native/islands.md');
@@ -134,7 +143,11 @@ describe('Typed Note Workflows metadata-note creation', () => {
   });
 
   it('uses extracted classifier title when native rules own the destination', async () => {
-    const state = setup(); state.settings.tagNotes = { ...metadataNotePreset('classifier'), creationMode: 'typed-note-workflows', noteType: 'Concept' };
+    const state = setup();
+    state.settings.tagNotes.expression = { mode: 'regex', input: 'name',
+      pattern: '^~(?<class>[^>]+) > (?<name>.+) : (?<predicate>.+)$', flags: '', replacements: [] };
+    state.settings.tagNotes.titleTemplate = '{{ match.groups.name }}';
+    state.settings.tagNotes.properties.push({ name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' });
     const node = { ...state.nodes[0]!, name: '~Concept > islands : supports', scope: { tag: { name: '~Concept > islands : supports' } } };
     const plan = (await state.notes.plan(node))!;
     expect(plan.path).toBe('Native/islands.md');

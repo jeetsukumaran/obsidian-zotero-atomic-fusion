@@ -2,7 +2,7 @@ import { buildTagRecords } from './workbench/tags';
 import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
 import { evaluateNoteMatches } from './note-expression-evaluator';
-import { validateMetadataNoteSettings, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
+import { compileMetadataNoteFilters, validateMetadataNoteSettings, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
 import { parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
@@ -143,10 +143,13 @@ export class MetadataNotes {
     this.checkCancelled(signal);
     const settings = structuredClone(this.settings[node.kind === 'tag' ? 'tagNotes' : 'collectionNotes']);
     const maxFilenameLength = this.settings.maxFilenameLength;
-    validateMetadataNoteSettings(settings);
+    validateMetadataNoteSettings(settings, node.kind);
     const collection = isObject(node.scope.collection) ? node.scope.collection : undefined;
+    const filterFields: Record<string, string> = node.kind === 'tag' ? { tag: node.name }
+      : { name: node.name, fullPathName: stringValue(collection?.fullPathName), key: node.key ?? '' };
+    if (!compileMetadataNoteFilters(settings.filters, node.kind)(filterFields)) return undefined;
     const [match] = await evaluateNoteMatches({ values: [{ name: node.name, fullPathName: stringValue(collection?.fullPathName) || undefined }],
-      inclusionPatterns: [], exclusionPatterns: [], expression: settings.expression }, signal);
+      expression: settings.expression }, signal);
     if (!match) return undefined;
     const rawFields = node.scope[node.kind];
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
