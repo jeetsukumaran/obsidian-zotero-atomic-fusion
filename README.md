@@ -153,7 +153,7 @@ Install through Obsidian's [community plugins](https://obsidian.md/help/communit
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 
-To carry classifications into the vault, configure **Notes → Tag notes** and **Collection notes**. Their filename, title, body, and property templates apply wherever those notes are created. **Metadata property link names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
+To carry classifications into the vault, open the **Metadata** settings group. It contains **Tag notes**, **Collection notes**, and **Relationship link property names**. Tag and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
 
 ## Default note locations
 
@@ -186,7 +186,7 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 ## Tag and Collection notes
 
 Each Zotero keyword tag and collection can have a corresponding Obsidian note.
-**Tag notes** and **Collection notes** provide the same creation controls as the
+**Metadata → Tag notes** and **Metadata → Collection notes** provide the same creation controls as the
 other note types: base directory, filename, title, body, and properties. Liquid
 fields can use inline text or Markdown template files in the vault. The defaults
 use `Sources/Tags` and `Sources/Collections`.
@@ -249,7 +249,10 @@ reference-annotations:
   - "[[Sources/Notes/macarthur1967/Island area|supports (macarthur1967)]]"
 ```
 
-### Metadata property link names
+### Relationship link property names
+
+Open **Metadata → Relationship link property names** to configure links between
+note types. These settings apply to all note creation actions.
 
 Every relationship has three independent switches, all enabled by default:
 

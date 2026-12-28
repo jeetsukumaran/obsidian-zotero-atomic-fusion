@@ -27,7 +27,19 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const exists = path => page.evaluate(path => !!window.app.vault.getAbstractFileByPath(path), path);
 
   await expect(row('Shared link profiles')).toHaveCount(0);
-  for (const name of ['Tag notes', 'Collection notes', 'Metadata property link names']) await expect(row(name)).toBeVisible();
+  const metadataPages = ['Tag notes', 'Collection notes', 'Relationship link property names'];
+  for (const name of metadataPages) await expect(row(name)).toBeVisible();
+  await expect(ui.locator('.zaf-settings').getByText('Metadata', { exact: true })).toBeVisible();
+  await expect(row('Metadata property link names')).toHaveCount(0);
+  const groups = await page.evaluate(id => window.app.plugins.plugins[id].settingsTab.getSettingDefinitions()
+    .filter(item => item.type === 'group')
+    .map(group => ({ heading: group.heading, items: (group.items ?? []).map(item => ({ type: item.type, name: item.name })) })), pluginID);
+  expect(groups.find(group => group.heading === 'Metadata').items).toEqual(metadataPages.map(name => ({ type: 'page', name })));
+  expect(groups.find(group => group.heading === 'Notes').items.map(item => item.name)).toEqual([
+    'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments',
+  ]);
+  await row('Relationship link property names').scrollIntoViewIfNeeded();
+  await ui.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
   await row('Tag notes').click();
   await expect(row('Creation method').getByRole('combobox')).toHaveValue('template');
   for (const name of ['Base directory', 'Filename template', 'Title template', 'Body template', 'Properties']) await expect(row(name)).toBeVisible();
@@ -71,7 +83,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect((await saved()).tagNotes.baseDirectory).toBe('Classifiers');
   checks.push('Collection note templates persist independently and preview full collection hierarchy.');
 
-  await home(); await row('Metadata property link names').click();
+  await home(); await row('Relationship link property names').click();
   const rows = (await saved()).noteRelationships;
   expect(rows).toHaveLength(23);
   for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([true, true, true]);

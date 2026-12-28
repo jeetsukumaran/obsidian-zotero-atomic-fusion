@@ -11,7 +11,7 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
 export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void): void {
   const section = container.createEl('details', { cls: 'zaf-note-relationship-controls' });
   section.createEl('summary', { text: 'Links and related notes' });
-  section.createEl('p', { cls: 'setting-item-description', text: 'These choices apply only to this operation. Each selected note is a starting point; related notes do not expand into further notes. Property names and display text use Metadata property link names in settings.' });
+  section.createEl('p', { cls: 'setting-item-description', text: 'These choices apply only to this operation. Each selected note is a starting point; related notes do not expand into further notes. Property names and display text use Metadata → Relationship link property names in settings.' });
   for (const relation of relationships.filter(row => origins.includes(row.origin))) {
     const group = section.createEl('details', { cls: 'zaf-note-relationship-row' });
     group.createEl('summary', { text: `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}` });

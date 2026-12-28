@@ -7,11 +7,14 @@ creation, classifier naming, and the `reference-tag-notes` and
 
 ## Scope and settled behavior
 
-- Tag notes and Collection notes have independent top-level Notes settings.
-  Templates define their folder, filename, title, body, and properties.
+- The top-level Metadata settings group contains exactly three pages: Tag notes,
+  Collection notes, and Relationship link property names. They appear after the
+  Notes group, which retains Citation, Comment, Annotation, Compilation, and
+  Images and attachments settings. Tag and Collection templates independently
+  define their folder, filename, title, body, and properties.
 - Template is the default. Typed Note Workflows remains available, including
   native creation and type mapping. Template creation can assign a type.
-- Central relationship settings define 23 directed relationships. Each has
+- Relationship link property names defines 23 directed relationships. Each has
   forward-link creation/update, missing-destination creation, and backlink
   creation/update switches, all initially enabled. Property names and display
   titles accept Liquid. The README contains the complete defaults table.
@@ -74,7 +77,9 @@ Tag → Citation creation, all independent switches, existing body preservation,
 same-target conflicts, literal capture values, stable library identity,
 operation overrides, native creation, manual links, and compilation contexts.
 UI checks use the real settings and generation dialogs and inspect actual
-generated Markdown. Passing helper tests alone is insufficient.
+generated Markdown. Settings checks verify the three Metadata pages belong to
+their own group, rather than Notes, and capture the Metadata group on the home
+screen. Passing helper tests alone is insufficient.
 
 The new relationship ledger is `note-relationships.json`, schema version 2.
 Obsolete shared-profile configuration and tracking files are not imported.

@@ -43,14 +43,23 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const homeRows = ['Connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Tag notes', 'Collection notes', 'Metadata property link names', 'Images and attachments'];
+    const metadataPages = ['Tag notes', 'Collection notes', 'Relationship link property names'];
+    const homeRows = ['Connection', 'Test connection', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
     let previousY = -Infinity;
     for (const name of homeRows) {
       await expect(row(name)).toBeVisible();
       const y = await row(name).evaluate(element => element.getBoundingClientRect().top);
       expect(y).toBeGreaterThan(previousY); previousY = y;
     }
-    for (const name of ['Policies', 'Workbenches', 'Notes']) await expect(root.getByText(name, { exact: true })).toBeVisible();
+    for (const name of ['Policies', 'Workbenches', 'Notes', 'Metadata']) await expect(root.getByText(name, { exact: true })).toBeVisible();
+    const groups = await page.evaluate(id => window.app.plugins.plugins[id].settingsTab.getSettingDefinitions()
+      .filter(item => item.type === 'group')
+      .map(group => ({ heading: group.heading, items: (group.items ?? []).map(item => ({ type: item.type, name: item.name })) })), pluginID);
+    expect(groups.find(group => group.heading === 'Metadata').items).toEqual(metadataPages.map(name => ({ type: 'page', name })));
+    expect(groups.find(group => group.heading === 'Notes').items.map(item => item.name)).toEqual([
+      'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments',
+    ]);
+    await expect(row('Metadata property link names')).toHaveCount(0);
     await expect(root.getByText('General', { exact: true })).toHaveCount(0);
     for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations']]) {
       await expect(row(name).locator('.setting-item-description')).toHaveText(`Configure Obsidian notes generated from Zotero ${item}`);
@@ -61,6 +70,8 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await home();
     await settingsPage.setViewportSize({ width: 1300, height: 1400 });
     await settingsPage.screenshot({ path: join(artifacts, 'settings-home.png') });
+    await row('Relationship link property names').scrollIntoViewIfNeeded();
+    await settingsPage.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
     await settingsPage.setViewportSize({ width: 1300, height: 1000 });
     for (const [kind, name] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations'], ['tags', 'Tags']]) {
       await navigate(`${name} workbench`);
@@ -178,7 +189,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(row('Properties')).toBeVisible();
     for (const name of ['Tags and collections', 'Backlinks']) await expect(row(name)).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-annotation-notes.png') });
-    await navigate('Metadata property link names');
+    await navigate('Relationship link property names');
     const originalRelationship = (await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag');
     await row('Annotation notes → Tag notes').getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText('[[Sources/Tags/islands]]');
@@ -207,7 +218,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await helpPage.screenshot({ path: join(artifacts, 'liquid-variables-narrow.png') });
     expect(await helpPage.locator('.zaf-template-fields').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await helpPage.close();
-    checks.push('The native home page orders general controls, Policies (Global filters then Error handling), Workbenches, and Notes; Child notes labels Zotero items, note descriptions identify their inputs, and nested pages and the reusable template variables reference window remain accessible.');
+    checks.push('The native home page orders general controls, Policies, Workbenches, Notes, then Metadata; Metadata contains only Tag notes, Collection notes, and Relationship link property names. Notes retains primary notes and Images and attachments; nested pages and the reusable template variables window remain accessible.');
 
     await navigate('Connection');
     const originalConnection = (await current()).connectionMethod;

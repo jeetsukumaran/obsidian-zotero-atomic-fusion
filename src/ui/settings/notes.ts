@@ -71,6 +71,6 @@ export function compilationsPage(ctx: SettingsContext): SettingDefinitionPage {
     { type: 'group', heading: 'Destination', items: [
       { name: 'Compilation base folder', desc: 'Default vault-relative folder for aggregate Annotation and Comment notes.', control: { type: 'text', key: 'compilationsBase' } },
     ] },
-    { name: 'Metadata links', desc: 'Configure outbound links in Metadata property link names. Only records included in a compilation supply its links.' },
+    { name: 'Metadata links', desc: 'Configure outbound links in Metadata → Relationship link property names. Only records included in a compilation supply its links.' },
   ] };
 }

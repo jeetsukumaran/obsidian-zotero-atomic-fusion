@@ -8,7 +8,7 @@ import { preview, type SettingsContext } from './context';
 import { SettingsEditor, textField, toggleField } from './editor';
 
 export function noteRelationshipsPage(ctx: SettingsContext): SettingDefinitionPage {
-  return { type: 'page', name: 'Metadata property link names',
+  return { type: 'page', name: 'Relationship link property names',
     desc: 'Set link properties, display text, and creation defaults for every note relationship.', items: [
       { name: 'Link settings', desc: 'Property names and display text accept Liquid. Blank display text creates [[path]]. A blank property result skips that link. Tag relationships can use tag.name; Collection relationships can use collection.name and collection.fullPathName. The three switches are independent.' },
       ...ctx.owner.settings.noteRelationships.map(relation => ({

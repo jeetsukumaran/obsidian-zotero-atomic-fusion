@@ -44,7 +44,10 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
       },
       { type: 'group', heading: 'Notes', items: [
         citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
-        compilationsPage(ctx), metadataNotesPage(ctx, 'tag'), metadataNotesPage(ctx, 'collection'), noteRelationshipsPage(ctx), assetsPage(ctx),
+        compilationsPage(ctx), assetsPage(ctx),
+      ] },
+      { type: 'group', heading: 'Metadata', items: [
+        metadataNotesPage(ctx, 'tag'), metadataNotesPage(ctx, 'collection'), noteRelationshipsPage(ctx),
       ] },
     ];
   }
