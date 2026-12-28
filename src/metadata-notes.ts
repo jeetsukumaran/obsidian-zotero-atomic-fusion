@@ -59,15 +59,19 @@ export function metadataNoteID(kind: MetadataNoteKind, libraryIdentity: string, 
 }
 
 /** Stable local identity takes precedence over a connection's current user identifier. */
-export function metadataLibraryIdentity(library: Library, catalog: Catalog, record?: ZoteroRecord): string {
+function metadataLibraryIdentity(library: Library, identities: ReadonlyMap<string, string>, record?: ZoteroRecord): string {
   if (record?.local?.libraryIdentity) return record.local.libraryIdentity;
-  return catalog.items.find(item => libraryKey(item.library, '') === libraryKey(library, '') && item.local?.libraryIdentity)?.local?.libraryIdentity
-    ?? `${library.type}-${library.id}`;
+  return identities.get(libraryKey(library, '')) ?? `${library.type}-${library.id}`;
 }
 
 /** Direct Tag assignments and Collection membership supply explicit lists, never an arbitrary Reference scalar. */
 export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags: MetadataNode[]; collections: MetadataNode[] } {
   const projected = projectItemContexts(catalog, settings);
+  const libraryIdentities = new Map<string, string>();
+  for (const item of catalog.items) {
+    const key = libraryKey(item.library, '');
+    if (item.local?.libraryIdentity && !libraryIdentities.has(key)) libraryIdentities.set(key, item.local.libraryIdentity);
+  }
   const contexts = {
     references: new Map(catalog.references.map(context => [libraryKey(context.raw.reference.library, context.raw.reference.key), context])),
     comments: new Map((catalog.comments ?? projected.comments).map(context => [libraryKey(context.raw.comment.library, context.raw.comment.key), context])),
@@ -78,7 +82,7 @@ export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags
     ids[kind].flatMap(id => { const context = contexts[kind].get(id); return context ? [context] : []; })])) as Record<MemberKind, unknown[]>;
   const zt = (library: Library, identity: string) => ({ library, libraryType: library.type, libraryID: library.id, libraryIdentity: identity });
   const tags = buildTagRecords(catalog, settings).map((tag): MetadataNode => {
-    const libraryIdentity = metadataLibraryIdentity(tag.library, catalog);
+    const libraryIdentity = metadataLibraryIdentity(tag.library, libraryIdentities);
     const id = metadataNoteID('tag', libraryIdentity, tag.name);
     const memberIDs = { ...tag.records };
     return { id, kind: 'tag', name: tag.name, library: tag.library, libraryIdentity, memberIDs, ownerIDs: tag.owners,
@@ -87,6 +91,23 @@ export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags
   });
   const fallbackLibrary: Library = { type: settings.libraryType, id: Number(settings.libraryID) };
   const collectionByID = new Map(catalog.collections.map(collection => [libraryKey(collection.library ?? fallbackLibrary, collection.key), collection]));
+  const collectionMembers = new Map([...collectionByID.keys()].map(id => [id, emptyMembers()]));
+  const referenceCollections = new Map<string, MemberIDs[]>();
+  for (const context of catalog.references) {
+    const reference = context.raw.reference, id = libraryKey(reference.library, reference.key);
+    const memberships: MemberIDs[] = [];
+    const collectionKeys = reference.data.collections;
+    for (const key of new Set(Array.isArray(collectionKeys) ? collectionKeys : [])) {
+      if (typeof key !== 'string') continue;
+      const members = collectionMembers.get(libraryKey(reference.library, key));
+      if (members) { members.references.push(id); memberships.push(members); }
+    }
+    referenceCollections.set(id, memberships);
+  }
+  // Visit children in catalog order once, distributing them to their Reference's collections.
+  for (const kind of ['comments', 'annotations', 'attachments'] as const) for (const [recordID, context] of contexts[kind]) {
+    for (const members of referenceCollections.get(libraryKey(context.raw.reference?.library, context.zt.referenceKey)) ?? []) members[kind].push(recordID);
+  }
   const fullPath = (collection: ZoteroRecord): string => {
     if (typeof collection.data.fullPathName === 'string') return collection.data.fullPathName;
     const names: string[] = [], visited = new Set<string>();
@@ -103,17 +124,8 @@ export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags
     return names.join('/');
   };
   const collections = catalog.collections.filter(collection => !collection.data.deleted).map((collection): MetadataNode => {
-    const library = collection.library ?? fallbackLibrary, libraryIdentity = metadataLibraryIdentity(library, catalog, collection);
-    const id = metadataNoteID('collection', libraryIdentity, collection.key), memberIDs = emptyMembers();
-    for (const context of catalog.references) {
-      const reference = context.raw.reference;
-      if (libraryKey(reference.library, '') === libraryKey(library, '') && Array.isArray(reference.data.collections)
-        && reference.data.collections.includes(collection.key)) memberIDs.references.push(libraryKey(reference.library, reference.key));
-    }
-    const owners = new Set(memberIDs.references);
-    for (const kind of ['comments', 'annotations', 'attachments'] as const) for (const [recordID, context] of contexts[kind]) {
-      if (owners.has(libraryKey(context.raw.reference?.library, context.zt.referenceKey))) memberIDs[kind].push(recordID);
-    }
+    const library = collection.library ?? fallbackLibrary, libraryIdentity = metadataLibraryIdentity(library, libraryIdentities, collection);
+    const id = metadataNoteID('collection', libraryIdentity, collection.key), memberIDs = collectionMembers.get(libraryKey(library, collection.key))!;
     const name = stringValue(collection.data.name);
     return { id, kind: 'collection', key: collection.key, name, library, libraryIdentity, memberIDs, ownerIDs: memberIDs.references,
       scope: { collection: { ...collection.data, id, key: collection.key, name, fullPathName: fullPath(collection), library, libraryIdentity },

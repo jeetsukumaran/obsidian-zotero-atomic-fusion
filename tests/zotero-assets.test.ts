@@ -52,7 +52,7 @@ describe('Zotero local API', () => {
   it('paginates items and uses Better BibTeX citation keys', async () => {
     const settings = defaultSettings(); settings.betterBibtex = true;
     const { records, collections } = fixture();
-    const filler = Array.from({ length: 98 }, (_, index) => ({ key: `F${String(index).padStart(7, '0')}`, version: 1, data: { itemType: 'note' } }));
+    const filler = Array.from({ length: 998 }, (_, index) => ({ key: `F${String(index).padStart(7, '0')}`, version: 1, data: { itemType: 'note' } }));
     const items = [...records, ...filler];
     const urls: string[] = [];
     const client = new ZoteroClient(settings, async (url, options) => {
@@ -63,13 +63,14 @@ describe('Zotero local API', () => {
       }
       if (url.endsWith('/api/schema')) return response(schema);
       const start = Number(new URL(url).searchParams.get('start'));
-      return response(url.includes('/collections?') ? collections : items.slice(start, start + 100));
+      const limit = Number(new URL(url).searchParams.get('limit'));
+      return response(url.includes('/collections?') ? collections : items.slice(start, start + limit));
     });
     const catalog = await client.loadCatalog();
     expect(catalog.annotations).toHaveLength(2);
     expect(catalog.annotations[0]!.reference.citationKey).toBe('newCiteKey');
     expect(catalog.annotations[0]!.raw.reference!.data).not.toHaveProperty('citationKey');
-    expect(urls.some(url => url.includes('start=100'))).toBe(true);
+    expect(urls.some(url => url.includes('start=1000'))).toBe(true);
   });
 
   it('rejects malformed responses, nonlocal hosts, pagination drift, and reports optional BBT failure', async () => {
@@ -81,8 +82,8 @@ describe('Zotero local API', () => {
     settings.betterBibtex = true;
     const client = new ZoteroClient(settings, async url => url.includes('json-rpc') ? { status: 404, text: 'Setting not found', headers: { 'Zotero-Server-ID': 'test-instance' } } : response(url.endsWith('/api/schema') ? schema : url.includes('/collections?') ? collections : records));
     expect((await client.loadCatalog()).warnings[0]).toContain('Better BibTeX');
-    const many = Array.from({ length: 100 }, (_, index) => ({ key: `F${String(index).padStart(7, '0')}`, version: 1, data: { itemType: 'note' } }));
-    const changed = new ZoteroClient(defaultSettings(), async url => response(url.includes('/collections?') ? [] : url.includes('start=100') ? [] : many, { 'Last-Modified-Version': url.includes('start=100') ? '2' : '1' }));
+    const many = Array.from({ length: 1000 }, (_, index) => ({ key: `F${String(index).padStart(7, '0')}`, version: 1, data: { itemType: 'note' } }));
+    const changed = new ZoteroClient(defaultSettings(), async url => response(url.includes('/collections?') ? [] : url.includes('start=1000') ? [] : many, { 'Last-Modified-Version': url.includes('start=1000') ? '2' : '1' }));
     await expect(changed.loadCatalog()).rejects.toThrow('changed during loading');
   });
 });

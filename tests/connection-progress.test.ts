@@ -28,13 +28,13 @@ describe('connection progress and shared library refresh', () => {
   it('reports pagination and citation-key progress while later HTTP responses are still pending', async () => {
     const secondPage = deferred<HttpResponse>(), firstKeys = deferred<HttpResponse>(), secondKeys = deferred<HttpResponse>();
     const { collections } = fixture();
-    const records: ZoteroRecord[] = Array.from({ length: 101 }, (_, index) => ({
+    const records: ZoteroRecord[] = Array.from({ length: 1001 }, (_, index) => ({
       key: `ITEM${String(index).padStart(4, '0')}`, version: 1, library: { type: 'user', id: 0 },
       data: { itemType: 'book', title: `Reference ${index}` },
     }));
     let keyBatches = 0;
     const state = setup(async url => {
-      if (url.includes('/items?')) return new URL(url).searchParams.get('start') === '0' ? response(records.slice(0, 100)) : secondPage.promise;
+      if (url.includes('/items?')) return new URL(url).searchParams.get('start') === '0' ? response(records.slice(0, 1000)) : secondPage.promise;
       if (url.includes('/collections?')) return response(collections);
       if (url.endsWith('/schema')) return response(schema);
       if (url.endsWith('/better-bibtex/json-rpc')) return ++keyBatches === 1 ? firstKeys.promise : secondKeys.promise;
@@ -44,19 +44,19 @@ describe('connection progress and shared library refresh', () => {
     const source = await state.backend.source(state.settings);
     let completed = false;
     const catalog = source.loadCatalog().then(value => { completed = true; return value; });
-    await vi.waitFor(() => expect(state.backend.readStatus).toMatchObject({ state: 'checking', detail: 'Loading library: 100 Zotero items, 2 collections received…' }));
+    await vi.waitFor(() => expect(state.backend.readStatus).toMatchObject({ state: 'checking', detail: 'Loading library: 1000 Zotero items, 2 collections received…' }));
     expect(completed).toBe(false); expect(keyBatches).toBe(0);
-    secondPage.resolve(response(records.slice(100)));
-    await vi.waitFor(() => expect(state.backend.readStatus.detail).toBe('Loading citation keys: 0 / 101…'));
+    secondPage.resolve(response(records.slice(1000)));
+    await vi.waitFor(() => expect(state.backend.readStatus.detail).toBe('Loading citation keys: 0 / 1001…'));
     expect(completed).toBe(false);
-    firstKeys.resolve(response({ result: Object.fromEntries(records.slice(0, 100).map(record => [record.key, `cite-${record.key}`])) }));
-    await vi.waitFor(() => expect(state.backend.readStatus.detail).toBe('Loading citation keys: 100 / 101…'));
+    firstKeys.resolve(response({ result: Object.fromEntries(records.slice(0, 1000).map(record => [record.key, `cite-${record.key}`])) }));
+    await vi.waitFor(() => expect(state.backend.readStatus.detail).toBe('Loading citation keys: 1000 / 1001…'));
     expect(completed).toBe(false);
-    secondKeys.resolve(response({ result: { ITEM0100: 'cite-ITEM0100' } }));
-    expect((await catalog).references).toHaveLength(101);
+    secondKeys.resolve(response({ result: { ITEM1000: 'cite-ITEM1000' } }));
+    expect((await catalog).references).toHaveLength(1001);
     expect(state.backend.readStatus).toMatchObject({ method: 'http', state: 'working' });
     expect(state.progress.map(status => status.detail)).toEqual(expect.arrayContaining([
-      'Loading item-type metadata…', 'Loading citation keys: 101 / 101…', 'Preparing library snapshot…',
+      'Loading item-type metadata…', 'Loading citation keys: 1001 / 1001…', 'Preparing library snapshot…',
     ]));
   });
 

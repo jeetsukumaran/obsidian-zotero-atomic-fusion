@@ -41,8 +41,10 @@ function snapshotDescription(ctx: SettingsContext): string {
 
 /** Update only connection text and controls; library progress must not rebuild template previews. */
 export function updateConnectionStatus(ctx: SettingsContext, root: HTMLElement): void {
-  for (const summary of root.findAll('.zaf-connection-summary')) fillSummary(summary, ctx);
-  for (const row of root.findAll('.zaf-connection-refresh')) {
+  // Declarative sub-pages live outside the tab's container; update our elements in that window.
+  const document = root.ownerDocument;
+  for (const summary of document.querySelectorAll<HTMLElement>('.zaf-connection-summary')) fillSummary(summary, ctx);
+  for (const row of document.querySelectorAll<HTMLElement>('.zaf-connection-refresh')) {
     row.find('.setting-item-description')?.setText(snapshotDescription(ctx));
     const button = row.querySelector<HTMLButtonElement>('button');
     if (button) { button.disabled = checking(ctx); button.setText(checking(ctx) ? 'Refreshing…' : 'Connect / refresh'); }
@@ -54,11 +56,14 @@ export function connectionStatus(ctx: SettingsContext): SettingDefinition {
     name: 'Library snapshot', desc: snapshotDescription(ctx),
     render: setting => {
       setting.settingEl.addClass('zaf-connection-refresh');
+      setting.setDesc(snapshotDescription(ctx));
       setting.addButton(button => button.setButtonText(checking(ctx) ? 'Refreshing…' : 'Connect / refresh')
         .setDisabled(checking(ctx)).onClick(() => run(ctx, async () => {
           button.setDisabled(true);
           try { await ctx.owner.testConnection(); } finally { ctx.update(); }
         })));
+      // Definitions can predate a completed load or be reused when navigating back.
+      updateConnectionStatus(ctx, setting.settingEl);
     },
   };
 }
@@ -83,7 +88,8 @@ export function connectionPage(ctx: SettingsContext): SettingDefinitionPage {
       { name: 'Zotero URL', desc: 'Local HTTP address for all Zotero changes, live search, and HTTP reads.', control: { type: 'text', key: 'endpoint' } },
       { name: 'Seconds between Zotero write batches', desc: 'Default: 25 seconds. Each batch contains up to 50 items in one library. Set 0 to disable this delay; permission prompt limits and server retry delays still apply.',
         control: { type: 'number', key: 'zoteroWriteIntervalSeconds', min: 0, step: 1, validate: value => Number.isFinite(value) && value >= 0 ? undefined : 'Enter zero or a positive number.' } },
-      { name: 'Connection status', desc: connectionSummary(ctx) }, connectionStatus(ctx),
+      { name: 'Connection status', render: setting => { setting.setDesc(connectionSummary(ctx)); } }, connectionStatus(ctx),
+      toggle('Show snapshot progress', 'showSnapshotProgress', 'Show a live notification while loading or refreshing the shared library snapshot. Cached workbenches and previews do not show it.'),
       {
         type: 'group', heading: 'Local database', visible: auto, items: [
           { name: 'Zotero database', desc: plugin.location?.databasePath || plugin.locationError || 'Resolving Zotero profile…',

@@ -114,7 +114,7 @@ export class ZoteroBackend {
       dataDirectory: reader.dataDirectory,
       loadCatalog: () => read(async progress => {
         progress(method === 'database' ? 'Loading library snapshot from the local database…' : 'Loading library snapshot over HTTP…');
-        const catalog = await (reader instanceof ZoteroClient ? reader.loadCatalog(progress) : reader.loadCatalog());
+        const catalog = await reader.loadCatalog(progress);
         if (current() && reader instanceof ZoteroDatabase) { this.libraries = reader.libraries; this.activeReadMode = reader.activeReadMode; }
         return catalog;
       }),

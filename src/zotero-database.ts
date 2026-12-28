@@ -1,6 +1,7 @@
 import { scalarText } from './scalar-text';
 import { parseTagColors } from './tag-colors';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -189,12 +190,16 @@ export class ZoteroDatabase implements ZoteroSource {
     this.dataDirectory = location.dataDirectory;
   }
 
-  async loadCatalog(): Promise<Catalog> {
-    const snapshot = await openSnapshot(this.location.databasePath, this.readMode);
+  async loadCatalog(progress: (message: string) => void = () => {}): Promise<Catalog> {
+    const snapshot = await openSnapshot(this.location.databasePath, this.readMode, progress);
     try {
+      progress('Reading Zotero records from database snapshot…');
+      await delay(0);
       const records = readDatabaseRecords(snapshot.database, this.settings.databaseLibrary);
       this.libraries = records.libraries;
       this.activeReadMode = snapshot.mode;
+      progress('Preparing library snapshot…');
+      await delay(0);
       const catalog = buildCatalog(records.items, records.collections, this.settings);
       catalog.tagLibraries = records.tagLibraries;
       catalog.queryFields = [...snapshot.database.prepare("SELECT fieldName AS name FROM fieldsCombined").all(), ...snapshot.database.prepare("SELECT creatorType AS name FROM creatorTypes").all()].map(row => String(row.name));

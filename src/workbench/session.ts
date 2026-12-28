@@ -5,6 +5,7 @@ import type { WorkbenchKind, WorkbenchViewKind } from './configuration';
 
 export interface WorkbenchSnapshot { catalog: Catalog; annotationRows?: WorkbenchRow[]; referenceRows?: WorkbenchRow[]; commentRows?: WorkbenchRow[]; attachmentRows?: WorkbenchRow[]; references: SearchReference[]; source: ZoteroSource; settings: Settings; }
 export interface WorkbenchRefreshOptions { preserveView?: boolean; }
+export type SnapshotProgress = { stage: 'loading' | 'idle' } | { stage: 'preparing'; kind: WorkbenchViewKind };
 
 export function workbenchRows(snapshot: WorkbenchSnapshot, kind: WorkbenchKind): WorkbenchRow[] | undefined {
   return snapshot[ROW_KEYS[kind]];
@@ -36,31 +37,44 @@ export class WorkbenchSession {
     };
   }
   constructor(private readonly load: () => Promise<WorkbenchSnapshot>,
-    private readonly project: (snapshot: WorkbenchSnapshot, kind: WorkbenchKind) => Promise<WorkbenchRow[]>) {}
+    private readonly project: (snapshot: WorkbenchSnapshot, kind: WorkbenchKind) => Promise<WorkbenchRow[]>,
+    private readonly progress: (progress: SnapshotProgress) => void = () => {}) {}
   subscribe(listener: (options?: WorkbenchRefreshOptions) => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private publish(options?: WorkbenchRefreshOptions): void { for (const listener of this.listeners) listener(options); }
   async refresh(options?: WorkbenchRefreshOptions): Promise<void> {
     if (this.busy) throw new Error('A workbench operation is running. Wait for it to finish before refreshing.');
     if (this.loading) return this.loading;
+    this.progress({ stage: 'loading' });
     return this.update(async () => {
       const snapshot = await this.load();
-      for (const kind of this.requestedKinds) await this.projectKind(snapshot, kind);
+      for (const kind of this.requestedKinds) {
+        this.progress({ stage: 'preparing', kind });
+        await this.projectKind(snapshot, kind);
+      }
       return snapshot;
-    }, options);
+    }, options, () => this.progress({ stage: 'idle' }));
+  }
+  /** Catalog consumers share loading and cached data without requesting table rows. */
+  async ensureCatalog(): Promise<WorkbenchSnapshot> {
+    while (this.loading || this.busy) await this.waitForCurrentOperation();
+    if (!this.snapshot || this.needsRefresh) await this.refresh();
+    if (!this.snapshot || this.needsRefresh) throw new Error('The library snapshot changed during loading. Refresh again to load the current library.');
+    return this.snapshot;
   }
   /** New tabs share the catalog but prepare only the row sets requested this session. */
   async ensure(kind: WorkbenchViewKind): Promise<void> {
     this.requestedKinds.add(kind);
-    while (this.loading || this.busy) {
-      if (this.loading) await this.loading;
-      else await new Promise<void>(resolve => {
-        const unsubscribe = this.subscribe(() => { if (!this.busy) { unsubscribe(); resolve(); } });
-      });
-    }
+    while (this.loading || this.busy) await this.waitForCurrentOperation();
     if (!this.snapshot || this.needsRefresh) return this.refresh();
-    if (kind === 'tags' ? this.snapshot.catalog.tagLibraries !== undefined : workbenchRows(this.snapshot, kind)) return;
     const snapshot = this.snapshot;
+    if (kind === 'tags' ? snapshot.catalog.tagLibraries !== undefined : workbenchRows(snapshot, kind)) return;
     return this.update(async () => { await this.projectKind(snapshot, kind); return snapshot; });
+  }
+  private waitForCurrentOperation(): Promise<void> {
+    if (this.loading) return this.loading;
+    return new Promise<void>(resolve => {
+      const unsubscribe = this.subscribe(() => { if (!this.busy) { unsubscribe(); resolve(); } });
+    });
   }
   private async projectKind(snapshot: WorkbenchSnapshot, kind: WorkbenchViewKind): Promise<void> {
     if (kind === 'tags') {
@@ -70,14 +84,14 @@ export class WorkbenchSession {
     const rows = await this.project(snapshot, kind);
     snapshot[ROW_KEYS[kind]] = rows;
   }
-  private update(load: () => Promise<WorkbenchSnapshot>, options?: WorkbenchRefreshOptions): Promise<void> {
+  private update(load: () => Promise<WorkbenchSnapshot>, options?: WorkbenchRefreshOptions, complete?: () => void): Promise<void> {
     const generation = this.generation;
     this.loading = load().then(snapshot => {
       if (generation !== this.generation) throw new Error('Workbench settings changed during loading. Refresh again to load the current library.');
       this.snapshot = snapshot; this.needsRefresh = false; this.publish(options);
     })
       .catch(error => { this.needsRefresh = true; throw error; })
-      .finally(() => { this.loading = undefined; this.publish(); });
+      .finally(() => { complete?.(); this.loading = undefined; this.publish(); });
     this.publish();
     return this.loading;
   }

@@ -75,11 +75,11 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   const release = holdCatalog();
   try {
     await row('Library snapshot').getByRole('button', { name: 'Connect / refresh' }).click();
-    await expect(settingsPage.locator('.notice').filter({ hasText: 'Connecting to Zotero and refreshing' })).toBeVisible();
+    await expect(settingsPage.locator('.notice').filter({ hasText: 'Zotero library snapshot' })).toBeVisible();
     await expect(row('Library snapshot').getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
     await expect(status('Read connection')).toContainText('Loading item-type metadata');
     await expect(status('Write connection')).toContainText('Reachable');
-    await screenshot('connection-http-loading.png');
+    await settingsPage.screenshot({ path: join(artifacts, 'connection-http-loading.png') });
   } finally { release(); }
   await finishConnection();
   await expect(status('Read connection')).toHaveText('Read: Local HTTP API · Working');

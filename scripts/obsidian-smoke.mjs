@@ -72,6 +72,12 @@ collections.push({ key: 'LONGCOL1', version: 1, library: { type: 'group', id: 98
 records[0].data.unexpectedField = 'Available to templates without adding a property';
 records.find(record => record.key === 'ANNOT001').data.dateAdded = '2024-05-01T10:00:00Z';
 records.find(record => record.key === 'ANNOT002').data.dateAdded = '2024-05-03T10:00:00Z';
+if (process.env.OBSIDIAN_SNAPSHOT_ONLY === '1') {
+  await build({ entryPoints: ['tests/large-library-fixture.ts'], outfile: join(temporary, 'large-library-fixture.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [fixtureWorkers] });
+  const large = createRequire(import.meta.url)(join(temporary, 'large-library-fixture.cjs')).largeLibraryFixture();
+  records.splice(0, records.length, ...large.records);
+  collections.splice(0, collections.length, ...large.collections);
+}
 await build({ entryPoints: ['tests/database-fixture.ts'], outfile: join(temporary, 'database-fixture.cjs'), bundle: true, platform: 'node', format: 'cjs', plugins: [fixtureWorkers] });
 const { createDatabaseFixture } = createRequire(import.meta.url)(join(temporary, 'database-fixture.cjs'));
 await writeFile(join(data, 'cache/library/ANNOT002.png'), png);
@@ -87,6 +93,7 @@ const searches = [];
 const editorReads = [];
 let holdTagLoad;
 let holdCatalog;
+let holdSnapshotPage;
 const server = createServer(async (request, response) => {
   // Match Zotero's server.js: browser-style requests without the application header are closed.
   const browserRequest = request.headers['user-agent']?.startsWith('Mozilla/') || 'origin' in request.headers;
@@ -99,6 +106,7 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/api/' && holdAPIReview) await holdAPIReview;
   if (url.pathname === '/api/schema' && holdCatalog) await holdCatalog;
   const start = Number(url.searchParams.get('start'));
+  if (url.pathname.endsWith('/items') && start === 1000 && holdSnapshotPage) await holdSnapshotPage;
   response.setHeader('Content-Type', 'application/json');
   response.setHeader('Last-Modified-Version', '1');
   response.setHeader('Zotero-Server-ID', 'smoke-instance');
@@ -184,7 +192,7 @@ const server = createServer(async (request, response) => {
     const limit = Number(url.searchParams.get('limit')) || matches.length;
     response.end(JSON.stringify(matches.slice(start, start + limit)));
   }
-  else if (url.pathname.endsWith('/collections')) response.end(JSON.stringify(collections.slice(start, start + 100)));
+  else if (url.pathname.endsWith('/collections')) response.end(JSON.stringify(collections.slice(start, start + (Number(url.searchParams.get('limit')) || collections.length))));
   else {
     const record = records.find(record => url.pathname.endsWith(`/items/${record.key}`));
     if (!record) { response.statusCode = 404; response.end('{}'); return; }
@@ -248,7 +256,21 @@ try {
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
   expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
-  if (process.env.OBSIDIAN_CONNECTION_ONLY === '1') {
+  if (process.env.OBSIDIAN_SNAPSHOT_ONLY === '1') {
+    const { verifySnapshotProgress } = await import('./snapshot-progress-smoke.mjs');
+    await verifySnapshotProgress({ page, context, pluginID, artifacts, checks, editorReads, writeControls, mutations,
+      holdPage: () => {
+        let release; holdSnapshotPage = new Promise(resolve => { release = resolve; });
+        return () => { holdSnapshotPage = undefined; release(); };
+      },
+      holdCatalog: () => {
+        let release; holdCatalog = new Promise(resolve => { release = resolve; });
+        return () => { holdCatalog = undefined; release(); };
+      } });
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    await writeFile(join(artifacts, 'snapshot-progress-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_CONNECTION_ONLY === '1') {
     const database = createDatabaseFixture(join(data, 'zotero.sqlite')); database.close();
     const { verifyConnections } = await import('./connection-smoke.mjs');
     await verifyConnections({ page, context, pluginID, data, artifacts, checks, offline: value => { dropAPIConnections = value; }, writeControls, mutations, editorReads,

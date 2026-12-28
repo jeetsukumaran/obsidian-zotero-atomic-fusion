@@ -58,7 +58,7 @@ export interface DatabaseSnapshot {
 }
 
 /** SQLite only ever opens our verified temporary files, never the user's database. */
-export async function openSnapshot(source: string, configured: DatabaseReadMode): Promise<DatabaseSnapshot> {
+export async function openSnapshot(source: string, configured: DatabaseReadMode, progress: (message: string) => void = () => {}): Promise<DatabaseSnapshot> {
   let SQLite: typeof import('node:sqlite');
   try {
     // Obsidian's evaluated CommonJS plugins have no dynamic-import callback.
@@ -71,6 +71,7 @@ export async function openSnapshot(source: string, configured: DatabaseReadMode)
     const target = join(directory, 'zotero.sqlite');
     let database: DatabaseSync | undefined;
     try {
+      progress('Verifying Zotero database files…');
       const before = await sourceState(source);
       let mode: Exclude<DatabaseReadMode, 'auto'> = configured === 'copy' || configured === 'immutable' ? configured : 'reflink';
       const copyPair = async (reflink: boolean) => {
@@ -79,16 +80,20 @@ export async function openSnapshot(source: string, configured: DatabaseReadMode)
         await copyFile(source, target, flags);
         if (before.wal && configured !== 'immutable') await copyFile(`${source}-wal`, `${target}-wal`, flags);
       };
+      progress(mode === 'reflink' ? 'Cloning Zotero database snapshot…' : 'Copying Zotero database snapshot…');
       try { await copyPair(mode === 'reflink'); }
       catch (error) {
         if (mode !== 'reflink' || !canFallBack(error)) throw error;
         await rm(target, { force: true }); await rm(`${target}-wal`, { force: true });
-        mode = 'copy'; await copyPair(false);
+        mode = 'copy'; progress('Clone unavailable; copying Zotero database snapshot…'); await copyPair(false);
       }
+      progress('Verifying copied database files…');
       const copiedMain = await fingerprint(target);
       const copiedWal = await fingerprint(`${target}-wal`);
       const after = await sourceState(source);
       if (JSON.stringify(before) !== JSON.stringify(after) || copiedMain?.digest !== before.main.digest || (configured !== 'immutable' && copiedWal?.digest !== before.wal?.digest)) throw new SourceChanged();
+      progress('Checking SQLite snapshot integrity…');
+      await delay(0);
       const uri = pathToFileURL(target);
       uri.searchParams.set('mode', 'ro');
       if (configured === 'immutable') uri.searchParams.set('immutable', '1');
@@ -106,6 +111,7 @@ export async function openSnapshot(source: string, configured: DatabaseReadMode)
       try { database?.close(); } finally { await rm(directory, { recursive: true, force: true }); }
       if (!(error instanceof SourceChanged) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       if (attempt === 2) throw new Error('Zotero changed while its database was being copied. Wait for Zotero to finish saving, then try again.');
+      progress('Zotero changed; retrying database snapshot…');
       await delay(25);
     }
   }

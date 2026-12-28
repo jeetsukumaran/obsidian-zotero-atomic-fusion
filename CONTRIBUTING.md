@@ -75,6 +75,32 @@ module, preserve one write queue per endpoint, and never write to Zotero SQLite.
 Connection checks must distinguish database reads from HTTP write availability
 and must not request write authorization or mutate records.
 
+Full catalog reads from the local HTTP API use pages of up to 1000 items or
+collections. Better BibTeX citation-key lookups use batches of up to 1000 keys.
+Keep pagination version checks, duplicate detection, and incremental progress
+when changing those limits. `WorkbenchSession` publishes one complete snapshot
+for workbenches and previews; cached consumers must not trigger another catalog
+load. Its load progress drives the notification controlled by **Connection →
+Show snapshot progress**, which defaults to enabled. Progress text must update
+without rebuilding settings editors. Database progress must retain the file
+verification, read-only SQLite, retry, and cleanup checks described above.
+
+Run the synthetic loading benchmarks with:
+
+```sh
+node scripts/snapshot-cpu-benchmark.mjs
+node scripts/snapshot-http-benchmark.mjs
+```
+
+Both use `tests/large-library-fixture.ts`: 3443 References, 3606 attachments,
+852 annotations, seven child notes, and 369 collections. The CPU benchmark
+reports catalog construction, search data, annotation rows, and preview indexing.
+The HTTP benchmark reports request counts and elapsed time with Better BibTeX
+disabled and enabled. It simulates 25 ms of latency per request by default;
+set `ZAF_BENCHMARK_LATENCY_MS` to change that delay. These measurements use
+synthetic records and simulated transport, not a real Zotero library, and do not
+predict an individual library's loading time.
+
 For reports, include plugin and Obsidian versions, installer/Electron/Node
 versions, operating system, connection method, reproduction steps, and a small
 redacted fixture where possible. Do not attach a real Zotero database or private

@@ -88,6 +88,17 @@ describe('safe database snapshots', () => {
 });
 
 describe('database catalog and assets', () => {
+  it('reports verification, reading, and preparation stages while retaining committed WAL records', async () => {
+    const directory = await temporary(), writer = createDatabaseFixture(join(directory, 'zotero.sqlite'));
+    try {
+      const progress: string[] = [];
+      const catalog = await new ZoteroDatabase(defaultSettings(), location(directory), 'copy').loadCatalog(message => { progress.push(message); });
+      expect(progress).toEqual(['Verifying Zotero database files…', 'Copying Zotero database snapshot…', 'Verifying copied database files…',
+        'Checking SQLite snapshot integrity…', 'Reading Zotero records from database snapshot…', 'Preparing library snapshot…']);
+      expect(catalog.annotations.some(context => context.annotation.highlight === 'Committed in WAL')).toBe(true);
+    } finally { writer.close(); }
+  });
+
   it('reads ordered tag colors using local library IDs and exposes only the selected libraries', async () => {
     const directory = await temporary(), db = createDatabaseFixture(join(directory, 'zotero.sqlite'));
     try {

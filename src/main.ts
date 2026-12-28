@@ -19,6 +19,7 @@ import { ObsidianStore } from './obsidian-store';
 import { Templates } from './templates';
 import { libraryKey, errorMessage, isObject, type Catalog, type DatabaseReadMode, type DeviceSettings, type Settings, type ZoteroSource } from './types';
 import { AtomicFusionSettingsTab } from './ui/settings-tab';
+import { SnapshotProgressNotice } from './ui/snapshot-progress';
 import { TemplateFieldsView, TEMPLATE_FIELDS_VIEW } from './ui/template-fields-view';
 import type { HttpRequest } from './zotero';
 import { ZoteroBackend } from './zotero-backend';
@@ -55,6 +56,7 @@ export default class AtomicFusionPlugin extends Plugin {
   get activeReadMode() { return this.backend.activeReadMode; }
   connectionStatus = '';
   connectionRefreshing = false;
+  private readonly snapshotProgress = new SnapshotProgressNotice(() => this.settings.showSnapshotProgress, message => new Notice(message, 0));
   readonly session = new WorkbenchSession(async () => {
     const settings = structuredClone(this.settings);
     const source = await this.client(settings);
@@ -66,6 +68,10 @@ export default class AtomicFusionPlugin extends Plugin {
     if (kind === 'comments' || kind === 'attachments') return projectItemCatalog(snapshot.catalog, kind, snapshot.settings, new Templates(new ObsidianStore(this.app)), snapshot.references, undefined, workbenchIndexes(snapshot));
     const project = kind === 'annotations' ? projectAnnotationCatalog : projectReferenceCatalog;
     return project(snapshot.catalog, snapshot.settings, new Templates(new ObsidianStore(this.app)), snapshot.references);
+  }, progress => {
+    if (progress.stage === 'loading') this.snapshotProgress.start();
+    else if (progress.stage === 'preparing') this.snapshotProgress.update(`Preparing ${WORKBENCH_DEFINITIONS[progress.kind].noun} rows…`);
+    else this.snapshotProgress.finish();
   });
   readonly recordOperations = new RecordOperations(this);
   readonly itemOperations = new ItemOperations(this);
@@ -79,7 +85,12 @@ export default class AtomicFusionPlugin extends Plugin {
       headers: { 'Zotero-API-Version': '3', 'Zotero-Allowed-Request': '1', Accept: 'application/json', ...(options?.body ? { 'Content-Type': 'application/json' } : {}), ...options?.headers }, throw: false });
     return { status: response.status, headers: response.headers, text: response.text };
   };
-  readonly backend = new ZoteroBackend(this.http, () => ({ settings: this.settings, device: this.device }), () => { if (this.active) this.settingsTab?.updateConnectionStatus(); });
+  readonly backend = new ZoteroBackend(this.http, () => ({ settings: this.settings, device: this.device }), () => {
+    if (!this.active) return;
+    this.settingsTab?.updateConnectionStatus();
+    const read = this.backend.readStatus;
+    if (read.state === 'checking' && read.detail) this.snapshotProgress.update(read.detail);
+  });
   writeClient(endpoint: string): ZoteroWriteClient {
     return this.backend.writeClient(endpoint);
   }
@@ -93,7 +104,7 @@ export default class AtomicFusionPlugin extends Plugin {
 
   override async onload(): Promise<void> {
     this.active = true;
-    this.register(() => { this.active = false; this.backend.reset(); });
+    this.register(() => { this.active = false; this.backend.reset(); this.snapshotProgress.dispose(); });
     this.register(() => this.imageActions.dispose());
     this.settings = loadSettings(await this.loadData() as Partial<Settings> | null);
     const exportDirectory: unknown = this.app.loadLocalStorage(EXPORT_DIRECTORY_KEY);
@@ -144,6 +155,7 @@ export default class AtomicFusionPlugin extends Plugin {
     const snapshot = structuredClone(this.settings);
     this.saveQueue = this.saveQueue.catch(() => {}).then(() => this.saveData(snapshot));
     await this.saveQueue;
+    this.snapshotProgress.sync();
   }
 
   async setGlobalFilters(filters: GlobalFilters): Promise<void> {
@@ -211,7 +223,6 @@ export default class AtomicFusionPlugin extends Plugin {
       this.connectionStatus = '';
       this.connectionRefreshing = true;
       this.settingsTab?.updateConnectionStatus();
-      new Notice('Connecting to Zotero and refreshing the library snapshot…');
       try {
         const catalog = await this.backend.checkConnection(async () => {
           await this.session.refresh();
@@ -226,7 +237,7 @@ export default class AtomicFusionPlugin extends Plugin {
 
   async templateContexts() {
     const settings = structuredClone(this.settings);
-    const catalog = await this.catalog(await this.client(settings));
+    const { catalog } = await this.session.ensureCatalog();
     const items = projectItemContexts(catalog, settings);
     return [...await new Templates(new ObsidianStore(this.app)).prepareAll(catalog.annotations, settings), ...catalog.references, ...items.comments, ...items.attachments];
   }

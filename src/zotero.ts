@@ -8,6 +8,13 @@ export interface HttpResponse { status: number; text: string; headers: Record<st
 export interface HttpOptions { method: string; body?: string; headers?: Record<string, string>; }
 export type HttpRequest = (url: string, options?: HttpOptions) => Promise<HttpResponse>;
 
+// The local API has no maximum limit. Bounded larger pages avoid the Web API's
+// unnecessary 100-record round trips while retaining incremental progress.
+// https://www.zotero.org/support/dev/web_api/v3/basics#sorting_and_pagination
+const CATALOG_PAGE_SIZE = 1000;
+// item.citationkey accepts an array of keys; bound payload size without one call per small page.
+const CITATION_KEY_BATCH_SIZE = 1000;
+
 export function localEndpoint(value: string): string {
   const url = new URL(value);
   if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password || url.search || url.hash || !['', '/', '/api', '/api/'].includes(url.pathname)) {
@@ -56,12 +63,12 @@ export class ZoteroClient {
     }
   }
 
-  private async list(resource: 'items' | 'collections', search?: { text: string; mode: string }, progress?: (count: number) => void): Promise<ZoteroRecord[]> {
+  private async list(resource: 'items' | 'collections', search?: { text: string; mode: string }, progress?: (count: number) => void, pageSize = 100): Promise<ZoteroRecord[]> {
     const records: ZoteroRecord[] = [];
     const seen = new Set<string>();
     let version: string | undefined;
-    for (let start = 0; ; start += 100) {
-      const parameters = new URLSearchParams({ format: 'json', limit: '100', start: String(start), sort: 'dateAdded', direction: 'asc' });
+    for (let start = 0; ; start += pageSize) {
+      const parameters = new URLSearchParams({ format: 'json', limit: String(pageSize), start: String(start), sort: 'dateAdded', direction: 'asc' });
       if (search) { parameters.set('q', search.text); parameters.set('qmode', search.mode); }
       const response = await this.send(`${this.prefix}/${resource}?${parameters}`);
       const currentVersion = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'last-modified-version')?.[1];
@@ -76,7 +83,7 @@ export class ZoteroClient {
         records.push(record);
       }
       progress?.(records.length);
-      if (payload.length < 100) return records;
+      if (payload.length < pageSize) return records;
     }
   }
 
@@ -92,8 +99,8 @@ export class ZoteroClient {
     };
     progress('Loading Zotero items and collections…');
     const [items, collections] = await Promise.all([
-      this.list('items', undefined, count => loaded('items', count)),
-      this.list('collections', undefined, count => loaded('collections', count)),
+      this.list('items', undefined, count => loaded('items', count), CATALOG_PAGE_SIZE),
+      this.list('collections', undefined, count => loaded('collections', count), CATALOG_PAGE_SIZE),
     ]);
     progress('Loading item-type metadata…');
     const queryFields = new Set<string>();
@@ -147,17 +154,23 @@ export class ZoteroClient {
     }
     const parents = items.filter(item => !['annotation', 'attachment', 'note'].includes(scalarText(item.data.itemType)));
     progress(`Loading citation keys: 0 / ${parents.length}…`);
-    for (let start = 0; start < parents.length; start += 100) {
-      const batch = parents.slice(start, start + 100);
+    for (let start = 0; start < parents.length; start += CITATION_KEY_BATCH_SIZE) {
+      const batch = parents.slice(start, start + CITATION_KEY_BATCH_SIZE);
       const keys = batch.map(item => this.settings.betterBibtexLibraryID ? `${this.settings.betterBibtexLibraryID}:${item.key}` : item.key);
       const response = await this.send(`${this.origin}/better-bibtex/json-rpc`, {
         method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'item.citationkey', params: [keys] }),
       });
       const payload: unknown = JSON.parse(response.text);
       if (!isObject(payload) || payload.error || !isObject(payload.result)) throw new Error('Citation key lookup failed. Check that Better BibTeX is installed and enabled.');
+      const matches = new Map<string, string | null>();
+      for (const [key, value] of Object.entries(payload.result)) {
+        if (typeof value !== 'string') continue;
+        const itemKey = key.slice(key.lastIndexOf(':') + 1);
+        matches.set(itemKey, matches.has(itemKey) ? null : value);
+      }
       for (const item of batch) {
-        const matches = Object.entries(payload.result).filter(([key, value]) => (key === item.key || key.endsWith(`:${item.key}`)) && typeof value === 'string');
-        if (matches.length === 1) item.citationKey = matches[0]![1] as string;
+        const citationKey = matches.get(item.key);
+        if (typeof citationKey === 'string') item.citationKey = citationKey;
       }
       progress(`Loading citation keys: ${start + batch.length} / ${parents.length}…`);
     }

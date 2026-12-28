@@ -72,7 +72,10 @@ describe('database snapshot copy fallback', () => {
           throw Object.assign(new Error('Clone unavailable'), { code });
         }
       });
-      const snapshot = await openSnapshot(path, mode);
+      const progress: string[] = [];
+      const snapshot = await openSnapshot(path, mode, message => { progress.push(message); });
+      expect(progress).toEqual(['Verifying Zotero database files…', 'Cloning Zotero database snapshot…',
+        'Clone unavailable; copying Zotero database snapshot…', 'Verifying copied database files…', 'Checking SQLite snapshot integrity…']);
       const directory = dirname(snapshot.database.location()!);
       try {
         expect(snapshot.mode).toBe('copy');
@@ -108,7 +111,10 @@ describe('database snapshot copy fallback', () => {
       if (!String(from).endsWith('-wal')) await writeFile(to, 'corrupt copy');
     });
     try {
-      await expect(openSnapshot(path, 'auto')).rejects.toThrow('Zotero changed');
+      const progress: string[] = [];
+      await expect(openSnapshot(path, 'auto', message => { progress.push(message); })).rejects.toThrow('Zotero changed');
+      expect(progress.filter(message => message === 'Zotero changed; retrying database snapshot…')).toHaveLength(2);
+      expect(progress).not.toContain('Checking SQLite snapshot integrity…');
       for (const directory of copies) await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
     } finally { writer.close(); }
   });
