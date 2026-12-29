@@ -1,4 +1,5 @@
 import type { SettingDefinitionPage } from 'obsidian';
+import { generationCheck } from './generation-check';
 import { run, type SettingsContext } from './context';
 import { baseDirectorySetting, blockIDSetting, templateSetting } from './templates';
 import { propertiesGroup } from './properties';
@@ -9,6 +10,7 @@ export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage
   return {
     type: 'page', name: 'Annotation notes', desc: 'Configure Obsidian notes generated from Zotero annotations', items: [
       previewInput(ctx, 'annotation'),
+    generationCheck(ctx, 'annotation'),
       { type: 'group', heading: 'Destination', items: [
       baseDirectorySetting(ctx, 'annotation'),
       templateSetting(ctx, 'filename', 'Filename template', 'Defaults group notes by citation key or parent Zotero key, with attachment key, annotation order, and heading in the filename. A leading / uses the vault root; .md is added automatically.'),
@@ -43,6 +45,7 @@ export function citationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
   return {
     type: 'page', name: 'Citation notes', desc: 'Configure Obsidian notes generated from Zotero references', items: [
       previewInput(ctx, 'citation'),
+    generationCheck(ctx, 'citation'),
       { type: 'group', heading: 'Destination', items: [
       baseDirectorySetting(ctx, 'citation'),
       templateSetting(ctx, 'citationNoteFilename', 'Filename template', 'Defaults to <source-key>/@<source-key>.md, using the citation key or parent Zotero key. A leading / uses the vault root; .md is added automatically.'),
@@ -60,6 +63,7 @@ export function citationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
 export function commentNotesPage(ctx: SettingsContext): SettingDefinitionPage {
   return { type: 'page', name: 'Comment notes', desc: 'Configure Obsidian notes generated from Zotero child notes', items: [
     previewInput(ctx, 'comment'),
+    generationCheck(ctx, 'comment'),
     { type: 'group', heading: 'Destination', items: [
     baseDirectorySetting(ctx, 'comment'),
     templateSetting(ctx, 'commentFilename', 'Filename template', 'Relative to the base directory. Defaults group notes by citation key or parent Zotero key, with the creation timestamp (YYYYMMDDHHmmss) and optional title in the filename.'),

@@ -26,7 +26,7 @@ describe('compilation relationships', () => {
     const catalog = buildCatalog(records, collections, settings), contexts = catalog.annotations;
     const exporter = new AnnotationExporter(vault, settings, async () => []);
     const { path } = await exportDocument(vault, exporter, settings, contexts,
-      { title: 'Collected annotations', base: 'Chosen', filename: 'Actual compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, undefined, catalog);
+      { title: 'Collected annotations', base: 'Chosen', filename: 'Actual compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, catalog);
     expect(properties(await vault.read(path))).toMatchObject({ title: 'Collected annotations', aliases: ['Collected annotations'] });
     expect(properties(await vault.read(path))['reference-tag-notes']).toEqual(['[[Topics/theory]]']);
     expect(properties(await vault.read('Topics/theory.md'))['reference-compilations']).toEqual([
@@ -39,7 +39,7 @@ describe('compilation relationships', () => {
   it('uses the same central relationship table for Comment compilations', async () => {
     const settings = defaultSettings(), vault = new MemoryVault(), data = itemFixture(settings); compilationTags(settings);
     const exporter = new CommentExporter(vault, settings, data.catalog, data.source);
-    const { path } = await exportCommentCompilation(vault, exporter, settings, data.comments, 'Selected/Comments.md', 'Collected comments', undefined, undefined, undefined, data.catalog);
+    const { path } = await exportCommentCompilation(vault, exporter, settings, data.comments, 'Selected/Comments.md', 'Collected comments', undefined, undefined, data.catalog);
     expect(properties(await vault.read(path))).toMatchObject({ title: 'Collected comments', aliases: ['Collected comments'] });
     expect(properties(await vault.read(path))['reference-tag-notes']).toEqual(['[[Topics/question]]']);
     expect(properties(await vault.read('Topics/question.md'))['reference-compilations']).toEqual(['[[Selected/Comments|COMMENT1]]']);
@@ -52,7 +52,7 @@ describe('compilation relationships', () => {
     settings.importImages = false;
     settings.noteRelationships.forEach(row => { row.forwardLink = row.origin === 'compilation'; row.createDestination = row.origin === 'compilation'; row.backlink = row.origin === 'compilation'; });
     const result = await exportDocument(vault, new AnnotationExporter(vault, settings, async () => []), settings, [catalog.annotations[0]!],
-      { title: 'Selected', base: 'Compilations', filename: 'Selected', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, undefined, catalog);
+      { title: 'Selected', base: 'Compilations', filename: 'Selected', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, catalog);
     const fields = properties(await vault.read(result.path));
     expect(fields['reference-annotations']).toHaveLength(1); expect(fields['reference-citations']).toHaveLength(1);
     const atomic = vault.markdownFiles().find(path => path.includes('Diversity depends'))!;
@@ -64,7 +64,7 @@ describe('compilation relationships', () => {
     const settings = defaultSettings(), vault = new MemoryVault(), { catalog } = fixture(settings); compilationTags(settings);
     settings.tagNotes.baseDirectory = 'Chosen'; settings.tagNotes.filenameTemplate = 'Compilation';
     await expect(exportDocument(vault, new AnnotationExporter(vault, settings, async () => []), settings, [catalog.annotations[0]!],
-      { title: 'Compilation', base: 'Chosen', filename: 'Compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, undefined, catalog)).rejects.toThrow('collides');
+      { title: 'Compilation', base: 'Chosen', filename: 'Compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, catalog)).rejects.toThrow('collides');
     expect(vault.writes).toBe(0);
   });
 

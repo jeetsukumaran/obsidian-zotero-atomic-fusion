@@ -2,7 +2,7 @@ import { resolveVaultFolder, resolveVaultPath } from './paths';
 import type { Templates } from './templates';
 import { errorMessage, stringValue, type CommentContext, type AnnotationContext, type NoteLinkContext, type ReferenceContext, type Settings } from './types';
 import { parseReferenceDate } from './reference-date';
-import { MetadataNoteCreationCancelled } from './typed-note-workflows';
+import { NoteOperationCancelled } from './note-errors';
 
 type Renderer = Pick<Templates, 'renderText' | 'renderTextTemplate'>;
 type ReadField = (name: string) => Promise<string>;
@@ -21,7 +21,7 @@ export function derivedFields(definitions: Record<string, (read: ReadField) => P
       values.set(name, value);
       return value;
     } catch (error) {
-      if (error instanceof MetadataNoteCreationCancelled || error instanceof Error && error.name === 'AbortError') throw error;
+      if (error instanceof NoteOperationCancelled || error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`${description}, ${name}: ${errorMessage(error)}`, { cause: error });
     }
   };

@@ -4,7 +4,6 @@ import { renderNote } from './note';
 import { NoteOperations, catalogForContexts, type NoteOperationOptions } from './note-operations';
 import { PropertyProcessing, type PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
-import type { TypedNoteIntegration } from './typed-note-workflows';
 import type { AnnotationContext, AnnotationNoteDestination, Catalog, MissingImagePolicy, NoteDestination, Settings, VaultStore, ZoteroSource } from './types';
 
 export interface ExportResult<N extends NoteDestination = AnnotationNoteDestination> {
@@ -23,8 +22,7 @@ export interface AnnotationExportOptions extends NoteOperationOptions { catalog?
 /** Render annotation content; NoteOperations schedules and writes every note kind. */
 export class AnnotationExporter {
   readonly templates: Templates;
-  constructor(private readonly vault: VaultStore, private readonly settings: Settings, readonly loadAssets: AssetLoader,
-    private readonly typedNotes?: TypedNoteIntegration, private readonly decidePropertyError?: PropertyErrorDecision) {
+  constructor(private readonly vault: VaultStore, private readonly settings: Settings, readonly loadAssets: AssetLoader, private readonly decidePropertyError?: PropertyErrorDecision) {
     this.templates = new Templates(vault, settings);
   }
 
@@ -58,14 +56,14 @@ export class AnnotationExporter {
     const entry = await this.renderEntry({ ...destination.context!, origin: noteOrigin(destination.context!, destination.path, 'annotation', destination.title) },
       destination.annotationsBase!, this.settings.missingImagePolicy, warnings);
     const properties = await this.templates.properties(this.settings, entry.scope, processing);
-    const coordinator = new NoteOperations(this.vault, this.settings, catalogForContexts([context]), { loadAssets: this.loadAssets, typedNotes: this.typedNotes, decidePropertyError: this.decidePropertyError });
+    const coordinator = new NoteOperations(this.vault, this.settings, catalogForContexts([context]), { loadAssets: this.loadAssets, decidePropertyError: this.decidePropertyError });
     const links = await coordinator.forwardProperties({ kind: 'annotation', context }, processing, Object.keys(properties));
     return { text: renderNote(undefined, { body: entry.body, properties: { ...properties, ...links } }), warnings };
   }
 
   async export(contexts: AnnotationContext[], options: AnnotationExportOptions = {}, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult> {
     const operation = new NoteOperations(this.vault, this.settings, options.catalog ?? catalogForContexts(contexts),
-      { loadAssets: this.loadAssets, source: options.source, typedNotes: this.typedNotes, decidePropertyError: this.decidePropertyError });
+      { loadAssets: this.loadAssets, source: options.source, decidePropertyError: this.decidePropertyError });
     const result = await operation.execute(contexts.map(context => ({ kind: 'annotation', context })), options, onProgress, signal);
     return { ...result, notes: result.notes.filter(note => note.kind === 'annotation').map(note => ({ path: note.path, title: note.title, context: note.context as AnnotationContext })) };
   }

@@ -18,7 +18,6 @@ import { ReferenceWriter, type TagOrDeleteWrite, type ReferenceTitleWrite, type 
 import { writeProgress } from './write-progress';
 import type { WriteProgress } from '../workbench/write-client';
 import { editReferenceTitle } from './reference-title-dialog';
-import { typedNoteIntegration } from './typed-note-integration';
 import { confirmBulkOpen } from './bulk-open';
 import { reviewOperation } from './review-dialog';
 import { referenceReview, referenceResults } from './reference-review';
@@ -90,7 +89,7 @@ export class ReferenceOperations {
     try {
       await this.owner.session.run(async () => {
         this.owner.session.assertGlobalFilters(settings);
-        const vault = new ObsidianStore(app), exporter = new CitationNoteExporter(vault, settings, typedNoteIntegration(app), propertyErrorDecision(app));
+        const vault = new ObsidianStore(app), exporter = new CitationNoteExporter(vault, settings, propertyErrorDecision(app));
         const notes = await Promise.all(contexts.map(context => exporter.destination(context)));
         const relationships = structuredClone(settings.noteRelationships);
         if (!await confirmBulkOpen(app, 'Open citation notes', notes.length, settings.bulkOpenWarningThreshold,
@@ -104,7 +103,7 @@ export class ReferenceOperations {
         if (missing.length) {
           const snapshot = this.owner.session.snapshot!;
           const result = await new NoteOperations(vault, settings, snapshot.catalog, { source: snapshot.source,
-            loadAssets: createAssetLoader(settings, snapshot.source), typedNotes: typedNoteIntegration(app), decidePropertyError: propertyErrorDecision(app) })
+            loadAssets: createAssetLoader(settings, snapshot.source), decidePropertyError: propertyErrorDecision(app) })
             .execute(missing.map(note => ({ kind: 'citation' as const, context: note.context })), { createOnly: true, relationships });
           if (result.warnings.length) this.owner.report('Citation note details', result.warnings);
           if (result.cancelled) { if (result.errors.length) this.owner.report('Citation note errors', result.errors); return; }
@@ -162,7 +161,7 @@ export class ReferenceOperations {
           this.owner.session.assertGlobalFilters(settings);
           const snapshot = this.owner.session.snapshot!;
           const operation = new NoteOperations(new ObsidianStore(app), settings, snapshot.catalog, { source: snapshot.source,
-            loadAssets: createAssetLoader(settings, snapshot.source), typedNotes: typedNoteIntegration(app), decidePropertyError: propertyErrorDecision(app) });
+            loadAssets: createAssetLoader(settings, snapshot.source), decidePropertyError: propertyErrorDecision(app) });
           const result = await operation.execute(contexts.map(context => ({ kind: 'citation' as const, context })), options,
             (done, total) => status.setText(`${done} / ${total}`), controller.signal);
           if (result.warnings.length) this.owner.report('Citation note details', result.warnings);

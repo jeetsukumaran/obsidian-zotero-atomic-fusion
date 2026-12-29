@@ -1,15 +1,14 @@
 import { buildTagRecords } from './workbench/tags';
 import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
+import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
 import { evaluateNoteMatches, evaluateNoteReplacement } from './note-expression-evaluator';
 import { compileMetadataNoteFilters, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
 import { parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
-import { loadTypeRules, resolveMappedNote, type TypeRule } from './type-mappings';
-import { MetadataNoteCreationCancelled, validateTypedNoteSettings, type PreparedTypedNote, type TypedNoteIntegration, type UnmatchedTagChoice } from './typed-note-workflows';
 import type { Templates } from './templates';
-import { isObject, libraryKey, propertyName, stringValue, type Catalog, type Json, type NotePropertyRule, type Settings, type VaultStore, type ZoteroRecord } from './types';
+import { isObject, libraryKey, stringValue, type Catalog, type Json, type NotePropertyRule, type Settings, type VaultStore, type ZoteroRecord } from './types';
 
 type MemberKind = 'references' | 'comments' | 'annotations' | 'attachments';
 type MemberIDs = Record<MemberKind, string[]>;
@@ -40,8 +39,6 @@ export interface MetadataNotePlan {
   properties: Record<string, Json>;
   propertyRules: NotePropertyRule[];
   settings: MetadataNoteSettings;
-  typeAssignment?: { property: string; value: string };
-  preparedNote?: PreparedTypedNote;
 }
 
 export interface MetadataNoteWrite extends MetadataNotePlan {
@@ -142,17 +139,20 @@ function validateTitle(title: string): void {
 
 /** Plan destinations once, merge intentional shared files, and preserve existing dependency bodies. */
 export class MetadataNotes {
-  private readonly rules = new Map<string, TypeRule[]>();
-  private readonly prepared = new Map<string, PreparedTypedNote>();
-  private readonly destinationTypes = new Map<string, string>();
-  private readonly unmatched = new Map<string, UnmatchedTagChoice>();
-  private allUnmatched?: UnmatchedTagChoice;
-
-  constructor(private readonly vault: VaultStore, private readonly templates: Templates, private readonly settings: Settings,
-    private readonly typedNotes?: TypedNoteIntegration) {}
+  constructor(private readonly vault: VaultStore, private readonly templates: Templates, private readonly settings: Settings) {}
 
   async plan(node: MetadataNode, processing = new PropertyProcessing(this.settings.propertyErrorPolicy), signal?: AbortSignal,
     options: { content?: boolean } = {}): Promise<MetadataNotePlan | undefined> {
+    const plan = await withNoteContext(this.description(node), () => this.planDestination(node, signal));
+    return !plan || options.content === false ? plan : this.content(plan, processing, signal);
+  }
+
+  private description(node: MetadataNode): string {
+    const label = node.kind === 'tag' ? 'Tag' : 'Collection';
+    return `${label} note ${JSON.stringify(node.name)} (${node.libraryIdentity}${node.key ? `, ${node.key}` : ''}); definition: ${noteDefinitionLocation(node.kind)}`;
+  }
+
+  private async planDestination(node: MetadataNode, signal?: AbortSignal): Promise<MetadataNotePlan | undefined> {
     this.checkCancelled(signal);
     const settings = structuredClone(this.settings[node.kind === 'tag' ? 'tagNotes' : 'collectionNotes']);
     const maxFilenameLength = this.settings.maxFilenameLength;
@@ -167,29 +167,6 @@ export class MetadataNotes {
     const rawFields = node.scope[node.kind];
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
     const input = { ...node.scope, [node.kind]: { ...fields, match }, match }, noteField = node.kind === 'tag' ? 'tagNote' : 'collectionNote';
-    const client = this.typedNotes?.client();
-    let noteType = validateTypedNoteSettings(settings, client), mappedTitle: string | undefined;
-    if (settings.creationMode === 'typed-note-workflows' && settings.typeSource !== 'fixed') {
-      const rulesKey = JSON.stringify([settings.typeSource, settings.typeMappings, settings.typeMappingPath]);
-      let rules = this.rules.get(rulesKey);
-      if (!rules) { rules = await loadTypeRules(settings, path => this.vault.read(path)); this.rules.set(rulesKey, rules); }
-      const mapped = resolveMappedNote(rules, node.name, client!.getNoteTypes());
-      mappedTitle = mapped?.title;
-      if (mapped) noteType = mapped.noteType;
-      else {
-        let choice = this.allUnmatched ?? this.unmatched.get(node.id);
-        if (!choice) {
-          choice = await this.typedNotes!.chooseUnmatched(node.name, client!.getNoteTypes());
-          if (!choice) throw new MetadataNoteCreationCancelled();
-          this.unmatched.set(node.id, choice);
-          if (choice.applyToAll) this.allUnmatched = choice;
-        }
-        if (!choice.noteType) return undefined;
-        noteType = choice.noteType;
-      }
-      noteType = validateTypedNoteSettings({ ...settings, noteType, typeSource: 'fixed' }, client);
-    }
-    let preparedNote: PreparedTypedNote | undefined;
     const scope = (read: (name: string) => Promise<string>) => ({ ...input, [noteField]: {
       title: () => read('title'), vaultNotePath: () => read('path'),
     } });
@@ -201,46 +178,41 @@ export class MetadataNotes {
     };
     const { read } = derivedFields({
       title: async read => {
-        const title = (mappedTitle ?? await renderField('title', read)).trim();
+        const title = (await renderField('title', read)).trim();
         validateTitle(title); return title;
       },
       baseDirectory: async read => resolveVaultFolder(await renderField('baseDirectory', read)),
       path: async read => {
-        if (settings.creationMode === 'typed-note-workflows') {
-          const title = await read('title'), key = JSON.stringify([noteType, title]);
-          preparedNote = this.prepared.get(key);
-          if (!preparedNote) { preparedNote = await client!.prepareNote({ noteType, title }); this.prepared.set(key, preparedNote); }
-          const previous = this.destinationTypes.get(preparedNote.path);
-          if (previous && previous !== noteType) throw new Error(`Metadata note ${preparedNote.path}: conflicting note types.`);
-          this.destinationTypes.set(preparedNote.path, noteType);
-          return preparedNote.path;
-        }
         const base = await read('baseDirectory');
         return resolveVaultPath(await renderField('filename', read),
           base, 'md', maxFilenameLength, settings.filenameAutoSanitize);
       },
-    }, `${node.kind === 'tag' ? 'Tag' : 'Collection'} note ${JSON.stringify(node.name)} (${node.libraryIdentity}${node.key ? `, ${node.key}` : ''})`);
+    }, 'Destination');
     const title = await read('title'), path = await read('path');
-    const baseDirectory = settings.creationMode === 'template' ? await read('baseDirectory') : path.slice(0, Math.max(0, path.lastIndexOf('/')));
+    const baseDirectory = await read('baseDirectory');
     this.checkCancelled(signal);
     const resolved = { ...input, [noteField]: { title, vaultNotePath: path } };
-    const typeAssignment = noteType ? { property: propertyName(client!.getNoteTypePropertyName()), value: noteType } : undefined;
     const plan: MetadataNotePlan = { node, id: node.id, kind: node.kind, path, baseDirectory, title, scope: resolved, body: '', bodyPrepared: false, properties: {},
-      propertyRules: [], settings, typeAssignment, preparedNote };
-    return options.content === false ? plan : this.content(plan, processing, signal);
+      propertyRules: [], settings };
+    return plan;
   }
 
   /** Resolve content only for scheduled writes; existing dependencies do not need a body template. */
   async content(plan: MetadataNotePlan, processing = new PropertyProcessing(this.settings.propertyErrorPolicy), signal?: AbortSignal,
     options: { body?: boolean } = {}): Promise<MetadataNotePlan> {
+    return withNoteContext(this.description(plan.node), () => this.renderContent(plan, processing, signal, options));
+  }
+
+  private async renderContent(plan: MetadataNotePlan, processing: PropertyProcessing, signal: AbortSignal | undefined,
+    options: { body?: boolean }): Promise<MetadataNotePlan> {
     this.checkCancelled(signal);
-    const { settings, scope, typeAssignment } = plan;
+    const { settings, scope } = plan;
     const output = await this.templates.renderPropertyRows(settings.properties, scope, this.settings, processing,
-      new PropertyOutput(new Set(typeAssignment ? [typeAssignment.property] : [])), `${plan.kind} note ${plan.path}, property`);
-    const body = options.body !== false && settings.creationMode === 'template'
+      new PropertyOutput(), `${plan.kind} note ${plan.path}, property`);
+    const body = options.body !== false
       ? await this.templates.renderTextSource(settings.bodySource, settings.bodyTemplate, settings.bodyTemplatePath, scope) : plan.body;
     this.checkCancelled(signal);
-    return { ...plan, body, bodyPrepared: options.body !== false && settings.creationMode === 'template',
+    return { ...plan, body, bodyPrepared: options.body !== false,
       properties: output.values, propertyRules: [...output.rules.values()] };
   }
 
@@ -250,9 +222,8 @@ export class MetadataNotes {
       if (options.reservedPaths?.has(plan.path)) throw new Error(`Metadata note ${plan.path}: destination collides with another generated note or asset.`);
       const previous = grouped.get(plan.path), primary = options.primaryIDs?.has(plan.id) ?? false;
       if (previous) {
-        if (previous.kind !== plan.kind || previous.title !== plan.title || previous.body !== plan.body
-          || previous.settings.creationMode !== plan.settings.creationMode || JSON.stringify(previous.typeAssignment) !== JSON.stringify(plan.typeAssignment)) {
-          throw new Error(`Metadata note ${plan.path}: conflicting titles, bodies, kinds, or types from ${[...previous.ids, plan.id].join(', ')}.`);
+        if (previous.kind !== plan.kind || previous.title !== plan.title || previous.body !== plan.body) {
+          throw new Error(`Metadata note ${plan.path}: conflicting titles, bodies, or note kinds from ${[...previous.ids, plan.id].join(', ')}.`);
         }
         for (const rule of plan.propertyRules) {
           const name = rule.name, incoming = plan.properties[name]!;
@@ -279,29 +250,24 @@ export class MetadataNotes {
     let created = false;
     if (!this.vault.exists(plan.path)) {
       try {
-        if (plan.preparedNote) await plan.preparedNote.create();
-        else await this.vault.create(plan.path, this.render(plan, '', true));
+        await this.vault.create(plan.path, this.render(plan, '', true));
         created = true;
       } catch (error) { if (!this.vault.exists(plan.path)) throw error; }
     }
     this.checkCancelled(signal);
-    if (plan.settings.creationMode === 'template' && plan.primary && !created) {
+    if (plan.primary && !created) {
       await this.vault.process(plan.path, current => this.render(plan, current, false));
       return;
     }
     const current = await this.vault.read(plan.path);
-    if (updateNoteProperties(current, this.properties(plan), undefined, plan.propertyRules) !== current) {
-      await this.vault.processFrontMatter(plan.path, properties => { updateProperties(properties, this.properties(plan), undefined, plan.propertyRules); });
+    if (updateNoteProperties(current, plan.properties, undefined, plan.propertyRules) !== current) {
+      await this.vault.processFrontMatter(plan.path, properties => { updateProperties(properties, plan.properties, undefined, plan.propertyRules); });
     }
   }
 
-  private properties(plan: MetadataNotePlan): Record<string, Json> {
-    return plan.typeAssignment ? { ...plan.properties, [plan.typeAssignment.property]: plan.typeAssignment.value } : plan.properties;
-  }
-
   private render(plan: MetadataNoteWrite, current: string, creating: boolean): string {
-    const incoming = this.properties(plan);
-    if (plan.settings.creationMode === 'typed-note-workflows' || !creating && !plan.primary) return updateNoteProperties(current, incoming, undefined, plan.propertyRules);
+    const incoming = plan.properties;
+    if (!creating && !plan.primary) return updateNoteProperties(current, incoming, undefined, plan.propertyRules);
     if (!plan.bodyPrepared) throw new Error(`Metadata note ${plan.path}: its body was not prepared for creation or replacement. Plan the note operation again.`);
     const properties = (parseNote(current).document.toJS({ maxAliasCount: 50 }) ?? {}) as Record<string, Json>;
     updateProperties(properties, incoming, undefined, plan.propertyRules);
@@ -312,6 +278,6 @@ export class MetadataNotes {
   }
 
   private checkCancelled(signal?: AbortSignal): void {
-    if (signal?.aborted) throw new MetadataNoteCreationCancelled();
+    if (signal?.aborted) throw new NoteOperationCancelled();
   }
 }

@@ -11,7 +11,6 @@ import type { NoteRelationship } from '../note-relationships';
 import type { PropertyErrorDecision } from '../property-processing';
 import { resolveVaultFolder, resolveVaultPath } from '../paths';
 import type { AnnotationContext, Catalog, CommentContext, Settings, VaultStore } from '../types';
-import type { TypedNoteIntegration } from '../typed-note-workflows';
 import { renderTabular } from './tabular';
 import { RichContentRenderer } from '../rich-content';
 import { richContentStyles } from '../rich-content-styles';
@@ -39,7 +38,7 @@ export function renderDocument(title: string, sections: string[], format: Docume
 
 /** Aggregate Markdown retains included-record contexts for its outward relationships. */
 export async function exportDocument(vault: VaultStore, exporter: AnnotationExporter, settings: Settings, contexts: AnnotationContext[], options: DocumentOptions,
-  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[], typedNotes?: TypedNoteIntegration, catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
+  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[], catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one annotation.');
   const scope = { ...contexts[0], document: { title: options.title, count: contexts.length } };
   const external = options.destination === 'file';
@@ -95,7 +94,7 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   }
   if (signal?.aborted) throw new Error('Export cancelled.');
   if (options.format === 'markdown') {
-    const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { loadAssets: exporter.loadAssets, typedNotes });
+    const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { loadAssets: exporter.loadAssets });
     const result = await operation.execute([{ kind: 'compilation', path, title: options.title, contexts: members, assets: files,
       body: `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
     warnings.push(...result.warnings);
@@ -115,7 +114,7 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
 
 /** Comment compilations use the same operation planner as Annotation compilations. */
 export async function exportCommentCompilation(vault: VaultStore, exporter: CommentExporter, settings: Settings,
-  contexts: CommentContext[], path: string, title: string, signal?: AbortSignal, typedNotes?: TypedNoteIntegration,
+  contexts: CommentContext[], path: string, title: string, signal?: AbortSignal,
   decide?: PropertyErrorDecision, catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one child note.');
   if (vault.exists(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
@@ -125,7 +124,7 @@ export async function exportCommentCompilation(vault: VaultStore, exporter: Comm
     const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
     bodies.push(entry.body); members.push(entry.scope);
   }
-  const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { source: exporter.source, typedNotes, decidePropertyError: decide });
+  const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { source: exporter.source, decidePropertyError: decide });
   const result = await operation.execute([{ kind: 'compilation', path, title, contexts: members,
     body: `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
   warnings.push(...result.warnings);

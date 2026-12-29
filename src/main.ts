@@ -8,11 +8,10 @@ import { confirmBulkOpen } from './ui/bulk-open';
 import { filterCommands } from './filter-commands';
 import { validateGlobalFilters } from './filters';
 import type { GlobalFilters } from './types';
-import { MetadataNoteCreationCancelled } from './typed-note-workflows';
+import { NoteOperationCancelled } from './note-errors';
 import { ButtonComponent, Modal, Notice, Plugin, TFile, requestUrl } from 'obsidian';
 import { createAssetLoader } from './assets';
 import { defaultSettings, loadSettings } from './defaults';
-import { typedNoteIntegration } from './ui/typed-note-integration';
 import { propertyErrorDecision } from './ui/property-error-dialog';
 import { AnnotationExporter } from './exporter';
 import { ObsidianStore } from './obsidian-store';
@@ -267,7 +266,7 @@ export default class AtomicFusionPlugin extends Plugin {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = structuredClone(this.settings);
-        const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), typedNoteIntegration(this.app), propertyErrorDecision(this.app));
+        const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         const destinations = await Promise.all(contexts.map(context => exporter.destination(structuredClone(context))));
         const paths = [...new Set(destinations.map(destination => destination.path))];
         if (!await confirmBulkOpen(this.app, 'Open annotation notes', paths.length, this.settings.bulkOpenWarningThreshold,
@@ -301,7 +300,7 @@ export default class AtomicFusionPlugin extends Plugin {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = structuredClone(this.settings);
-        const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), typedNoteIntegration(this.app), propertyErrorDecision(this.app));
+        const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         const annotationNotes: string[] = [], warnings: string[] = [];
         const processing = exporter.propertyProcessing(warnings);
         for (const context of contexts) {
@@ -312,7 +311,7 @@ export default class AtomicFusionPlugin extends Plugin {
         new Notice(`${annotationNotes.length} annotation ${annotationNotes.length === 1 ? 'note' : 'notes'} copied to clipboard.`);
         if (warnings.length) this.report('Clipboard generation details', warnings);
       });
-    } catch (error) { if (!(error instanceof MetadataNoteCreationCancelled)) this.report('Generate annotation notes to clipboard', [errorMessage(error)]); }
+    } catch (error) { if (!(error instanceof NoteOperationCancelled)) this.report('Generate annotation notes to clipboard', [errorMessage(error)]); }
   }
 
   async openZoteroTargets(contexts: NoteLinkContext[], kind: ZoteroOpenKind): Promise<void> {
@@ -346,7 +345,7 @@ export default class AtomicFusionPlugin extends Plugin {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = action === 'export' && options.document.formatting?.includeImages === false ? { ...actionSettings, importImages: false } : actionSettings;
         const vault = new ObsidianStore(this.app);
-        const exporter = new AnnotationExporter(vault, settings, createAssetLoader(settings, snapshot.source), typedNoteIntegration(this.app), propertyErrorDecision(this.app));
+        const exporter = new AnnotationExporter(vault, settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         if (action === 'annotation-notes') {
           const result = await exporter.export(targets, { ...options, catalog: snapshot.catalog, source: snapshot.source }, (done, total) => progress(`${done} / ${total}`), signal);
           for (const error of result.errors) console.error('[Zotero Atomic Fusion]', error);
@@ -356,7 +355,7 @@ export default class AtomicFusionPlugin extends Plugin {
           if (result.errors.length || result.warnings.length) this.report('Annotation note export', [summary, ...result.errors, ...result.warnings]);
         } else {
           progress('Rendering annotations…');
-          const result = await exportDocument(vault, exporter, settings, targets, options.document, printPDF, signal, captured.table.rows, typedNoteIntegration(this.app), snapshot.catalog, options.relationships);
+          const result = await exportDocument(vault, exporter, settings, targets, options.document, printPDF, signal, captured.table.rows, snapshot.catalog, options.relationships);
           if (action === 'export') { this.exportDirectory = options.document.base.trim(); this.app.saveLocalStorage(EXPORT_DIRECTORY_KEY, this.exportDirectory); }
           new Notice(`Created ${result.path}`, 8000);
           if (result.warnings.length) this.report('Export details', result.warnings);

@@ -46,15 +46,14 @@ describe('settings property previews', () => {
     expect(vault.writes).toBe(0); previews.dispose();
   });
 
-  it('uses the prepared metadata scope and rejects properties reserved for its assigned type', async () => {
+  it('uses the prepared metadata scope for property previews', async () => {
     const { ctx, previews } = setup();
-    const provide = vi.fn(async () => ({ scope: { tagNote: { title: 'Prepared title' } }, reservedProperties: new Set(['fileClass']) }));
+    const provide = vi.fn(async () => ({ tagNote: { title: 'Prepared title' } }));
     const preview = propertyPreview(ctx, 'tag', provide);
     expect(await preview.render({ name: 'title', type: 'text', template: '{{ tagNote.title }}' })).toEqual({
       name: 'title', value: 'Prepared title', document: 'title: Prepared title',
     });
-    await expect(preview.render({ name: 'fileClass', type: 'text', template: 'conflict' })).rejects.toThrow('assigned note type');
-    expect(provide).toHaveBeenCalledTimes(2); expect(vault.writes).toBe(0); previews.dispose();
+    expect(provide).toHaveBeenCalledOnce(); expect(vault.writes).toBe(0); previews.dispose();
   });
 
   it('keeps the latest property preview when an earlier asynchronous render completes later and unsubscribes on close', async () => {

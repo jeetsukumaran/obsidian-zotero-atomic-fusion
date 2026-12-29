@@ -10,7 +10,6 @@ import type { TagIdentity } from '../workbench/tags';
 import { noteRelationshipControls } from './note-relationship-controls';
 import { propertyErrorDecision } from './property-error-dialog';
 import { SettingsEditor } from './settings/editor';
-import { typedNoteIntegration, typedNotePreviewIntegration } from './typed-note-integration';
 
 /** All metadata-note actions submit explicit roots to the shared operation planner. */
 export class MetadataNoteActions {
@@ -61,8 +60,7 @@ export class MetadataNoteActions {
     const relationships = structuredClone(settings.noteRelationships).map(relation => destination && relation.destination !== destination
       ? { ...relation, forwardLink: false, createDestination: false, backlink: false } : relation);
     const operation = new NoteOperations(new ObsidianStore(this.owner.app), settings, snapshot.catalog, {
-      loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source,
-      typedNotes: typedNoteIntegration(this.owner.app), decidePropertyError: propertyErrorDecision(this.owner.app),
+      loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source, decidePropertyError: propertyErrorDecision(this.owner.app),
     });
     const origins = [...new Set(roots.map(root => root.kind))] as NoteKind[];
     new SettingsEditor(this.owner.app, title, { relationships }, {
@@ -78,7 +76,7 @@ export class MetadataNoteActions {
           status.setText('Checking destinations…');
           try {
             const previewOperation = new NoteOperations(new ObsidianStore(this.owner.app), settings, snapshot.catalog, {
-              loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source, typedNotes: typedNotePreviewIntegration(this.owner.app),
+              loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source,
             });
             const plan = await previewOperation.plan(roots, { relationships: draft.relationships, linksOnly: !!destination }, previewController.signal);
             if (current !== revision || !container.isConnected) return;

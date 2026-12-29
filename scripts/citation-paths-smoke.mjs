@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 
 /** Exercise both citation actions with a clipped LaTeX heading in an isolated vault. */
-export async function verifyCitationPaths({ page, pluginID, vault, artifacts, checks }) {
+export async function verifyCitationPaths({ page, context, pluginID, vault, artifacts, checks }) {
   const filename = await page.evaluate(id => {
     const settings = window.app.plugins.plugins[id].settings;
     settings.importImages = false;
@@ -23,6 +23,37 @@ export async function verifyCitationPaths({ page, pluginID, vault, artifacts, ch
     await page.locator('.menu-item').filter({ has: page.getByText(label, { exact: true }) }).click();
   };
   const modal = page.locator('.modal:visible').last();
+  await page.evaluate(id => { window.app.plugins.plugins[id].settingsTab.update(); window.app.setting.open(); window.app.setting.openTabById(id); }, pluginID);
+  await expect.poll(async () => {
+    for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) return true;
+    return false;
+  }).toBe(true);
+  let ui = page;
+  for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) ui = candidate;
+  await ui.setViewportSize({ width: 1400, height: 1000 });
+  const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) });
+  const navigate = async name => {
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID);
+    await expect(row('Connection')).toBeVisible();
+    await row(name).click();
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+  };
+  await navigate('Citation notes');
+  await row('Generation check').getByRole('button', { name: 'Check selected input' }).click();
+  await expect(row('Generation check')).toContainText('Annotation note ANNOT001');
+  await expect(row('Generation check')).toContainText('Rendered path: "lovelace2024/ANNOT001/"');
+  await ui.screenshot({ path: join(artifacts, 'citation-settings-path-check.png') });
+  expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
+  await page.evaluate(({ id, filename }) => { window.app.plugins.plugins[id].settings.filenameTemplate = filename; }, { id: pluginID, filename });
+  await row('Generation check').getByRole('button', { name: 'Check selected input' }).click();
+  await expect(row('Generation check')).toContainText('Destination check passed');
+  expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
+  await ui.screenshot({ path: join(artifacts, 'citation-settings-destinations.png') });
+  await page.evaluate(id => { window.app.plugins.plugins[id].settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/'; }, pluginID);
+  if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
+  checks.push('Settings checks selected related paths without writes and recovers after the filename template is corrected.');
+
   for (const opening of [false, true]) {
     await action(opening ? 'Open citation notes' : 'Generate citation notes');
     await modal.getByRole('button', { name: opening ? 'Create and open' : 'Generate', exact: true }).click();

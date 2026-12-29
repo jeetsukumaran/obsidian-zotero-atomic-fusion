@@ -2,11 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type AtomicFusionPlugin from '../src/main';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
+import { MetadataNotes } from '../src/metadata-notes';
 import { Templates } from '../src/templates';
+import { noteOperationPreview } from '../src/ui/note-operation-preview';
 import { NotePreviewSession } from '../src/ui/settings/note-preview';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
 import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
+
+vi.mock('obsidian', () => ({ Modal: class {}, ButtonComponent: class {}, Setting: class {} }));
 
 let vault: MemoryVault;
 vi.mock('../src/obsidian-store', () => ({ ObsidianStore: class { constructor() { return vault; } } }));
@@ -24,6 +28,21 @@ function setup(loaded = true) {
 }
 
 describe('live library note preview session', () => {
+  it('checks related destinations through the generation planner and rereads corrected settings without writes', async () => {
+    const state = setup();
+    state.settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';
+    await expect(noteOperationPreview(state.owner.app, state.settings, 'citation', state.previews)).rejects.toThrow('Annotation note ANNOT001');
+    await expect(noteOperationPreview(state.owner.app, state.settings, 'citation', state.previews)).rejects.toThrow('Rendered path: "lovelace2024/ANNOT001/"');
+    expect(vault.writes).toBe(0);
+    state.settings.filenameTemplate = defaultSettings().filenameTemplate;
+    const plan = await noteOperationPreview(state.owner.app, state.settings, 'citation', state.previews);
+    expect(plan.errors).toEqual([]);
+    expect(plan.preview.annotation).toBeGreaterThan(0);
+    expect(plan.preview.destinations).toBeGreaterThan(0);
+    expect(vault.writes).toBe(0);
+    state.previews.dispose();
+  });
+
   it('reuses the loaded catalog and preserves actual metadata members across field previews', async () => {
     const state = setup(), { previews } = state;
     await previews.ensure(); await previews.ensure();
@@ -133,28 +152,28 @@ describe('live library note preview session', () => {
     } finally { destination.mockRestore(); state.previews.dispose(); }
   });
 
-  it('does not reuse in-flight destination preparation after selection or settings change', async () => {
-    const state = setup(), pending: Array<() => void> = [];
-    const prepareNote = vi.fn(({ title }: { title: string }) => new Promise(resolve => {
-      pending.push(() => resolve({ path: `Topics/${title}.md`, create: vi.fn() }));
-    }));
-    Object.assign(state.owner.app, { plugins: { plugins: { 'typed-note-workflows': { api: {
-      version: 1, getNoteTypes: () => ['Topic'], getNoteTypePropertyName: () => 'type', prepareNote,
-    } } } } });
-    state.settings.tagNotes.creationMode = 'typed-note-workflows'; state.settings.tagNotes.noteType = 'Topic';
-    const first = state.previews.scope('tag');
-    await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(1));
-    state.previews.select('tag', state.previews.options('tag').find(option => option.label === 'theory')!.id);
-    const second = state.previews.scope('tag');
-    await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(2));
-    state.settings.tagNotes.titleTemplate = 'Changed {{ tag.name }}';
-    const third = state.previews.scope('tag');
-    await vi.waitFor(() => expect(prepareNote).toHaveBeenCalledTimes(3));
-    pending.forEach(resolve => resolve());
-    await expect(first).resolves.toMatchObject({ tagNote: { title: 'islands', vaultNotePath: 'Topics/islands.md' } });
-    await expect(second).resolves.toMatchObject({ tagNote: { title: 'theory', vaultNotePath: 'Topics/theory.md' } });
-    await expect(third).resolves.toMatchObject({ tagNote: { title: 'Changed theory', vaultNotePath: 'Topics/Changed theory.md' } });
-    state.previews.dispose();
+  it('does not reuse in-flight destination planning after selection or settings change', async () => {
+    const state = setup(), pending: Array<() => void> = [], plan = MetadataNotes.prototype.plan;
+    const planning = vi.spyOn(MetadataNotes.prototype, 'plan').mockImplementation(function (this: MetadataNotes, ...args) {
+      return new Promise<void>(resolve => pending.push(resolve)).then(() => plan.apply(this, args));
+    });
+    try {
+      state.settings.tagNotes.baseDirectory = 'Topics';
+      state.settings.tagNotes.filenameTemplate = '{{ tagNote.title }}';
+      const first = state.previews.scope('tag');
+      await vi.waitFor(() => expect(planning).toHaveBeenCalledTimes(1));
+      state.previews.select('tag', state.previews.options('tag').find(option => option.label === 'theory')!.id);
+      const second = state.previews.scope('tag');
+      await vi.waitFor(() => expect(planning).toHaveBeenCalledTimes(2));
+      state.settings.tagNotes.titleTemplate = 'Changed {{ tag.name }}';
+      const third = state.previews.scope('tag');
+      await vi.waitFor(() => expect(planning).toHaveBeenCalledTimes(3));
+      pending.forEach(resolve => resolve());
+      await expect(first).resolves.toMatchObject({ tagNote: { title: 'islands', vaultNotePath: 'Topics/islands.md' } });
+      await expect(second).resolves.toMatchObject({ tagNote: { title: 'theory', vaultNotePath: 'Topics/theory.md' } });
+      await expect(third).resolves.toMatchObject({ tagNote: { title: 'Changed theory', vaultNotePath: 'Topics/Changed theory.md' } });
+      expect(vault.writes).toBe(0);
+    } finally { planning.mockRestore(); state.previews.dispose(); }
   });
 
   it('retries preview loading when the connection is invalidated after an error', async () => {
@@ -180,18 +199,5 @@ describe('live library note preview session', () => {
     state.settings.tagNotes.expression = { mode: 'regex', input: 'name', pattern: '^(?<topic>.+)$', flags: '', replacements: [] };
     expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'islands', match: { groups: { topic: 'islands' } } } });
     expect(vault.writes).toBe(0); previews.dispose();
-  });
-
-  it('prepares native destinations using only the public read-only contract', async () => {
-    const state = setup(), { previews } = state, create = vi.fn(async () => ({ path: 'Topics/islands.md' }));
-    const prepareNote = vi.fn(async () => ({ path: 'Topics/islands.md', create }));
-    Object.assign(state.owner.app, { plugins: { plugins: { 'typed-note-workflows': { api: {
-      version: 1, getNoteTypes: () => ['Topic'], getNoteTypePropertyName: () => 'type', prepareNote,
-    } } } } });
-    state.settings.tagNotes.creationMode = 'typed-note-workflows'; state.settings.tagNotes.noteType = 'Topic';
-    expect(await previews.scope('tag')).toMatchObject({ tagNote: { vaultNotePath: 'Topics/islands.md' } });
-    expect(prepareNote).toHaveBeenCalledExactlyOnceWith({ noteType: 'Topic', title: 'islands' });
-    expect(create).not.toHaveBeenCalled(); expect(vault.writes).toBe(0);
-    previews.dispose();
   });
 });

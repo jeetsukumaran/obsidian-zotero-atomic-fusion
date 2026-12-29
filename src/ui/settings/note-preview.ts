@@ -4,7 +4,6 @@ import { ObsidianStore } from '../../obsidian-store';
 import { referenceIdentity } from '../../reference-records';
 import { annotationPreviewAssets, previewNoteScope, type TemplatePreviewExample } from '../../template-preview';
 import { Templates } from '../../templates';
-import { typedNoteWorkflowsClient } from '../../typed-note-workflows';
 import { errorMessage, stringValue, type Catalog, type CommentContext, type Settings } from '../../types';
 import { projectItemContexts } from '../../workbench/items';
 import type { WorkbenchSnapshot } from '../../workbench/session';
@@ -104,10 +103,7 @@ export class NotePreviewSession {
   private async prepareScope(kind: PreviewNoteKind, settings: Settings): Promise<object> {
     const vault = new ObsidianStore(this.owner.app);
     if (kind === 'tag' || kind === 'collection') {
-      const notes = new MetadataNotes(vault, new Templates(vault, settings), settings, {
-        client: () => typedNoteWorkflowsClient(this.owner.app),
-        chooseUnmatched: name => { throw new Error(`No type mapping matches “${name}”. Select a matching library record to preview this note.`); },
-      });
+      const notes = new MetadataNotes(vault, new Templates(vault, settings), settings);
       const plan = await notes.plan(this.metadataNode(kind)!, undefined, undefined, { content: false });
       if (!plan) throw new Error('The selected library record does not match the mapping filters or matching rule.');
       return plan.scope;

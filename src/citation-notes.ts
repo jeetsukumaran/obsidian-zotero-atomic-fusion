@@ -4,7 +4,6 @@ import { referenceContext } from './note-destinations';
 import { referenceIdentity } from './reference-records';
 import type { PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
-import type { TypedNoteIntegration } from './typed-note-workflows';
 import type { Catalog, NoteLinkContext, ReferenceContext, Settings, VaultStore } from './types';
 
 /** Preserve workbench order while deduplicating owning References. */
@@ -24,7 +23,7 @@ export interface CitationNoteExportOptions extends NoteOperationOptions { catalo
 /** Citation exports enter the same one-hop operation planner as every other note kind. */
 export class CitationNoteExporter {
   private readonly templates: Templates;
-  constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly typedNotes?: TypedNoteIntegration,
+  constructor(private readonly vault: VaultStore, private readonly settings: Settings,
     private readonly decidePropertyError?: PropertyErrorDecision) {
     this.templates = new Templates(vault, settings);
   }
@@ -38,7 +37,7 @@ export class CitationNoteExporter {
     onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult<CitationNoteDestination>> {
     const { references, skipped } = citationNoteTargets(contexts);
     const operation = new NoteOperations(this.vault, this.settings, options.catalog ?? catalogForContexts(contexts),
-      { typedNotes: this.typedNotes, decidePropertyError: this.decidePropertyError });
+      { decidePropertyError: this.decidePropertyError });
     const result = await operation.execute(references.map(context => ({ kind: 'citation', context })), options, onProgress, signal);
     return { ...result, skipped: result.skipped + skipped, notes: result.notes.filter(note => note.kind === 'citation')
       .map(note => ({ path: note.path, title: note.title, context: note.context as ReferenceContext, exists: this.vault.exists(note.path) })) };

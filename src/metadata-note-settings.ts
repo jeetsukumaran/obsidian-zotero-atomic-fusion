@@ -33,7 +33,6 @@ function defaultTextExpression(): NoteTextExpression {
 
 export interface MetadataNoteSettings {
   filters: TargetFilters;
-  creationMode: 'template' | 'typed-note-workflows';
   baseDirectory: string;
   baseDirectoryExpression: NoteTextExpression;
   filenameExpression: NoteTextExpression;
@@ -50,11 +49,6 @@ export interface MetadataNoteSettings {
   bodyTemplatePath: string;
   properties: NotePropertyRule[];
   expression: NoteExpression;
-  templateNoteType: string;
-  noteType: string;
-  typeSource: 'fixed' | 'inline' | 'file';
-  typeMappings: string;
-  typeMappingPath: string;
   preserveUnmanagedFields: boolean;
 }
 
@@ -63,7 +57,7 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
   const note = kind === 'tag' ? 'tagNote' : 'collectionNote';
   return {
     filters: { inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } },
-    creationMode: 'template', baseDirectory: kind === 'tag' ? 'Sources/Tags' : 'Sources/Collections',
+    baseDirectory: kind === 'tag' ? 'Sources/Tags' : 'Sources/Collections',
     baseDirectoryExpression: defaultTextExpression(), filenameExpression: defaultTextExpression(), titleExpression: defaultTextExpression(),
     filenameSource: 'inline', filenameTemplate: kind === 'tag' ? '{{ tag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}',
     filenameTemplatePath: '', filenameAutoSanitize: true,
@@ -74,7 +68,7 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
       { name: 'aliases', type: 'list', template: `{{ ${note}.title | compact }}`, ifExists: 'append' },
     ],
     expression: { mode: 'template', input: kind === 'collection' ? 'fullPathName' : 'name', pattern: '', flags: '', replacements: [] },
-    templateNoteType: '', noteType: '', typeSource: 'fixed', typeMappings: '', typeMappingPath: '', preserveUnmanagedFields: true,
+    preserveUnmanagedFields: true,
   };
 }
 
@@ -115,9 +109,7 @@ export function compileMetadataNoteFilters(filters: TargetFilters, kind: Metadat
 
 export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kind: MetadataNoteKind): void {
   compileMetadataNoteFilters(settings.filters, kind);
-  if (!['template', 'typed-note-workflows'].includes(settings.creationMode)) throw new Error('Choose a metadata note creation method.');
-  if (!['fixed', 'inline', 'file'].includes(settings.typeSource)) throw new Error('Choose a note type source.');
-  for (const field of ['baseDirectory', 'filenameTemplate', 'filenameTemplatePath', 'titleTemplate', 'titleTemplatePath', 'bodyTemplate', 'bodyTemplatePath', 'templateNoteType', 'noteType', 'typeMappings', 'typeMappingPath'] as const) {
+  for (const field of ['baseDirectory', 'filenameTemplate', 'filenameTemplatePath', 'titleTemplate', 'titleTemplatePath', 'bodyTemplate', 'bodyTemplatePath'] as const) {
     if (typeof settings[field] !== 'string') throw new Error(`Metadata note ${field} must be text.`);
   }
   for (const field of ['filenameSource', 'titleSource', 'bodySource'] as const) {
@@ -131,7 +123,7 @@ export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kin
       || typeof expression.pattern !== 'string' || typeof expression.replacement !== 'string' || typeof expression.flags !== 'string') {
       throw new Error(`${label}: choose a template or regular expression with text pattern, replacement, and flags.`);
     }
-    if (expression.mode === 'regex' && (field === 'title' || settings.creationMode === 'template')) {
+    if (expression.mode === 'regex') {
       if (!expression.pattern.trim()) throw new Error(`${label}: enter a regular expression.`);
       try { new RegExp(expression.pattern, expression.flags); }
       catch (error) { throw new Error(`${label}: invalid regular expression or flags (${String(error)}).`); }

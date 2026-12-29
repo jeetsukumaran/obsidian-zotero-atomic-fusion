@@ -46,22 +46,17 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await input.selectOption(await option.getAttribute('value'));
     return input;
   };
-  const verifyCreationMethods = async (name, key) => {
+  const verifyNoteSettings = async (name, key) => {
     await home(); await row(name).click();
-    const template = ui.getByRole('radio', { name: 'Template', exact: true });
-    const typed = ui.getByRole('radio', { name: 'Typed note', exact: true });
     const before = await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key });
+    const persistedBefore = (await saved())[key];
     const groups = await page.evaluate(({ id, name }) => {
       const metadata = window.app.plugins.plugins[id].settingsTab.getSettingDefinitions().find(item => item.type === 'group' && item.heading === 'Metadata');
       return metadata.items.find(item => item.name === name).items.filter(item => item.type === 'group').map(item => ({ heading: item.heading, names: item.items.map(field => field.name) }));
     }, { id: pluginID, name });
     expect(groups.map(group => group.heading)).toEqual(['Destination', 'Content', 'Properties', 'Links and related notes', 'Input rules']);
-    expect(groups[0].names).toContain('Creation method');
+    expect(groups[0].names).toEqual(['Base directory', 'Filename template']);
     expect(groups[1].names).toContain('Title template');
-    await expect(template).toBeChecked();
-    await expect(typed).not.toBeChecked();
-    await expect(row('Creation method').getByRole('combobox')).toHaveCount(0);
-    await expect(row('Typed note settings')).toHaveCount(0);
     await expect(row('Base directory').getByRole('textbox')).toHaveValue(before.baseDirectory);
     for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     for (const field of ['Matching rules and captures', 'Mapping filters']) await expect(row(field)).toBeVisible();
@@ -75,47 +70,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(row('Preview input').getByRole('status')).not.toContainText('My library');
     expect(await ui.getByRole('combobox', { name: 'Preview input', exact: true }).locator('option').allTextContents()).not.toEqual(expect.arrayContaining([expect.stringContaining('My library')]));
     await expect(row('Base directory').getByLabel('Base directory result')).not.toBeEmpty();
-    const layout = () => row('Creation method').evaluate(node => {
-      const parents = [];
-      for (let parent = node; parent; parent = parent.parentElement) parents.push({ tag: parent.tagName, classes: parent.className,
-        scrollTop: parent.scrollTop, scrollHeight: parent.scrollHeight, height: parent.clientHeight, top: parent.getBoundingClientRect().top,
-        overflowY: getComputedStyle(parent).overflowY });
-      return { parents, previewStatus: document.querySelector('.zaf-settings .zaf-preview-status')?.textContent };
-    });
-    await template.focus();
-    const methodBefore = await row('Creation method').boundingBox();
-    const layoutBefore = await layout();
-    await ui.screenshot({ path: join(artifacts, `${key}-method-before.png`), animations: 'disabled' });
-    await template.press('ArrowRight');
-    await expect(typed).toBeChecked();
-    await expect(typed).toBeFocused();
-    await expect(row('Base directory').getByRole('status')).toContainText('Enable a Typed Note Workflows');
-    const methodAfter = await row('Creation method').boundingBox();
-    const layoutAfter = await layout();
-    if (Math.abs(methodBefore.y - methodAfter.y) >= 8) {
-      console.log(JSON.stringify({ creationMethodLayout: { key, before: layoutBefore, after: layoutAfter } }));
-      await ui.screenshot({ path: join(artifacts, `${key}-method-after.png`), animations: 'disabled' });
-    }
-    expect(Math.abs(methodBefore.y - methodAfter.y)).toBeLessThan(8);
-    await expect.poll(async () => (await saved())[key].creationMode).toBe('typed-note-workflows');
-    await expect(row('Typed note settings')).toBeVisible();
-    for (const field of ['Base directory', 'Filename template', 'Body template']) {
-      await expect(row(field)).toBeVisible();
-      await expect(row(field).getByRole('textbox')).toHaveCount(0);
-      await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-    }
-    await expect(row('Title template').getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
-    await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
-    await ui.screenshot({ path: join(artifacts, `${key}-typed-method.png`), animations: 'disabled' });
-    await home(); await row(name).click();
-    await expect(typed).toBeChecked();
-    await typed.focus(); await typed.press('ArrowLeft');
-    await expect(template).toBeChecked();
-    await expect(template).toBeFocused();
-    await expect.poll(async () => (await saved())[key]).toEqual(before);
-    await expect(row('Typed note settings')).toHaveCount(0);
-    await expect(row('Base directory').getByRole('textbox')).toHaveValue(before.baseDirectory);
-    for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+    await ui.screenshot({ path: join(artifacts, `${key}-settings.png`), animations: 'disabled' });
+    expect(await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key })).toEqual(before);
+    expect((await saved())[key]).toEqual(persistedBefore);
   };
 
   await expect(row('Shared link profiles')).toHaveCount(0);
@@ -156,9 +113,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   }
   await ui.setViewportSize({ width: 1300, height: 1000 });
   checks.push('Tag and Collection filename/title editors separate Expression type, Template source, and file-path controls on opening and after mode changes, including focused controls at 133% zoom.');
-  await verifyCreationMethods('Tag notes', 'tagNotes');
-  await verifyCreationMethods('Collection notes', 'collectionNotes');
-  checks.push('Tag and Collection creation methods default to Template, include visible relationship defaults between Properties and Input rules, keep native destination/body slots read-only, preserve focus and scroll on keyboard selection, and persist independent method settings.');
+  await verifyNoteSettings('Tag notes', 'tagNotes');
+  await verifyNoteSettings('Collection notes', 'collectionNotes');
+  checks.push('Tag and Collection settings expose independent directory, filename, title, body, and property editors, with relationship defaults between Properties and Input rules and live library previews.');
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
     Object.assign(plugin.settings.tagNotes, {
@@ -246,8 +203,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await save();
   expect((await saved()).collectionNotes.filenameTemplate).toBe('{{ collection.name }}');
   expect((await saved()).tagNotes.baseDirectory).toBe('Classifiers');
-  await verifyCreationMethods('Collection notes', 'collectionNotes');
-  await verifyCreationMethods('Tag notes', 'tagNotes');
+  await verifyNoteSettings('Collection notes', 'collectionNotes');
+  await verifyNoteSettings('Tag notes', 'tagNotes');
   checks.push('Collection note templates persist independently and preview full collection hierarchy.');
 
   for (const [name, key, label, field, include, excludeField, excludePredicate, exclude] of [

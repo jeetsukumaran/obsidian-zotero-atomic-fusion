@@ -210,18 +210,8 @@ await mkdir(pluginDirectory, { recursive: true });
 for (const asset of ['main.js', 'manifest.json', 'styles.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   await cp(join(process.env.OBSIDIAN_PLUGIN_DIRECTORY || 'dist/zotero-atomic-fusion', asset), join(pluginDirectory, asset));
 }
-if (process.env.OBSIDIAN_TYPED_NOTES_ONLY === '1') {
-  const workflowDirectory = process.env.TYPED_NOTE_WORKFLOWS_DIR;
-  if (!workflowDirectory) throw new Error('Set TYPED_NOTE_WORKFLOWS_DIR to a built Typed Note Workflows checkout.');
-  const destination = join(vault, '.obsidian/plugins/typed-note-workflows');
-  await mkdir(destination, { recursive: true });
-  for (const filename of ['main.js', 'manifest.json', 'styles.css']) await cp(join(workflowDirectory, filename), join(destination, filename));
-  await writeFile(join(destination, 'data.json'), JSON.stringify({ noteTypesPath: 'Types', schemaSource: 'standalone',
-    propertyNames: { noteType: 'content-type', title: 'title' }, pathMappings: [['.*', 'Typed']], filenameMappings: [['.*', '{{ title }}']] }));
-}
-// Fixture-only HTTP mode avoids discovering a real Zotero library on this machine.
 await writeFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), JSON.stringify({ connectionMethod: 'http', endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
-await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify(process.env.OBSIDIAN_TYPED_NOTES_ONLY === '1' ? [pluginID, 'typed-note-workflows'] : [pluginID]));
+await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));
 await writeFile(join(vault, '.obsidian/app.json'), JSON.stringify({ showInlineTitle: false, propertiesInDocument: 'hidden', alwaysUpdateLinks: true }));
 await writeFile(join(profile, 'obsidian.json'), JSON.stringify({ vaults: { smoke: { path: vault, ts: Date.now(), open: true } } }));
 
@@ -261,7 +251,7 @@ try {
   checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
   if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
     const { verifyCitationPaths } = await import('./citation-paths-smoke.mjs');
-    await verifyCitationPaths({ page, pluginID, vault, artifacts, checks });
+    await verifyCitationPaths({ page, context, pluginID, vault, artifacts, checks });
     expect(errors).toEqual([]);
     await writeFile(join(artifacts, 'citation-paths-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
@@ -419,14 +409,6 @@ try {
     await verifyReferencesWorkbench({ page, context, pluginID, vault, artifacts, checks, records, mutations });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'references-workbench-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
-    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
-  } else if (process.env.OBSIDIAN_TYPED_NOTES_ONLY === '1') {
-    await execute('open-annotations-workbench');
-    await expect(page.locator('.zaf-workbench-status')).toContainText('2 filtered');
-    const { verifyTypedNotes } = await import('./typed-notes-smoke.mjs');
-    await verifyTypedNotes({ page, context, pluginID, vault, artifacts, checks });
-    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
-    await writeFile(join(artifacts, 'typed-notes-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_SETTINGS_ONLY === '1') {
     // Settings scenarios address fixture annotations in oldest-first order.

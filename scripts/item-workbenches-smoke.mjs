@@ -87,7 +87,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   workbench = await open('annotations');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Annotation notes').hover(); await menu('Generate aggregate annotations note').click();
-  await expect(modal.getByLabel('Base folder', { exact: true })).toHaveValue('Sources/Compilations');
+  await expect(modal.getByLabel('Base directory', { exact: true })).toHaveValue('Sources/Compilations');
   await page.screenshot({ path: join(artifacts, 'aggregate-annotations-location.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);

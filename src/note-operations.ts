@@ -6,14 +6,14 @@ import { LinkRelationshipStore, type RelationshipTarget } from './link-relations
 import { buildMetadataNodes, MetadataNotes, type MetadataNode, type MetadataNotePlan, type MetadataNoteWrite } from './metadata-notes';
 import { appendBacklinks, parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { referenceContext } from './note-destinations';
-import { loadNoteRelationships, relationshipID, type NoteRelationship } from './note-relationships';
+import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
+import { loadNoteRelationships, NOTE_KIND_LABELS, relationshipID, type NoteRelationship } from './note-relationships';
 import { validateBacklinkProperty } from './properties';
 import { PropertyProcessing, PropertyProcessingStopped, type PropertyErrorDecision } from './property-processing';
 import { referenceIdentity } from './reference-records';
 import { Templates } from './templates';
-import { MetadataNoteCreationCancelled, type TypedNoteIntegration } from './typed-note-workflows';
 import { projectItemContexts } from './workbench/items';
-import { errorMessage, libraryKey, type AnnotationContext, type Catalog, type CommentContext, type Json, type MissingImagePolicy,
+import { errorMessage, libraryKey, stringValue, type AnnotationContext, type Catalog, type CommentContext, type Json, type MissingImagePolicy,
   type NoteDestination, type NoteKind, type NoteLinkContext, type NoteOrigin, type ReferenceContext, type Settings, type VaultStore, type ZoteroRecord, type ZoteroSource } from './types';
 
 export type NoteRoot = { kind: 'annotation'; context: AnnotationContext }
@@ -37,7 +37,6 @@ export interface NoteOperationOptions {
 export interface NoteOperationDependencies {
   loadAssets?: AssetLoader;
   source?: ZoteroSource;
-  typedNotes?: TypedNoteIntegration;
   decidePropertyError?: PropertyErrorDecision;
 }
 
@@ -110,7 +109,7 @@ export class NoteOperations {
   constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
     private readonly dependencies: NoteOperationDependencies = {}) {
     this.templates = new Templates(vault, settings);
-    this.metadata = new MetadataNotes(vault, this.templates, settings, dependencies.typedNotes);
+    this.metadata = new MetadataNotes(vault, this.templates, settings);
     const index = buildMetadataNodes(catalog, settings);
     this.metadataNodes = [...index.tags, ...index.collections];
     this.references = catalog.references;
@@ -118,8 +117,8 @@ export class NoteOperations {
     this.comments = catalog.comments ?? projectItemContexts(catalog, settings).comments;
     this.source = dependencies.source ?? { loadCatalog: async () => catalog,
       attachmentFileURL: async () => { throw new Error('The Zotero connection is required to read this attachment.'); } };
-    this.annotationsExporter = new AnnotationExporter(vault, settings, dependencies.loadAssets ?? createAssetLoader(settings, this.source), dependencies.typedNotes, dependencies.decidePropertyError);
-    this.commentsExporter = new CommentExporter(vault, settings, catalog, this.source, dependencies.typedNotes, dependencies.decidePropertyError);
+    this.annotationsExporter = new AnnotationExporter(vault, settings, dependencies.loadAssets ?? createAssetLoader(settings, this.source), dependencies.decidePropertyError);
+    this.commentsExporter = new CommentExporter(vault, settings, catalog, this.source, dependencies.decidePropertyError);
     this.ledger = new LinkRelationshipStore(vault);
   }
 
@@ -127,6 +126,17 @@ export class NoteOperations {
     if (root.kind === 'tag' || root.kind === 'collection') return root.id;
     if (root.kind === 'compilation') return `compilation:${root.path}`;
     return `${root.kind}:${root.kind === 'citation' ? referenceIdentity(root.context) : root.context.zt.stableID}`;
+  }
+
+  private describe(root: NoteRoot): string {
+    const definition = noteDefinitionLocation(root.kind);
+    if (root.kind === 'tag' || root.kind === 'collection') {
+      const node = this.metadataNodes.find(node => node.id === root.id);
+      return `${definition}, ${JSON.stringify(node?.name ?? root.id)} (${node?.libraryIdentity ?? root.id})`;
+    }
+    if (root.kind === 'compilation') return `${definition}, ${JSON.stringify(root.path)}`;
+    const { context } = root, reference = `${stringValue(context.reference.citationKey) || context.zt.referenceKey} (${context.zt.libraryIdentity}, ${context.zt.referenceKey})`;
+    return `${definition}, Reference ${reference}${root.kind === 'citation' ? '' : `, ${root.kind} ${root.kind === 'annotation' ? stringValue(root.context.annotation.key) : root.context.comment.key}`}`;
   }
 
   private async resolve(root: NoteRoot, primary: boolean, options: NoteOperationOptions, processing: PropertyProcessing, signal?: AbortSignal): Promise<OperationNote | undefined> {
@@ -229,7 +239,7 @@ export class NoteOperations {
   }
 
   async plan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
-    this.metadata = new MetadataNotes(this.vault, this.templates, this.settings, this.dependencies.typedNotes);
+    this.metadata = new MetadataNotes(this.vault, this.templates, this.settings);
     const plan: NoteOperationPlan = { notes: [], roots: [], relationships: [], metadataWrites: [], errors: [], warnings: [], skipped: 0, cancelled: false, options: { ...options },
       preview: { annotation: 0, comment: 0, citation: 0, tag: 0, collection: 0, compilation: 0, roots: 0, destinations: 0 } };
     const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, plan.warnings, this.dependencies.decidePropertyError);
@@ -238,7 +248,7 @@ export class NoteOperations {
       const rows = loadNoteRelationships(options.relationships ?? this.settings.noteRelationships);
       plan.options.relationships = rows;
       for (const root of new Map(roots.map(root => [this.rootID(root), root])).values()) {
-        const note = await this.resolve(root, true, options, processing, signal);
+        const note = await withNoteContext(this.describe(root), () => this.resolve(root, true, options, processing, signal));
         if (!note || options.createOnly && this.vault.exists(note.path) || options.updateOnly && !this.vault.exists(note.path)) { plan.skipped++; continue; }
         resolved.set(note.id, note);
         plan.roots.push(note); scheduled.set(note.id, note);
@@ -253,7 +263,8 @@ export class NoteOperations {
           const id = this.rootID(candidate.request);
           let target = resolved.get(id);
           if (!resolved.has(id)) {
-            target = await this.resolve(candidate.request, false, options, processing, signal);
+            target = await withNoteContext(`${this.describe(root.request)} → related ${NOTE_KIND_LABELS[row.destination]} notes`,
+              () => this.resolve(candidate.request, false, options, processing, signal));
             resolved.set(id, target);
           }
           if (!target) continue;
@@ -294,8 +305,8 @@ export class NoteOperations {
       plan.preview.roots = new Set(plan.roots.map(note => note.path)).size;
       plan.preview.destinations = unique.size - plan.preview.roots;
     } catch (error) {
-      plan.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped;
-      if (!(error instanceof MetadataNoteCreationCancelled) && !signal?.aborted) plan.errors.push(errorMessage(error));
+      plan.cancelled = signal?.aborted === true || error instanceof NoteOperationCancelled || error instanceof PropertyProcessingStopped;
+      if (!(error instanceof NoteOperationCancelled) && !signal?.aborted) plan.errors.push(errorMessage(error));
     }
     return plan;
   }
@@ -303,7 +314,7 @@ export class NoteOperations {
   /** Clipboard rendering uses exactly the planned forward edges, with no writes. */
   async forwardProperties(root: NoteRoot, processing?: PropertyProcessing, occupied: string[] = []): Promise<Record<string, string[]>> {
     const plan = await this.plan([root], { relationships: this.settings.noteRelationships.map(row => ({ ...row, createDestination: false, backlink: false })) });
-    if (plan.cancelled) throw new MetadataNoteCreationCancelled();
+    if (plan.cancelled) throw new NoteOperationCancelled();
     if (plan.errors.length) {
       if (processing) await processing.failure(new Error(plan.errors.join('\n')), 'Note relationships');
       else throw new Error(plan.errors.join('\n'));
@@ -366,7 +377,7 @@ export class NoteOperations {
         let content: RenderedNote;
         try { content = await this.render(note, plan.options, processing, result.warnings); }
         catch (error) {
-          if (signal?.aborted || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped) throw error;
+          if (signal?.aborted || error instanceof NoteOperationCancelled || error instanceof PropertyProcessingStopped) throw error;
           const context = note.kind === 'annotation' ? note.context as AnnotationContext : undefined;
           const location = context ? `${context.reference.citationKey || context.zt.attachmentKey} / ${context.zt.itemKey}` : note.path;
           renderFailures.add(note.id); result.errors.push(`${location}: ${errorMessage(error)}`); continue;
@@ -387,8 +398,8 @@ export class NoteOperations {
         for (const name of activeProperties.get(write.path) ?? []) if (Object.hasOwn(write.properties, name)) throw new Error(`Relationship property “${name}” conflicts with a configured property in ${write.path}.`);
       }
     } catch (error) {
-      result.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped;
-      if (!(error instanceof MetadataNoteCreationCancelled) && !signal?.aborted) result.errors.push(errorMessage(error));
+      result.cancelled = signal?.aborted === true || error instanceof NoteOperationCancelled || error instanceof PropertyProcessingStopped;
+      if (!(error instanceof NoteOperationCancelled) && !signal?.aborted) result.errors.push(errorMessage(error));
       return result;
     }
     const written = new Set<string>(), primarySuccess = new Set<string>(), initialText = new Map<string, string | undefined>();
@@ -432,11 +443,11 @@ export class NoteOperations {
         written.add(note.path); result.notes.push(note);
         if (note.primary) primarySuccess.add(note.id);
       } catch (error) {
-        result.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled || error instanceof PropertyProcessingStopped;
+        result.cancelled = signal?.aborted === true || error instanceof NoteOperationCancelled || error instanceof PropertyProcessingStopped;
         if (initialText.has(note.path) && this.vault.exists(note.path) && !written.has(note.path)) {
           written.add(note.path); result.notes.push(note);
         }
-        if (!(error instanceof MetadataNoteCreationCancelled) && !signal?.aborted) result.errors.push(`${note.path}: ${errorMessage(error)}`);
+        if (!(error instanceof NoteOperationCancelled) && !signal?.aborted) result.errors.push(`${note.path}: ${errorMessage(error)}`);
         if (result.cancelled) break;
       } finally { onProgress?.(index + 1, ordered.length); }
     }
@@ -468,7 +479,7 @@ export class NoteOperations {
         await this.ledger.rememberOrigin(root.origin, outgoing);
         await this.ledger.reconcile(root.origin, incoming, failed);
       } catch (error) {
-        result.cancelled = signal?.aborted === true || error instanceof MetadataNoteCreationCancelled;
+        result.cancelled = signal?.aborted === true || error instanceof NoteOperationCancelled;
         if (!result.cancelled) result.errors.push(`${root.path}: ${errorMessage(error)}`);
         if (result.cancelled) break;
       }
@@ -483,6 +494,6 @@ export class NoteOperations {
   }
 
   private checkCancelled(signal?: AbortSignal): void {
-    if (signal?.aborted) throw new MetadataNoteCreationCancelled();
+    if (signal?.aborted) throw new NoteOperationCancelled();
   }
 }

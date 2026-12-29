@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { buildMetadataNodes, MetadataNotes } from '../src/metadata-notes';
-import { defaultMetadataNoteSettings, loadMetadataNoteSettings, validateMetadataNoteSettings } from '../src/metadata-note-settings';
+import { defaultMetadataNoteSettings, validateMetadataNoteSettings } from '../src/metadata-note-settings';
 import { parseNote } from '../src/note';
 import { NoteOperations } from '../src/note-operations';
 import { defaultNoteRelationships } from '../src/note-relationships';
@@ -50,26 +50,14 @@ describe('first-class metadata notes', () => {
     expect(state.vault.writes).toBe(0);
   });
 
-  it('loads independent Template defaults and only current settings fields', () => {
+  it('loads independent note defaults and only current settings fields', () => {
     const defaults = defaultSettings();
-    expect(defaults.tagNotes.creationMode).toBe('template');
-    expect(defaults.collectionNotes.creationMode).toBe('template');
-    expect(defaults.tagNotes.templateNoteType).toBe('');
-    expect(defaults.collectionNotes.templateNoteType).toBe('');
     expect(defaults.tagNotes).not.toBe(defaults.collectionNotes);
     expect(defaults.tagNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
     expect(defaults.tagNotes.filters).not.toBe(defaults.collectionNotes.filters);
     const loaded = loadSettings({ tagNotes: { ...defaultMetadataNoteSettings('tag'), baseDirectory: 'Topics' } });
     expect(loaded.tagNotes.baseDirectory).toBe('Topics');
     expect(loaded.collectionNotes.baseDirectory).toBe('Sources/Collections');
-  });
-
-  it('loads and validates separate Template and native type selections without assigning a native type to Template', () => {
-    const loaded = loadSettings({ tagNotes: loadMetadataNoteSettings({ templateNoteType: 'Topic', noteType: 'Concept' }, 'tag'),
-      collectionNotes: loadMetadataNoteSettings({ noteType: 'Collection' }, 'collection') });
-    expect(loaded.tagNotes).toMatchObject({ templateNoteType: 'Topic', noteType: 'Concept' });
-    expect(loaded.collectionNotes).toMatchObject({ templateNoteType: '', noteType: 'Collection' });
-    expect(() => loadMetadataNoteSettings({ templateNoteType: 42 }, 'tag')).toThrow('templateNoteType must be text');
   });
 
   it('applies Tag mapping inclusion OR, exclusion priority, regex flags, and disabled sets to raw names', async () => {
@@ -315,7 +303,6 @@ describe('first-class metadata notes', () => {
   it('writes the captured metadata settings when live settings change after planning', async () => {
     const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
     const plan = (await state.notes.plan(node))!;
-    state.settings.tagNotes.creationMode = 'typed-note-workflows';
     state.settings.tagNotes.bodyTemplate = 'Changed body';
     state.settings.tagNotes.properties[0]!.template = 'Changed title';
     const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });

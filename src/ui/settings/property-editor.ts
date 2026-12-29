@@ -4,7 +4,7 @@ import { errorMessage, type NotePropertyRule, type PropertyType } from '../../ty
 import { validateMetadataNoteProperty } from '../../metadata-note-settings';
 import { isListProperty, isPropertyTemplate, PROPERTY_DESCRIPTIONS, PROPERTY_TYPES, validateProperty } from '../../properties';
 import { ObsidianStore } from '../../obsidian-store';
-import { PropertyOutput, PropertyProcessing } from '../../property-processing';
+import { PropertyProcessing } from '../../property-processing';
 import { Templates } from '../../templates';
 import type { SettingsContext } from './context';
 import type { PreviewNoteKind } from './note-preview';
@@ -16,14 +16,14 @@ export interface PropertyPreview {
 }
 
 export function propertyPreview(ctx: SettingsContext, kind: PreviewNoteKind,
-  provide?: () => Promise<{ scope: object; reservedProperties?: ReadonlySet<string> }>): PropertyPreview {
+  provide?: () => Promise<object>): PropertyPreview {
   return {
     subscribe: refresh => ctx.previews.subscribe(refresh),
     render: async property => {
       await ctx.previews.ensure();
-      const settings = ctx.owner.settings, { scope, reservedProperties } = provide ? await provide() : { scope: await ctx.previews.scope(kind, settings), reservedProperties: undefined };
+      const settings = ctx.owner.settings, scope = provide ? await provide() : await ctx.previews.scope(kind, settings);
       const result = await new Templates(new ObsidianStore(ctx.owner.app), settings)
-        .renderPropertyRows([property], scope, settings, new PropertyProcessing('stop'), new PropertyOutput(reservedProperties));
+        .renderPropertyRows([property], scope, settings, new PropertyProcessing('stop'));
       const entry = Object.entries(result.values)[0];
       return entry ? { name: entry[0], value: stringify(entry[1], { lineWidth: 0 }).trimEnd(),
         document: stringify({ [entry[0]]: entry[1] }, { lineWidth: 0 }).trimEnd() }

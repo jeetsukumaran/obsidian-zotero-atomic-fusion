@@ -1,4 +1,5 @@
 import type { SettingDefinitionPage, SettingDefinitionRender } from 'obsidian';
+import { generationCheck } from './generation-check';
 import { compileMetadataNoteFilters, defaultMetadataNoteSettings, METADATA_NOTE_FILTER_FIELDS, validateMetadataNoteSettings, type MetadataNoteSettings } from '../../metadata-note-settings';
 import { MetadataNotes, type MetadataNotePlan, type MetadataNode } from '../../metadata-notes';
 import { evaluateNoteMatches } from '../../note-expression-evaluator';
@@ -7,9 +8,6 @@ import { ObsidianStore } from '../../obsidian-store';
 import { PropertyProcessing } from '../../property-processing';
 import { Templates } from '../../templates';
 import { isObject, stringValue, type TemplateSource } from '../../types';
-import { typedNoteWorkflowsClient } from '../../typed-note-workflows';
-import { typedNotePreviewIntegration } from '../typed-note-integration';
-import { typeMappingEditor } from '../type-mapping-editor';
 import { preview, run, type SettingsContext } from './context';
 import { SettingsEditor, selectField, textField, toggleField } from './editor';
 import { filterRules } from './filter-rules';
@@ -29,7 +27,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     await ctx.patch({ [key]: settings });
     if (update) ctx.update();
   };
-  // All fields share one prepared destination, including TNW's potentially dynamic filename.
+  // Fields share in-flight planning, then reread templates for the next preview.
   let lastNode: MetadataNode | undefined, lastKey = '', lastPlan: Promise<MetadataNotePlan> | undefined;
   const plan = async (draft = read()): Promise<MetadataNotePlan> => {
     await ctx.previews.ensure();
@@ -39,22 +37,21 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     if (lastNode !== node || lastKey !== cacheKey || !lastPlan) {
       lastNode = node; lastKey = cacheKey;
       const vault = new ObsidianStore(ctx.owner.app), settings = { ...ctx.owner.settings, [key]: draft };
-      lastPlan = new MetadataNotes(vault, new Templates(vault, settings), settings, typedNotePreviewIntegration(ctx.owner.app))
+      lastPlan = new MetadataNotes(vault, new Templates(vault, settings), settings)
         .plan(node, undefined, undefined, { content: false }).then(result => {
           if (!result) throw new Error('This input is excluded by the mapping filters or does not match the rule.');
           return result;
-        });
+        }).finally(() => { if (lastPlan === pending) lastPlan = undefined; });
+      const pending = lastPlan;
     }
     return lastPlan;
   };
-  const result = async (field: 'baseDirectory' | 'filename' | 'title' | 'body' | 'type', draft = read()): Promise<string> => {
+  const result = async (field: 'baseDirectory' | 'filename' | 'title' | 'body', draft = read()): Promise<string> => {
     const note = await plan(draft);
     const templates = new Templates(new ObsidianStore(ctx.owner.app), ctx.owner.settings);
-    if (field === 'type') return note.typeAssignment ? `${note.typeAssignment.property}: ${note.typeAssignment.value}` : 'No note type assigned.';
     if (field === 'filename') return note.path;
     if (field === 'title') return note.title;
     if (field === 'baseDirectory') return note.baseDirectory || '(vault root)';
-    if (draft.creationMode !== 'template') return `Supplied by the “${note.typeAssignment?.value ?? draft.noteType}” note type. Typed Note Workflows does not expose a body preview.`;
     return templates.renderTextSource(draft.bodySource, draft.bodyTemplate, draft.bodyTemplatePath, note.scope);
   };
   type EditableField = 'baseDirectory' | 'filename' | 'title' | 'body';
@@ -121,77 +118,18 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       return binding.dispose;
     },
   });
-  const suppliedField = (name: string, field: 'baseDirectory' | 'filename' | 'body'): SettingDefinitionRender => ({
-    name, desc: 'Supplied by Typed Note Workflows.', render: setting => bindPreview(ctx, setting.infoEl, () => result(field), `${name} result`).dispose,
-  });
-  const typedSettings: SettingDefinitionRender = { name: 'Typed note settings', desc: 'Choose the type that supplies the destination and initial body.', render: setting => {
-    const binding = bindPreview(ctx, setting.infoEl, () => result('type'), 'Note type result');
-    setting.addButton(button => button.setButtonText('Edit').onClick(() => {
-      const noteTypes = typedNoteWorkflowsClient(ctx.owner.app)?.getNoteTypes() ?? [];
-      new SettingsEditor(ctx.owner.app, `${label} typed note settings`, read(), {
-        render: (container, draft, validate) => {
-          const editor = container.createDiv();
-          const output = bindPreview(ctx, container, async () => `${await result('type', draft)}\n${await result('filename', draft)}`);
-          const change = (): void => { validate(); output.refresh(); };
-          selectField(editor, 'Note type source', draft.typeSource, { fixed: 'One type for all notes', inline: `${label} name mapping table`, file: 'Markdown mapping note' }, value => { draft.typeSource = value as MetadataNoteSettings['typeSource']; render(); change(); });
-          const fields = editor.createDiv();
-          let closeMappings: (() => void) | undefined;
-          const render = (): void => {
-            closeMappings?.(); closeMappings = undefined;
-            fields.empty();
-            if (draft.typeSource === 'fixed') selectField(fields, 'Note type', draft.noteType, { '': 'Choose a note type', ...Object.fromEntries(noteTypes.map(name => [name, name])) }, value => { draft.noteType = value; change(); });
-            else if (draft.typeSource === 'file') textField(fields, 'Mapping note path', draft.typeMappingPath, value => { draft.typeMappingPath = value; change(); });
-            else closeMappings = typeMappingEditor(ctx.owner.app, fields, draft.typeMappings, noteTypes, value => { draft.typeMappings = value; change(); }, label);
-          };
-          render(); return () => { closeMappings?.(); output.dispose(); };
-        }, save: draft => save({ ...read(), noteType: draft.noteType, typeSource: draft.typeSource,
-          typeMappings: draft.typeMappings, typeMappingPath: draft.typeMappingPath }),
-      }).open();
-    }));
-    return binding.dispose;
-  } };
-  const template = read().creationMode === 'template';
   return { type: 'page', name: `${label} notes`, desc: `Create Obsidian notes for Zotero ${kind === 'tag' ? 'tags' : 'collections'}.`, items: [
     previewInput(ctx, kind),
+    generationCheck(ctx, kind),
     { type: 'group', heading: 'Destination', items: [
-      { name: 'Creation method', render: setting => {
-        const choices = setting.controlEl.createEl('fieldset', { cls: 'zaf-creation-choices', attr: { 'aria-label': `${label} note creation method`, 'data-metadata-kind': kind } });
-        for (const [mode, name] of [['template', 'Template'], ['typed-note-workflows', 'Typed note']] as const) {
-          const option = choices.createEl('label', { cls: read().creationMode === mode ? 'is-selected' : '' });
-          const input = option.createEl('input', { type: 'radio', attr: { name: `zaf-${kind}-creation`, value: mode, id: `zaf-${kind}-creation-${mode}` } });
-          input.checked = read().creationMode === mode;
-          option.createSpan({ text: name });
-          input.addEventListener('change', () => {
-            if (!input.checked || read().creationMode === mode) return;
-            const document = choices.ownerDocument;
-            const scroller = setting.settingEl.closest<HTMLElement>('.vertical-tab-content');
-            const scroll = scroller?.scrollTop;
-            choices.disabled = true;
-            run(ctx, async () => {
-              await save({ ...read(), creationMode: mode });
-              document.getElementById(`zaf-${kind}-creation-${mode}`)?.focus({ preventScroll: true });
-              if (scroller && scroll !== undefined) scroller.scrollTop = scroll;
-            });
-          });
-        }
-      } },
-      ...(template ? [
-        field('Base directory', 'baseDirectory'),
-        field('Filename template', 'filename'),
-      ] : [typedSettings, suppliedField('Base directory', 'baseDirectory'), suppliedField('Filename template', 'filename')]),
+      field('Base directory', 'baseDirectory'),
+      field('Filename template', 'filename'),
     ] },
     { type: 'group', heading: 'Content', items: [
       field('Title template', 'title'),
-      template ? field('Body template', 'body') : suppliedField('Body template', 'body'),
+      field('Body template', 'body'),
     ] },
     { type: 'group', heading: 'Properties', items: [
-      { name: 'Assign note type', desc: 'Optional type property for Template notes.',
-        visible: () => template && (!!typedNoteWorkflowsClient(ctx.owner.app) || !!read().templateNoteType), render: setting => {
-          const noteTypes = typedNoteWorkflowsClient(ctx.owner.app)?.getNoteTypes() ?? [];
-          setting.addDropdown(input => input.addOptions({ '': 'Do not assign a type', ...Object.fromEntries([...new Set([...noteTypes, ...(read().templateNoteType ? [read().templateNoteType] : [])])].map(name => [name, name])) })
-            .setValue(read().templateNoteType).onChange(templateNoteType => run(ctx, () => save({ ...read(), templateNoteType }))));
-          return bindPreview(ctx, setting.infoEl, () => result('type'), 'Type property result').dispose;
-        } },
       { name: 'Preserve unmanaged fields', desc: 'Keep existing properties that are not configured below.', render: setting => {
         setting.addToggle(input => input.setValue(read().preserveUnmanagedFields).onChange(value => run(ctx, () => save({ ...read(), preserveUnmanagedFields: value }))));
       } },
@@ -202,7 +140,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
           write: properties => save({ ...read(), properties }), label: `${label} note properties`, namespace: kind,
           preview: propertyPreview(ctx, kind, async () => {
             const note = await plan();
-            return { scope: note.scope, reservedProperties: new Set(note.typeAssignment ? [note.typeAssignment.property] : []) };
+            return note.scope;
           }), defaults: () => defaultMetadataNoteSettings(kind).properties });
       } },
     ] },
@@ -255,8 +193,8 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       const note = await plan();
       const vault = new ObsidianStore(ctx.owner.app);
       const content = await new MetadataNotes(vault, new Templates(vault, ctx.owner.settings), ctx.owner.settings).content(note, new PropertyProcessing('stop'));
-      const properties = { ...content.properties, ...(note.typeAssignment ? { [note.typeAssignment.property]: note.typeAssignment.value } : {}) };
-      return `${note.path}\n\n${renderNote(undefined, { properties, body: template ? content.body : '' })}${template ? '' : `\n${await result('body')}`}`;
+      const properties = content.properties;
+      return `${note.path}\n\n${renderNote(undefined, { properties, body: content.body })}`;
     }, 'Complete note preview').dispose },
   ] };
 

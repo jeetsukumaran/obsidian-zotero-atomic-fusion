@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
-import { MetadataNoteCreationCancelled } from '../src/typed-note-workflows';
 import { NoteOperations, type NoteRoot } from '../src/note-operations';
 import { buildMetadataNodes } from '../src/metadata-notes';
 import { defaultNoteRelationships } from '../src/note-relationships';
@@ -246,31 +245,18 @@ describe('one-hop note operations', () => {
     const result = await operation().execute([root]);
     expect(result.errors.join()).toContain('Write failed'); expect(vault.writes).toBe(0); expect(vault.linkState).toBeUndefined();
   });
-  it('reports a native note created while cancellation is requested and stops subsequent mutations', async () => {
+  it('reports a metadata note created while cancellation is requested and stops subsequent writes', async () => {
     const { settings, data, vault } = setup(); configure(settings, []);
-    settings.tagNotes.creationMode = 'typed-note-workflows'; settings.tagNotes.noteType = 'Topic';
-    const tag = buildMetadataNodes(data.catalog, settings).tags.find(node => node.name === 'theory')!;
-    const controller = new AbortController();
-    const operation = new NoteOperations(vault, settings, data.catalog, { typedNotes: {
-      client: () => ({ getNoteTypes: () => ['Topic'], getNoteTypePropertyName: () => 'type', prepareNote: async () => ({ path: 'Native/Theory.md',
-        create: async () => { await vault.create('Native/Theory.md', '# Native body'); controller.abort(); return { path: 'Native/Theory.md' }; } }) }),
-      chooseUnmatched: async () => undefined,
-    } });
-    const result = await operation.execute([{ kind: 'tag', id: tag.id }], {}, undefined, controller.signal);
+    const tags = buildMetadataNodes(data.catalog, settings).tags;
+    const controller = new AbortController(), create = vault.create.bind(vault);
+    vault.create = async (path, content) => { await create(path, content); controller.abort(); };
+    const result = await new NoteOperations(vault, settings, data.catalog)
+      .execute(tags.map(tag => ({ kind: 'tag' as const, id: tag.id })), {}, undefined, controller.signal);
     expect(result.cancelled).toBe(true); expect(result.created).toBe(1);
-    expect(result.notes.map(note => note.path)).toEqual(['Native/Theory.md']);
-    expect(await vault.read('Native/Theory.md')).toBe('# Native body'); expect(vault.linkState).toBeUndefined();
-  });
-
-  it('propagates native mapping cancellation from clipboard generation without partial Markdown', async () => {
-    const { settings, data, vault } = setup(); configure(settings, [['annotation', 'tag']]);
-    settings.tagNotes.creationMode = 'typed-note-workflows'; settings.tagNotes.typeSource = 'inline'; settings.tagNotes.typeMappings = '';
-    const exporter = new AnnotationExporter(vault, settings, async () => [], {
-      client: () => ({ getNoteTypes: () => ['Topic'], getNoteTypePropertyName: () => 'type', prepareNote: async () => { throw new Error('No type was chosen'); } }),
-      chooseUnmatched: async () => undefined,
-    });
-    await expect(exporter.renderMarkdown(data.catalog.annotations[0]!)).rejects.toBeInstanceOf(MetadataNoteCreationCancelled);
-    expect(vault.writes).toBe(0);
+    expect(result.notes).toHaveLength(1);
+    const [note] = result.notes;
+    expect(parseNote(await vault.read(note!.path)).body.trim()).toBe(`# ${tags[0]!.name}`);
+    expect(vault.writes).toBe(1); expect(vault.linkState).toBeUndefined();
   });
 
   it('rejects competing custom property writers consistently in clipboard and note generation', async () => {

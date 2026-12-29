@@ -9,7 +9,6 @@ import { NoteOperations, type NoteOperationOptions } from './note-operations';
 import { resolveVaultPath } from './paths';
 import { PropertyProcessing, type PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
-import type { TypedNoteIntegration } from './typed-note-workflows';
 import { errorMessage, libraryKey, type Catalog, type CommentContext, type NoteDestination, type Settings, type VaultStore, type ZoteroSource } from './types';
 
 export interface CommentDestination extends NoteDestination { context: CommentContext; }
@@ -19,7 +18,7 @@ export interface CommentExportOptions extends NoteOperationOptions { catalog?: C
 export class CommentExporter {
   readonly templates: Templates;
   constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
-    readonly source: ZoteroSource, private readonly typed?: TypedNoteIntegration, private readonly decide?: PropertyErrorDecision) {
+    readonly source: ZoteroSource, private readonly decide?: PropertyErrorDecision) {
     this.templates = new Templates(vault, settings);
   }
   destination(context: CommentContext, baseOverride?: string): Promise<CommentDestination> {
@@ -66,13 +65,13 @@ export class CommentExporter {
     const destination = await this.destination(context);
     const entry = await this.renderEntry({ ...destination.context, origin: noteOrigin(destination.context, destination.path, 'comment', destination.title) }, true, warnings);
     const properties = await this.templates.noteProperties('comment', this.settings, entry.scope, processing);
-    const coordinator = new NoteOperations(this.vault, this.settings, this.catalog, { source: this.source, typedNotes: this.typed, decidePropertyError: this.decide });
+    const coordinator = new NoteOperations(this.vault, this.settings, this.catalog, { source: this.source, decidePropertyError: this.decide });
     const links = await coordinator.forwardProperties({ kind: 'comment', context }, processing, Object.keys(properties));
     return { text: renderNote(undefined, { ...entry, properties: { ...properties, ...links } }), warnings };
   }
   async export(contexts: CommentContext[], options: CommentExportOptions = {}, signal?: AbortSignal): Promise<ExportResult<CommentDestination>> {
     const operation = new NoteOperations(this.vault, this.settings, options.catalog ?? this.catalog,
-      { source: this.source, typedNotes: this.typed, decidePropertyError: this.decide });
+      { source: this.source, decidePropertyError: this.decide });
     const result = await operation.execute(contexts.map(context => ({ kind: 'comment', context })), options, undefined, signal);
     return { ...result, notes: result.notes.filter(note => note.kind === 'comment').map(note => ({ path: note.path, title: note.title, context: note.context as CommentContext })) };
   }

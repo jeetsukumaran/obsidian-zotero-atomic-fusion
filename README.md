@@ -212,6 +212,15 @@ File templates and their includes are read from the vault; unavailable files or
 invalid templates show an error. A preview illustrates the selected record's
 output and does not check for existing destination files or collisions.
 
+Use **Check selected input** to run destination planning with the saved settings
+for the selected record and its enabled related notes. This checks rendered
+paths, relationship properties, destination collisions, and metadata-note
+content without creating notes or copying assets. Errors identify the failing
+definition and record; related destination errors also identify the originating
+Reference. It is a sample check, not a library-wide guarantee: other records,
+ordinary note bodies, assets, and write permissions may still fail during
+generation. Rerun it after changing external templates.
+
 Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter defaults to an 80-byte limit per component; `sanitizeFilepath: 120` changes that limit to 120 bytes per component. `sanitizeFilename` accepts the same limit for its single component, or `null` to leave it unlimited. Neither filter splits UTF-8 characters. **Restore defaults** loads the default templates and enabled sanitizer into the editor; **Save** applies the draft.
 
 ## Tag and Collection notes
@@ -219,24 +228,9 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 Each Zotero keyword tag and collection can have a corresponding Obsidian note.
 **Metadata → Tag notes** and **Metadata → Collection notes** follow the same
 **Destination → Content → Properties** order as other note settings, followed
-by **Input rules**. Choose the **Creation method** under Destination.
-**Template**, selected by default, uses the configured base directory, filename,
-and body. Liquid fields can use inline text or Markdown template files in the
+by **Input rules**. Configure the base directory, filename, title, body, and
+properties independently. Liquid fields can use inline text or Markdown template files in the
 vault; default folders are `Sources/Tags` and `Sources/Collections`.
-
-**Typed Note Workflows** supplies the destination and initial body through its
-native creation API. The sections remain in place and identify which values
-come from that plugin. The title remains editable under Content. Properties,
-matching rules, and mapping filters apply to both methods. Changing the saved
-creation method retains each method's settings.
-
-Typed Note previews show the resolved destination and assigned type. Its API
-does not expose the rendered body, so that field explains the limitation.
-
-When Typed Note Workflows is installed, Template can also **Assign note type**
-while retaining its own path and body. This optional assignment is independent
-of the type selected for native creation; clearing it leaves the native type
-selection intact.
 
 Tag identity includes its library and exact Zotero name. Collection identity
 includes its library and collection key. Templates can map several tag names to
@@ -297,10 +291,6 @@ sanitization apply after replacement. An empty base directory uses the vault
 root; empty filenames and titles report errors. A pattern that does not match
 keeps the original input. Use **Mapping filters** or **Matching rules and
 captures** to exclude inputs instead.
-
-With Typed Note Workflows, the title still supports either expression type;
-that plugin supplies the directory and filename. An explicit title in a
-note-type mapping retains precedence over the configured title expression.
 
 ### Mapping filters
 

@@ -20,7 +20,6 @@ import { exportTable } from './export-fields';
 import { propertyErrorDecision } from './property-error-dialog';
 import { reviewOperation, type ReviewCell } from './review-dialog';
 import { SettingsEditor, textField, toggleField } from './settings/editor';
-import { typedNoteIntegration } from './typed-note-integration';
 import { chooseVaultNoteLocation } from './vault-note-location';
 import { confirmBulkOpen } from './bulk-open';
 import type { NoteRelationship } from '../note-relationships';
@@ -54,8 +53,7 @@ export class ItemOperations {
   private readonly attachmentWriters = new WeakMap<WorkbenchSnapshot, AttachmentWriter>();
   constructor(private readonly owner: AtomicFusionPlugin) {}
   private exporter(snapshot: WorkbenchSnapshot): CommentExporter {
-    return new CommentExporter(new ObsidianStore(this.owner.app), structuredClone(this.owner.settings), snapshot.catalog, snapshot.source,
-      typedNoteIntegration(this.owner.app), propertyErrorDecision(this.owner.app));
+    return new CommentExporter(new ObsidianStore(this.owner.app), structuredClone(this.owner.settings), snapshot.catalog, snapshot.source, propertyErrorDecision(this.owner.app));
   }
   private async run(title: string, action: () => Promise<void>): Promise<void> {
     try { await this.owner.session.run(action); } catch (error) { this.owner.report(title, [errorMessage(error)]); }
@@ -175,7 +173,7 @@ export class ItemOperations {
           if (format === 'markdown') {
             if (!contexts.every((context): context is CommentContext => 'comment' in context)) throw new Error('Document exports require Comment notes.');
             const result = await exportCommentCompilation(new ObsidianStore(this.owner.app), exporter, settings, contexts, path,
-              options.title, signal, typedNoteIntegration(this.owner.app), propertyErrorDecision(this.owner.app), snapshot.catalog, options.relationships);
+              options.title, signal, propertyErrorDecision(this.owner.app), snapshot.catalog, options.relationships);
             if (result.warnings.length) this.owner.report('Comment export details', result.warnings);
             new Notice(`Created ${path}`, 8000);
             return;

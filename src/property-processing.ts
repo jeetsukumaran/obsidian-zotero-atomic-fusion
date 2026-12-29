@@ -42,12 +42,9 @@ export class PropertyOutput {
   readonly values: Record<string, Json> = Object.create(null) as Record<string, Json>;
   readonly rules = new Map<string, NotePropertyRule>();
 
-  constructor(private readonly reserved: ReadonlySet<string> = new Set()) {}
-
   add(property: NotePropertyRule, value: Json): void {
     const name = property.name;
     validatePropertyUpdate(property);
-    if (this.reserved.has(name)) throw new Error(`Property “${name}” conflicts with a backlink or assigned note type.`);
     if (Object.hasOwn(this.values, name)) {
       const previous = this.values[name];
       if (!Array.isArray(previous) || !Array.isArray(value)) throw new Error(`Property “${name}” is configured more than once. Only list or tag values can merge; scalar collisions are errors.`);
