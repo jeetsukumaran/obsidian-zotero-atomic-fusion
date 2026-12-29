@@ -51,14 +51,17 @@ export function bindPropertyPreview(preview: PropertyPreview, read: () => NotePr
   return { refresh, dispose: (): void => { active = false; revision++; unsubscribe(); } };
 }
 
-export function editProperty(app: App, value: NotePropertyRule, save: (value: NotePropertyRule) => Promise<void>, namespace?: 'tag' | 'collection', preview?: PropertyPreview): void {
+export function editProperty(app: App, value: NotePropertyRule, save: (value: NotePropertyRule) => Promise<void>, openTemplateFields: () => void,
+  namespace?: 'tag' | 'collection', preview?: PropertyPreview): void {
   new SettingsEditor(app, 'Note property', value, {
     save, validate: draft => { if (namespace) validateMetadataNoteProperty(draft); else validateProperty(draft); },
     render: (container, draft, validate) => {
       let refresh = (): void => {};
       const change = (): void => { validate(); refresh(); };
-      container.createEl('p', { text: namespace ? `Names and values accept LiquidJS with ${namespace}.name${namespace === 'collection' ? ' and collection.fullPathName' : ''}, plus the standard note variables. Choose how to update existing properties.`
+      container.createEl('p', { text: namespace ? `Property names and values accept LiquidJS with ${namespace}.name${namespace === 'collection' ? ' and collection.fullPathName' : ''}, plus the standard note variables. Choose how to update existing properties.`
         : 'Property names and values accept LiquidJS templates. For example, use List and {{ annotation.tagsCombined.list }} to store annotation and reference tags after exclusions.' });
+      const variables = container.createEl('p').createEl('a', { text: 'See available variables', href: '#' });
+      variables.addEventListener('click', event => { event.preventDefault(); openTemplateFields(); });
       const nameField = container.createDiv(), typeField = container.createDiv(), valueField = container.createDiv(), policy = container.createDiv();
       const renderPolicy = (): void => {
         policy.empty();

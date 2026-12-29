@@ -8,6 +8,7 @@ export function propertyTable(app: App, container: HTMLElement, options: {
   read: () => NotePropertyRule[];
   write: (properties: NotePropertyRule[]) => Promise<void>;
   label: string;
+  openTemplateFields: () => void;
   namespace?: 'tag' | 'collection';
   preview?: PropertyPreview;
   defaults?: () => NotePropertyRule[];
@@ -30,7 +31,7 @@ export function propertyTable(app: App, container: HTMLElement, options: {
       else if (copy) rows.splice(index + 1, 0, value);
       else rows[index] = value;
       await write(rows);
-    }, options.namespace, options.preview);
+    }, options.openTemplateFields, options.namespace, options.preview);
   };
   const render = (): void => {
     for (const dispose of bindings.splice(0)) dispose();

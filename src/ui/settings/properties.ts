@@ -12,13 +12,11 @@ export function propertiesGroup(ctx: SettingsContext, kind: 'annotation' | 'cita
   return {
     type: 'group', heading: 'Properties', items: [
       toggle('Preserve unmanaged fields', kind === 'comment' ? 'commentPreserveUnmanagedFields' : kind === 'citation' ? 'citationNotePreserveUnmanagedFields' : 'preserveUnmanagedFields', 'Keep existing frontmatter fields absent from these mappings.'),
-      { name: 'Template variables', desc: 'Open the template variables reference in a separate window.', render: setting => {
-        setting.addButton(button => button.setButtonText('Template variables').onClick(() => { void ctx.owner.openTemplateFields(); }));
-      } },
       { name: 'Note properties', render: setting => {
         setting.settingEl.addClass('zaf-property-table-setting');
         return propertyTable(ctx.owner.app, setting.controlEl.createDiv({ cls: 'zaf-settings-properties' }), {
           read, write, label: `${kind === 'comment' ? 'Comment' : kind === 'citation' ? 'Citation' : 'Annotation'} note properties`,
+          openTemplateFields: () => { void ctx.owner.openTemplateFields(); },
           preview: propertyPreview(ctx, kind), defaults: () => defaultSettings()[key],
         });
       } },

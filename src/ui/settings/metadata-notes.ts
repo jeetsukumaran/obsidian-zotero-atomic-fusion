@@ -133,11 +133,11 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       { name: 'Preserve unmanaged fields', desc: 'Keep existing properties that are not configured below.', render: setting => {
         setting.addToggle(input => input.setValue(read().preserveUnmanagedFields).onChange(value => run(ctx, () => save({ ...read(), preserveUnmanagedFields: value }))));
       } },
-      { name: 'Template variables', render: setting => { setting.addButton(button => button.setButtonText('Template variables').onClick(() => { void ctx.owner.openTemplateFields(); })); } },
       { name: 'Note properties', render: setting => {
         setting.settingEl.addClass('zaf-property-table-setting');
         return propertyTable(ctx.owner.app, setting.controlEl.createDiv({ cls: 'zaf-settings-properties' }), { read: () => read().properties,
           write: properties => save({ ...read(), properties }), label: `${label} note properties`, namespace: kind,
+          openTemplateFields: () => { void ctx.owner.openTemplateFields(); },
           preview: propertyPreview(ctx, kind, async () => {
             const note = await plan();
             return note.scope;
