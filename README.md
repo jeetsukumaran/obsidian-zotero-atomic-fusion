@@ -42,7 +42,7 @@ to track concepts and their provenance across source material and our notes in t
 ideas tracked with links and backlinks throughout from root to fruit.
 
 Your Zotero tag keywords and classifications can become connections in the vault.
-Create Tag and Collection notes with LiquidJS templates or regular-expression captures,
+Create Tag and Collection notes with LiquidJS templates or regular-expression replacements,
 then connect them to Citation, Annotation, and Comment notes through configurable links and backlinks.
 
 - **Atomic notes, connected context.** Generate an Annotation note for each highlight or image, a Comment note for each Zotero child note, and a Citation note anchoring each Reference.
@@ -238,9 +238,9 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 ## Tag and Collection notes
 
 Each Zotero keyword tag and collection can have a corresponding Obsidian note.
-**Metadata → Tag notes** and **Metadata → Collection notes** follow the same
-**Destination → Content → Properties** order as other note settings, followed
-by **Input rules**. Configure the base directory, filename, title, body, and
+**Metadata → Tag notes** and **Metadata → Collection notes** begin with
+**Filters**, followed by **Destination → Content → Properties** and related
+note settings. Configure the base directory, filename, title, body, and
 properties independently. Liquid fields can use inline text or Markdown template files in the
 vault; default folders are `Sources/Tags` and `Sources/Collections`.
 
@@ -301,12 +301,11 @@ Live previews use the selected library record and the same plan used for note
 creation and relationship links. Normal path validation and filename
 sanitization apply after replacement. An empty base directory uses the vault
 root; empty filenames and titles report errors. A pattern that does not match
-keeps the original input. Use **Mapping filters** or **Matching rules and
-captures** to exclude inputs instead.
+keeps the original input. Use **Filters** to exclude inputs instead.
 
-### Mapping filters
+### Filters
 
-Each note type's **Mapping filters** page has independently enabled inclusion
+Each note type's **Filters** group has independently enabled inclusion
 and exclusion sets. An empty inclusion set allows every name. Otherwise, any
 inclusion match admits it, then any exclusion match removes it. These filters
 control note mappings while keeping the Zotero records visible in workbenches.
@@ -315,56 +314,8 @@ Rules use the same predicates as Global filters, with case-sensitive text or
 `/regex/flags` values. Tag rules match the raw tag name. Collection rules can
 match the name, full collection path, or collection key. For example, include
 tag names containing `/^~(Concept|Method) >/i`, then exclude names containing
-`private`. Mapping filters run before capture extraction and apply to previews,
+`private`. Filters apply to previews,
 direct creation, and related-note creation.
-
-### Custom tag captures
-
-To interpret `~<class> > <name> : <predicate>` with an optional predicate, open
-**Matching rules and captures**, choose **Regular expression** and **Name**, and
-enter this pattern with no flags:
-
-```regex
-^\s*~\s*(?<class>[^>]*[^\s>])\s*>\s*(?<name>\S(?:.*?\S)?)(?:\s+:\s+(?<predicate>.*))?\s*$
-```
-
-For a raw tag such as `~Concept > islands : supports`, configure:
-
-| Setting | Value |
-| --- | --- |
-| Base directory | `Classifiers` |
-| Filename template | `{{ match.groups.class | strip | sanitizeFilepath }}/{{ match.groups.name | strip | sanitizeFilepath }}` |
-| Title template | `{{ match.groups.name | strip }}` |
-| Body template | `# {{ tagNote.title }}` |
-| `title` property | Text: `{{ tagNote.title }}` |
-| `aliases` property | List: `{{ tagNote.title }}`; add value if not already listed |
-
-The result is `Classifiers/Concept/islands.md`, titled `islands`. A matching
-expression can expose `match.groups`, indexed `match.captures`, and named
-replacement results in `match.values`. Replacement strings support `$1`, `$2`,
-`$<name>`, and `$$`; their results remain literal data. No match skips that input.
-When a relationship involves both a Tag and a Collection, `tag.match` and
-`collection.match` expose each one's captures separately; `match` uses the Tag's
-captures.
-
-Relationship display templates can use `{{ tag.name }}` for the complete raw
-tag name, even when several names map to one Tag note. For a shorter backlink
-label, an Annotation → Tag relationship can use:
-
-```liquid
-{% assign predicate = match.groups.predicate | strip %}{% if predicate != blank %}{{ predicate }} {% endif %}({{ reference.citationKey | default: reference.key }})
-```
-
-For an Annotation note at `Sources/Notes/macarthur1967/Island area.md`, the Tag
-note then includes:
-
-```yaml
-title: islands
-aliases:
-  - islands
-reference-annotations:
-  - "[[Sources/Notes/macarthur1967/Island area|supports (macarthur1967)]]"
-```
 
 ### Links and related notes
 

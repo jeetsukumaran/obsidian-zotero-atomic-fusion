@@ -2,7 +2,6 @@ import type { SettingDefinitionPage, SettingDefinitionRender } from 'obsidian';
 import { generationCheck } from './generation-check';
 import { compileMetadataNoteFilters, defaultMetadataNoteSettings, METADATA_NOTE_FILTER_FIELDS, validateMetadataNoteSettings, type MetadataNoteSettings } from '../../metadata-note-settings';
 import { MetadataNotes, type MetadataNotePlan, type MetadataNode } from '../../metadata-notes';
-import { evaluateNoteMatches } from '../../note-expression-evaluator';
 import { renderNote } from '../../note';
 import { ObsidianStore } from '../../obsidian-store';
 import { PropertyProcessing } from '../../property-processing';
@@ -39,7 +38,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       const vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest), settings = { ...ctx.owner.settings, [key]: draft };
       lastPlan = new MetadataNotes(vault, new Templates(vault, settings), settings)
         .plan(node, undefined, undefined, { content: false }).then(result => {
-          if (!result) throw new Error('This input is excluded by the mapping filters or does not match the rule.');
+          if (!result) throw new Error('This input is excluded by the filters.');
           return result;
         }).finally(() => { if (lastPlan === pending) lastPlan = undefined; });
       const pending = lastPlan;
@@ -99,7 +98,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
                 const renderValue = (): void => {
                   value.empty();
                   if (draft[`${field}Source`] === 'file') textField(value, 'Template note path', draft[`${field}TemplatePath`], text => { draft[`${field}TemplatePath`] = text; change(); }, 'Vault-relative path or Liquid template.');
-                  else textField(value, 'Template text', draft[`${field}Template`], text => { draft[`${field}Template`] = text; change(); }, `Use ${kind}.name${kind === 'collection' ? ', collection.fullPathName' : ''}, match.groups, and match.values.`, field === 'body' ? 12 : 4);
+                  else textField(value, 'Template text', draft[`${field}Template`], text => { draft[`${field}Template`] = text; change(); }, `Use ${kind}.name${kind === 'collection' ? ', collection.fullPathName' : ''}.`, field === 'body' ? 12 : 4);
                 };
                 selectField(source, 'Template source', draft[`${field}Source`], { inline: 'Inline text', file: 'Note in this vault' }, value => { draft[`${field}Source`] = value as TemplateSource; renderValue(); change(); });
                 renderValue();
@@ -121,6 +120,22 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
   return { type: 'page', name: `${label} notes`, desc: `Create Obsidian notes for Zotero ${kind === 'tag' ? 'tags' : 'collections'}.`, items: [
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
+    { type: 'group', heading: 'Filters', items: [
+      { name: 'Selected input', render: setting => bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Filter result', kind).dispose },
+      ...filterRules(ctx, {
+        label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'tag' ? 'tag' : 'fullPathName', allowCustomFields: false,
+        previewKind: kind,
+        read: () => read().filters, write: filters => save({ ...read(), filters }),
+        validateRule: rule => { compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind); },
+        previewRule: async rule => {
+          const node = ctx.previews.metadataNode(kind);
+          if (!node) throw new Error(`No ${kind} selected from the library.`);
+          const fields = { tag: node.name, name: node.name, key: node.key ?? '', fullPathName: isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : '' };
+          const matches = compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind)(fields);
+          return `${fields[rule.field as keyof typeof fields]}\n${matches ? 'Matches this filter.' : 'Does not match this filter.'}`;
+        },
+      }),
+    ] },
     { type: 'group', heading: 'Destination', items: [
       field('Base directory', 'baseDirectory'),
       field('Filename template', 'filename'),
@@ -145,51 +160,6 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       } },
     ] },
     noteRelationshipDefaultsGroup(ctx, kind),
-    { type: 'group', heading: 'Input rules', items: [
-      { type: 'page', name: 'Mapping filters', desc: 'Include or exclude which inputs become notes. These filters also apply to linked notes.', items: [
-        previewInput(ctx, kind),
-        { name: 'Selected input', render: setting => bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Filter result', kind).dispose },
-        { name: 'Filter matching', desc: 'Keep any inclusion match, then remove any exclusion match. Empty inclusion lists allow everything. Use case-sensitive text or /regex/flags, just like Global filters. Workbench records are unchanged.' },
-        ...filterRules(ctx, {
-          label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'tag' ? 'tag' : 'fullPathName', allowCustomFields: false,
-          previewKind: kind,
-          read: () => read().filters, write: filters => save({ ...read(), filters }),
-          validateRule: rule => { compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind); },
-          previewRule: async rule => {
-            const node = ctx.previews.metadataNode(kind);
-            if (!node) throw new Error(`No ${kind} selected from the library.`);
-            const fields = { tag: node.name, name: node.name, key: node.key ?? '', fullPathName: isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : '' };
-            const matches = compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind)(fields);
-            return `${fields[rule.field as keyof typeof fields]}\n${matches ? 'Matches this filter.' : 'Does not match this filter.'}`;
-          },
-        }),
-      ] },
-      { name: 'Matching rules and captures', desc: read().expression.mode === 'regex' ? preview(read().expression.pattern) : 'All names; use Liquid templates directly.', render: setting => {
-        const binding = bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Matching result', kind);
-        setting.addButton(button => button.setButtonText('Edit').onClick(() => {
-          new SettingsEditor(ctx.owner.app, `${label} matching rules and captures`, read(), {
-            render: (container, draft, validate) => {
-              const bindings: ReturnType<typeof bindPreview>[] = [];
-              const change = (): void => { validate(); bindings.forEach(binding => binding.refresh()); };
-              const mode = selectField(container, 'Rule mode', draft.expression.mode, { template: 'All names', regex: 'Regular expression' }, value => { draft.expression.mode = value as 'template' | 'regex'; change(); });
-              bindings.push(bindPreview(ctx, mode.infoEl, () => inputResult(draft, 'summary'), 'Predicted result', kind));
-              const input = selectField(container, 'Match input', draft.expression.input, kind === 'collection' ? { name: 'Name', fullPathName: 'Full collection path' } : { name: 'Name' }, value => { draft.expression.input = value as 'name' | 'fullPathName'; change(); });
-              bindings.push(bindPreview(ctx, input.infoEl, async () => rawInput(draft), 'Predicted result', kind));
-              const pattern = textField(container, 'Pattern', draft.expression.pattern, value => { draft.expression.pattern = value; change(); }, 'Use named captures such as (?<topic>…). Templates read match.groups.topic.', 3);
-              bindings.push(bindPreview(ctx, pattern.settingEl, () => inputResult(draft), 'Predicted result', kind));
-              const flags = textField(container, 'Flags', draft.expression.flags, value => { draft.expression.flags = value; change(); });
-              bindings.push(bindPreview(ctx, flags.infoEl, () => inputResult(draft, 'summary'), 'Predicted result', kind));
-              const replacements = textField(container, 'Named replacements', draft.expression.replacements.map(row => `${row.name}=${row.replacement}`).join('\n'), value => {
-                draft.expression.replacements = value.split('\n').filter(line => line.trim()).map(line => { const at = line.indexOf('='); return { name: at < 0 ? line : line.slice(0, at), replacement: at < 0 ? '' : line.slice(at + 1) }; }); change();
-              }, 'One name=replacement per line. Captures use $1 or $<name>; templates read match.values.name.', 4);
-              bindings.push(bindPreview(ctx, replacements.settingEl, () => inputResult(draft, 'replacements'), 'Predicted result', kind));
-              return () => bindings.forEach(binding => binding.dispose());
-            }, validate: draft => validateMetadataNoteSettings(draft, kind), save: draft => save({ ...read(), expression: draft.expression }),
-          }).open();
-        }));
-        return binding.dispose;
-      } },
-    ] },
     { name: 'Note preview', desc: 'New note content for the selected preview input. Relationship links depend on the creation operation.', render: setting => bindPreview(ctx, setting.infoEl, async () => {
       const note = await plan();
       const vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest);
@@ -199,20 +169,11 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     }, 'Complete note preview', kind).dispose },
   ] };
 
-  function rawInput(draft: MetadataNoteSettings): string {
-    const node = ctx.previews.metadataNode(kind);
-    if (!node) throw new Error(`No ${kind} selected from the library.`);
-    return draft.expression.input === 'fullPathName' && isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : node.name;
-  }
-  async function inputResult(draft: MetadataNoteSettings, detail: 'summary' | 'captures' | 'replacements' = 'captures'): Promise<string> {
+  async function inputResult(draft: MetadataNoteSettings): Promise<string> {
     const node = ctx.previews.metadataNode(kind);
     if (!node) throw new Error(`No ${kind} selected from the library.`);
     const fullPathName = isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : undefined;
     const allowed = compileMetadataNoteFilters(draft.filters, kind)(kind === 'tag' ? { tag: node.name } : { name: node.name, fullPathName: fullPathName ?? '', key: node.key ?? '' });
-    if (!allowed) return `${rawInput(draft)}\nExcluded by mapping filters.`;
-    const [match] = await evaluateNoteMatches({ values: [{ name: node.name, fullPathName }], expression: draft.expression });
-    if (!match) return `${rawInput(draft)}\nDoes not match the regular expression.`;
-    if (detail === 'replacements') return Object.keys(match.values).length ? JSON.stringify(match.values, null, 2) : 'No named replacements configured.';
-    return `${rawInput(draft)}\nIncluded.${draft.expression.mode === 'regex' && detail === 'captures' ? `\n${JSON.stringify(match.groups, null, 2)}` : ''}`;
+    return `${kind === 'collection' ? fullPathName ?? node.name : node.name}\n${allowed ? 'Included.' : 'Excluded by filters.'}`;
   }
 }

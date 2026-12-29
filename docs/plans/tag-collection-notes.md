@@ -2,7 +2,7 @@
 
 This design replaces shared link profiles. The owner approved implementation
 after reviewing the relationship table, three independent controls, no recursive
-creation, custom capture naming, and the `reference-tag-notes` and
+creation and the `reference-tag-notes` and
 `reference-collection-notes` property names.
 
 ## Scope and settled behavior
@@ -12,8 +12,8 @@ creation, custom capture naming, and the `reference-tag-notes` and
   Notes group, which retains Citation, Comment, Annotation, Compilation, and
   Images and attachments settings. Tag and Collection templates independently
   define their folder, filename, title, body, and properties.
-- Metadata settings follow Destination, Content, Properties, Links and related
-  notes, then Input rules.
+- Metadata settings follow Filters, Destination, Content, Properties, and Links
+  and related notes.
 - Base directory, filename, and title each select Template or Regular expression
   independently. Regex mode uses the raw tag name or full collection path and
   retains unmatched input. Replacements support JavaScript captures and remain
@@ -24,12 +24,11 @@ creation, custom capture naming, and the `reference-tag-notes` and
   refreshes the choices. Missing records, failed loads, and mapping exclusions
   produce an explanatory state. Previews never substitute built-in records or
   create notes or copy assets.
-- Tag and Collection mapping filters use the same text/regex predicates as
+- Tag and Collection note filters use the same text/regex predicates as
   Global filters. Inclusion and exclusion sets are independently enabled: any
   inclusion match admits a name, then any exclusion match rejects it; empty
-  inclusions allow all. Filters run before capture extraction and leave workbench records intact. Tags expose their raw name;
-  Collections expose name, full path, and key. Custom capture examples use
-  ordinary matching settings.
+  inclusions allow all. Filters leave workbench records intact. Tags expose their raw name;
+  Collections expose name, full path, and key.
 - Each of the six note types has a Links and related notes settings group with
   independent forward-link creation/update, missing-destination creation, and
   backlink creation/update defaults, all initially enabled. Its visible table
@@ -65,8 +64,7 @@ writes. `metadata-note-settings.ts` supplies and validates their settings.
 `MetadataNotes.plan` renders each field through its selected expression mode
 and returns the resolved base directory for settings previews. The previews
 must not rerender that directory independently. `evaluateNoteReplacement` in
-`note-expression-evaluator.ts` adapts field replacements to `evaluateNoteMatches`
-and its existing cancellable worker. Path validation and sanitization remain in
+`note-expression-evaluator.ts` evaluates field replacements in a cancellable worker. Path validation and sanitization remain in
 `paths.ts`; replacement results never become Liquid template text.
 
 `NoteOperations` in `src/note-operations.ts` resolves operation roots, direct
@@ -93,7 +91,7 @@ compilation workbench actions. Inspect screenshots and actual generated files.
 
 Regressions must exercise Annotation → Tag with Citation disabled, reverse
 Tag → Citation creation, all independent switches, existing body preservation,
-same-target conflicts, literal capture values, stable library identity,
+same-target conflicts, literal replacement values, stable library identity,
 operation overrides, manual links, and compilation contexts.
 UI checks use the real settings and generation dialogs and inspect actual
 generated Markdown. Settings checks verify template and property

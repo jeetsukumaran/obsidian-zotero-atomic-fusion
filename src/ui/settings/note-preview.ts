@@ -129,7 +129,7 @@ export class NotePreviewSession {
     if (kind === 'tag' || kind === 'collection') {
       const notes = new MetadataNotes(vault, new Templates(vault, settings), settings);
       const plan = await notes.plan(this.metadataNode(kind)!, undefined, undefined, { content: false });
-      if (!plan) throw new Error('The selected input does not match the mapping filters or matching rule.');
+      if (!plan) throw new Error('The selected input is excluded by the filters.');
       return plan.scope;
     }
     return previewNoteScope(kind, settings, vault, this.templateExample());

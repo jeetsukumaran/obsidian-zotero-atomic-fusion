@@ -26,10 +26,8 @@ function classifier(settings: Settings) {
 function classifierSettings() {
   const settings = defaultMetadataNoteSettings('tag');
   settings.baseDirectory = 'Classifiers';
-  settings.expression = { mode: 'regex', input: 'name',
-    pattern: '^\\s*~\\s*(?<class>[^>]*[^\\s>])\\s*>\\s*(?<name>\\S(?:.*?\\S)?)(?:\\s+:\\s+(?<predicate>.*))?\\s*$', flags: '', replacements: [] };
-  settings.filenameTemplate = '{{ match.groups.class | strip | sanitizeFilepath }}/{{ match.groups.name | strip | sanitizeFilepath }}';
-  settings.titleTemplate = '{{ match.groups.name | strip }}';
+  settings.filenameTemplate = "{{ tag.name | split: ' > ' | first | remove: '~' }}/{{ tag.name | split: ' > ' | last | split: ' : ' | first }}";
+  settings.titleTemplate = "{{ tag.name | split: ' > ' | last | split: ' : ' | first }}";
   return settings;
 }
 
@@ -156,30 +154,18 @@ describe('first-class metadata notes', () => {
     expect(theory.scope.members).toMatchObject({ references: [], annotations: [{ annotation: { key: 'ANNOT001' } }] });
   });
 
-  it('maps classifier tags to one path while preserving each raw tag and match', async () => {
+  it('maps classifier tags to one path while preserving each raw tag', async () => {
     const state = setup(); state.settings.tagNotes = classifierSettings();
-    state.settings.tagNotes.properties.push({ name: 'predicates', type: 'list', template: '{{ match.groups.predicate }}', ifExists: 'append' });
+    state.settings.tagNotes.properties.push({ name: 'predicates', type: 'list', template: "{{ tag.name | split: ' : ' | last }}", ifExists: 'append' });
     const nodes = classifier(state.settings), plans = await Promise.all(nodes.map(node => state.notes.plan(node)));
     expect(plans.map(plan => plan!.path)).toEqual(['Classifiers/Concept/islands.md', 'Classifiers/Concept/islands.md']);
-    expect(plans[0]!.scope).toMatchObject({ tag: { name: '~Concept > islands : supports' }, tagNote: { title: 'islands' }, match: { groups: { predicate: 'supports' } } });
+    expect(plans[0]!.scope).toMatchObject({ tag: { name: '~Concept > islands : supports' }, tagNote: { title: 'islands' } });
     const writes = await state.notes.prepare(plans.map(plan => plan!), { primaryIDs: new Set(nodes.map(node => node.id)) });
     expect(writes).toHaveLength(1);
     expect(writes[0]!.properties).toMatchObject({ title: 'islands', aliases: ['islands'], predicates: ['supports', 'contradicts'] });
     await state.notes.write(writes[0]!);
     expect(parseNote(await state.vault.read(writes[0]!.path)).body.trim()).toBe('# islands');
     expect(state.vault.writes).toBe(1);
-  });
-
-  it('keeps Tag and Collection captures independently accessible in a combined relationship scope', async () => {
-    const state = setup(); state.settings.tagNotes = classifierSettings();
-    state.settings.collectionNotes.expression = { mode: 'regex', input: 'fullPathName', pattern: '^(?<parent>[^/]+)/(?<name>.+)$', flags: '', replacements: [] };
-    const tag = (await state.notes.plan(classifier(state.settings)[0]!))!;
-    const collection = (await state.notes.plan(buildMetadataNodes(state.catalog, state.settings).collections[1]!))!;
-    expect(tag.scope.tag).toMatchObject({ match: tag.scope.match });
-    expect(collection.scope.collection).toMatchObject({ match: collection.scope.match });
-    const scope = { ...collection.scope, ...tag.scope };
-    expect(await state.templates.renderText('{{ tag.match.groups.predicate }} / {{ collection.match.groups.parent }} / {{ match.groups.name }}', scope))
-      .toBe('supports / Ecology / islands');
   });
 
   it('resolves destinations without content and materializes properties without loading an existing dependency body', async () => {
@@ -218,9 +204,9 @@ describe('first-class metadata notes', () => {
 
   it.each(['title', 'body', 'property'] as const)('rejects divergent %s values before a shared destination is written', async field => {
     const state = setup(); state.settings.tagNotes = classifierSettings();
-    if (field === 'title') state.settings.tagNotes.titleTemplate = '{{ match.groups.predicate }}';
-    if (field === 'body') state.settings.tagNotes.bodyTemplate = '{{ match.groups.predicate }}';
-    if (field === 'property') state.settings.tagNotes.properties.push({ name: 'predicate', type: 'text', template: '{{ match.groups.predicate }}' });
+    if (field === 'title') state.settings.tagNotes.titleTemplate = "{{ tag.name | split: ' : ' | last }}";
+    if (field === 'body') state.settings.tagNotes.bodyTemplate = "{{ tag.name | split: ' : ' | last }}";
+    if (field === 'property') state.settings.tagNotes.properties.push({ name: 'predicate', type: 'text', template: "{{ tag.name | split: ' : ' | last }}" });
     const plans = await Promise.all(classifier(state.settings).map(node => state.notes.plan(node)));
     await expect(state.notes.prepare(plans.map(plan => plan!))).rejects.toThrow('conflicting');
     expect(state.vault.writes).toBe(0);
@@ -247,13 +233,12 @@ describe('first-class metadata notes', () => {
     expect(node.ownerIDs).toEqual([libraryKey(reference.raw.reference.library, reference.raw.reference.key)]);
   });
 
-  it('renders filename, title, and body files with note dependencies and match values', async () => {
+  it('renders filename, title, and body files with note dependencies', async () => {
     const state = setup();
     Object.assign(state.settings.tagNotes, { filenameSource: 'file', filenameTemplatePath: 'Templates/path.md',
-      titleSource: 'file', titleTemplatePath: 'Templates/title.md', bodySource: 'file', bodyTemplatePath: 'Templates/body.md',
-      expression: { mode: 'regex', input: 'name', pattern: '^(?<label>islands)$', flags: '', replacements: [{ name: 'upper', replacement: 'A-$<label>' }] } });
+      titleSource: 'file', titleTemplatePath: 'Templates/title.md', bodySource: 'file', bodyTemplatePath: 'Templates/body.md' });
     state.vault.files.set('Templates/path.md', '{{ tagNote.title }}');
-    state.vault.files.set('Templates/title.md', '{{ match.values.upper }}');
+    state.vault.files.set('Templates/title.md', 'A-{{ tag.name }}');
     state.vault.files.set('Templates/body.md', '{{ tag.name }} → {{ tagNote.vaultNotePath }}');
     const plan = await state.notes.plan(buildMetadataNodes(state.catalog, state.settings).tags[0]!);
     expect(plan).toMatchObject({ path: 'Sources/Tags/A-islands.md', title: 'A-islands', body: 'islands → Sources/Tags/A-islands.md' });

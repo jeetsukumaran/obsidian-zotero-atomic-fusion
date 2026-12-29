@@ -97,9 +97,10 @@ settings.tagWorkbenchColumns[0].wrap = true;
 settings.headingTemplate = "{% if annotation.tags.list.size > 0 %}{{ annotation.tags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
 settings.properties = settings.properties.filter(property => ['reference-citation-note', 'annotation-key', 'annotation-page-label'].includes(property.name));
 Object.assign(settings.tagNotes, {
-  baseDirectory: 'Concepts', filenameTemplate: '{{ match.groups.name | strip | sanitizeFilepath }}',
-  titleTemplate: '{{ match.groups.name | strip }}',
-  expression: { mode: 'regex', input: 'name', pattern: '^~(?<class>Concept) > (?<name>.+?)(?: : (?<predicate>.*))?$', flags: '', replacements: [] },
+  baseDirectory: 'Concepts',
+  filenameTemplate: "{{ tag.name | split: ' > ' | last | split: ' :' | first | strip | sanitizeFilepath }}",
+  titleTemplate: "{{ tag.name | split: ' > ' | last | split: ' :' | first | strip }}",
+  filters: { inclusions: { enabled: true, rules: [{ field: 'tag', predicate: 'starts-with', value: '~Concept >' }] }, exclusions: { enabled: true, rules: [] } },
   properties: [{ name: 'title', type: 'text', template: '{{ tagNote.title }}', ifExists: 'overwrite' },
     { name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' }],
 });

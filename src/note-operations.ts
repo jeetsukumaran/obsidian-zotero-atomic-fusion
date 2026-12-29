@@ -213,10 +213,8 @@ export class NoteOperations {
     const fields = target.context as Record<string, unknown>;
     const field = { annotation: 'annotation', comment: 'comment', citation: 'citationNote', tag: 'tagNote', collection: 'collectionNote', compilation: 'compilation' }[target.kind];
     const destinationFields = Object.hasOwn(fields, field) ? { [field]: fields[field] } : {};
-    const match = origin.kind === 'tag' ? origin.metadata?.scope.match : target.kind === 'tag' ? target.metadata?.scope.match
-      : origin.metadata?.scope.match ?? target.metadata?.scope.match;
     return { ...(target.metadata?.scope ?? {}), ...(origin.metadata?.scope ?? {}), ...record, ...destinationFields,
-      ...(match ? { match } : {}), ...(origin.kind === 'compilation' ? origin.context : {}),
+      ...(origin.kind === 'compilation' ? origin.context : {}),
       origin: origin.origin, destination: target.origin };
   }
 

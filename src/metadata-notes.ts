@@ -2,7 +2,7 @@ import { buildTagRecords } from './workbench/tags';
 import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
 import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
-import { evaluateNoteMatches, evaluateNoteReplacement } from './note-expression-evaluator';
+import { evaluateNoteReplacement } from './note-expression-evaluator';
 import { compileMetadataNoteFilters, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
 import { parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
@@ -161,12 +161,9 @@ export class MetadataNotes {
     const filterFields: Record<string, string> = node.kind === 'tag' ? { tag: node.name }
       : { name: node.name, fullPathName: stringValue(collection?.fullPathName), key: node.key ?? '' };
     if (!compileMetadataNoteFilters(settings.filters, node.kind)(filterFields)) return undefined;
-    const [match] = await evaluateNoteMatches({ values: [{ name: node.name, fullPathName: stringValue(collection?.fullPathName) || undefined }],
-      expression: settings.expression }, signal);
-    if (!match) return undefined;
     const rawFields = node.scope[node.kind];
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
-    const input = { ...node.scope, [node.kind]: { ...fields, match }, match }, noteField = node.kind === 'tag' ? 'tagNote' : 'collectionNote';
+    const input = { ...node.scope, [node.kind]: fields }, noteField = node.kind === 'tag' ? 'tagNote' : 'collectionNote';
     const scope = (read: (name: string) => Promise<string>) => ({ ...input, [noteField]: {
       title: () => read('title'), vaultNotePath: () => read('path'),
     } });

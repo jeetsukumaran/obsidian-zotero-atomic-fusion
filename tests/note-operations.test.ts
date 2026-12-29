@@ -178,14 +178,13 @@ describe('one-hop note operations', () => {
     expect(plan.preview).toMatchObject({ collection: 1, citation: 1, annotation: 2, comment: 2, tag: 4 });
   });
 
-  it('conflates raw tags to one file while retaining raw tag text and capture groups in relationship templates', async () => {
+  it('conflates raw tags to one file while retaining raw tag text in relationship templates', async () => {
     const settings = defaultSettings(); settings.importImages = false;
     configure(settings, [['annotation', 'tag']]);
-    settings.tagNotes.baseDirectory = 'Tags'; settings.tagNotes.filenameTemplate = '{{ match.values.topic }}';
-    settings.tagNotes.titleTemplate = '{{ match.values.topic }}'; settings.tagNotes.bodyTemplate = '# {{ match.values.topic }}';
-    settings.tagNotes.expression = { mode: 'regex', input: 'name', pattern: '^([^.]+)\\.(.+)$', flags: '', replacements: [{ name: 'topic', replacement: '$2' }, { name: 'predicate', replacement: '$1' }] };
+    settings.tagNotes.baseDirectory = 'Tags'; settings.tagNotes.filenameTemplate = "{{ tag.name | split: '.' | last }}";
+    settings.tagNotes.titleTemplate = "{{ tag.name | split: '.' | last }}"; settings.tagNotes.bodyTemplate = '# {{ tagNote.title }}';
     const row = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')!;
-    row.forwardTitle = '{{ tag.name }}'; row.backlinkTitle = '{{ match.values.predicate }} {{ zt.itemKey }}';
+    row.forwardTitle = '{{ tag.name }}'; row.backlinkTitle = "{{ tag.name | split: '.' | first }} {{ zt.itemKey }}";
     const records = fixture(settings).records; records[2]!.data.tags = [{ tag: 'supports.islands' }, { tag: 'contradicts.islands' }];
     const catalog = buildCatalog(records, [], settings), vault = new MemoryVault();
     const operation = new NoteOperations(vault, settings, catalog, { loadAssets: async () => [] });
@@ -268,21 +267,19 @@ describe('one-hop note operations', () => {
     expect(vault.writes).toBe(0);
   });
 
-  it.each(['tag', 'collection'] as const)('preserves Tag captures when %s is the relationship origin', async kind => {
+  it.each(['tag', 'collection'] as const)('preserves Tag data when %s is the relationship origin', async kind => {
     const settings = defaultSettings(); settings.importImages = false;
     configure(settings, [[kind, kind === 'tag' ? 'collection' : 'tag']]);
-    settings.tagNotes.expression = { mode: 'regex', input: 'name', pattern: '^(?<predicate>supports)\\.(?<topic>.+)$', flags: '', replacements: [] };
-    settings.tagNotes.filenameTemplate = '{{ match.groups.topic }}'; settings.tagNotes.titleTemplate = '{{ match.groups.topic }}';
-    settings.collectionNotes.expression = { mode: 'regex', input: 'name', pattern: '^(?<name>.+)$', flags: '', replacements: [] };
+    settings.tagNotes.filenameTemplate = "{{ tag.name | split: '.' | last }}"; settings.tagNotes.titleTemplate = "{{ tag.name | split: '.' | last }}";
     const row = settings.noteRelationships.find(row => row.origin === kind && row.destination === (kind === 'tag' ? 'collection' : 'tag'))!;
-    row.forwardTitle = '{{ match.groups.predicate }}:{{ tag.name }}:{{ zt.referenceKey }}';
+    row.forwardTitle = "{{ tag.name | split: '.' | first }}:{{ tag.name }}:{{ zt.referenceKey }}";
     const input = fixture(settings); input.records[2]!.data.tags = [{ tag: 'supports.islands' }];
     const catalog = buildCatalog(input.records, input.collections, settings), vault = new MemoryVault();
     const nodes = buildMetadataNodes(catalog, settings), node = kind === 'tag' ? nodes.tags.find(tag => tag.name === 'supports.islands')! : nodes.collections.find(collection => collection.key === 'COLLECT2')!;
     const result = await new NoteOperations(vault, settings, catalog, { loadAssets: async () => [] }).execute([{ kind, id: node.id }]);
     expect(result.errors).toEqual([]);
     const origin = result.notes.find(note => note.kind === kind)!;
-    expect((properties(vault, origin.path)[row.forwardProperty] as string[])[0]).toContain('|supports:supports.islands:PARENT01]]');
+    expect((properties(vault, origin.path)[row.forwardProperty] as string[]).some(link => link.includes('|supports:supports.islands:PARENT01]]'))).toBe(true);
   });
 
   it('updates configured properties on an existing Citation dependency while preserving its body with creation disabled', async () => {

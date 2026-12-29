@@ -9,14 +9,6 @@ export const METADATA_NOTE_FILTER_FIELDS: Record<MetadataNoteKind, Record<string
   collection: { name: 'Collection name', fullPathName: 'Full collection path', key: 'Collection key' },
 };
 
-export interface NoteExpression {
-  mode: 'template' | 'regex';
-  input: 'name' | 'fullPathName';
-  pattern: string;
-  flags: string;
-  replacements: { name: string; replacement: string }[];
-}
-
 export interface NoteTextExpression {
   mode: 'template' | 'regex';
   pattern: string;
@@ -48,7 +40,6 @@ export interface MetadataNoteSettings {
   bodyTemplate: string;
   bodyTemplatePath: string;
   properties: NotePropertyRule[];
-  expression: NoteExpression;
   preserveUnmanagedFields: boolean;
 }
 
@@ -67,7 +58,6 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
       { name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' },
       { name: 'aliases', type: 'list', template: `{{ ${note}.title | compact }}`, ifExists: 'append' },
     ],
-    expression: { mode: 'template', input: kind === 'collection' ? 'fullPathName' : 'name', pattern: '', flags: '', replacements: [] },
     preserveUnmanagedFields: true,
   };
 }
@@ -83,13 +73,11 @@ export function loadMetadataNoteSettings(value: unknown, kind: MetadataNoteKind)
   if (value == null) return defaults;
   if (!isObject(value)) throw new Error(`${kind} note settings must be a property map.`);
   const result = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, value[key] ?? fallback])) as unknown as MetadataNoteSettings;
-  const expression = isObject(value.expression) ? value.expression : {};
-  result.expression = { ...defaults.expression, ...expression };
   validateMetadataNoteSettings(result, kind);
   return structuredClone(result);
 }
 
-/** Mapping filters retain the global predicate and inclusion/exclusion semantics. */
+/** Note filters use the global predicates and inclusion/exclusion semantics. */
 export function compileMetadataNoteFilters(filters: TargetFilters, kind: MetadataNoteKind): (fields: Record<string, string>) => boolean {
   if (!isObject(filters)) throw new Error('Metadata note filters must contain inclusion and exclusion sets.');
   const compile = (mode: 'inclusions' | 'exclusions') => {
@@ -128,19 +116,6 @@ export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kin
       try { new RegExp(expression.pattern, expression.flags); }
       catch (error) { throw new Error(`${label}: invalid regular expression or flags (${String(error)}).`); }
     }
-  }
-  const expression = settings.expression;
-  if (!isObject(expression) || !['template', 'regex'].includes(expression.mode) || !['name', 'fullPathName'].includes(expression.input)
-    || typeof expression.pattern !== 'string' || typeof expression.flags !== 'string' || !Array.isArray(expression.replacements)) throw new Error('Choose a supported note expression.');
-  const names = new Set<string>();
-  for (const row of expression.replacements) {
-    if (!isObject(row) || typeof row.name !== 'string' || typeof row.replacement !== 'string'
-      || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.name) || names.has(row.name)) throw new Error('Replacement names must be unique variable names.');
-    names.add(row.name);
-  }
-  if (expression.mode === 'regex') {
-    if (!expression.pattern.trim()) throw new Error('Enter a matching regular expression.');
-    new RegExp(expression.pattern, expression.flags);
   }
   if (!Array.isArray(settings.properties)) throw new Error('Metadata note properties must be a list.');
   for (const property of settings.properties) {

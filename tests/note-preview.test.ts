@@ -46,14 +46,13 @@ describe('live library note preview session', () => {
     expect(vault.writes).toBe(0); state.previews.dispose();
   });
 
-  it('uses the full custom collection path for matching and its last component as the collection name', async () => {
+  it('uses the full custom collection path and its last component as the collection name', async () => {
     const state = setup(false);
-    state.settings.collectionNotes.expression = { mode: 'regex', input: 'fullPathName', pattern: '^Research/(?<topic>.+)$', flags: '', replacements: [] };
-    state.settings.collectionNotes.titleTemplate = '{{ match.groups.topic }}';
+    state.settings.collectionNotes.titleTemplate = '{{ collection.name }}';
     state.settings.collectionNotes.filenameTemplate = '{{ collection.fullPathName }}';
     state.previews.setCustomText('collection', 'Research/Projects/Islands');
     expect(await state.previews.scope('collection')).toMatchObject({ collection: { name: 'Islands', fullPathName: 'Research/Projects/Islands' },
-      match: { groups: { topic: 'Projects/Islands' } }, collectionNote: { title: 'Projects/Islands', vaultNotePath: 'Sources/Collections/Research/Projects/Islands.md' } });
+      collectionNote: { title: 'Islands', vaultNotePath: 'Sources/Collections/Research/Projects/Islands.md' } });
     expect(state.load).not.toHaveBeenCalled(); expect(vault.writes).toBe(0); state.previews.dispose();
   });
 
@@ -256,16 +255,15 @@ describe('live library note preview session', () => {
     state.previews.dispose();
   });
 
-  it('keeps filtered-out mapping inputs selectable and exposes the selected real capture scope', async () => {
+  it('keeps filtered-out mapping inputs selectable and exposes the selected real record', async () => {
     const state = setup(), { previews } = state;
     state.settings.tagNotes.filters.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'islands' }];
     const option = previews.options('tag').find(option => option.label === 'islands')!;
     previews.select('tag', option.id);
-    await expect(previews.scope('tag')).rejects.toThrow('does not match');
+    await expect(previews.scope('tag')).rejects.toThrow('excluded by the filters');
     expect(previews.options('tag')).toContainEqual(option);
     state.settings.tagNotes.filters.exclusions.enabled = false;
-    state.settings.tagNotes.expression = { mode: 'regex', input: 'name', pattern: '^(?<topic>.+)$', flags: '', replacements: [] };
-    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'islands', match: { groups: { topic: 'islands' } } } });
+    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'islands' } });
     expect(vault.writes).toBe(0); previews.dispose();
   });
 });

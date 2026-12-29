@@ -146,14 +146,6 @@ describe('shared note replacement evaluation', () => {
     expect(await evaluateNoteReplacement('ISLANDS', regex('islands', 'Topics', 'i'))).toBe('Topics');
   });
 
-  it('retains nonmatches without bypassing the separate matching rule', async () => {
-    const state = setup('tag');
-    state.options.titleExpression.pattern = '^no match$';
-    expect((await state.notes.plan(state.node))!.title).toBe(state.node.name);
-    state.options.expression = { mode: 'regex', input: 'name', pattern: '^no match$', flags: '', replacements: [] };
-    expect(await state.notes.plan(state.node)).toBeUndefined();
-  });
-
   it('preserves cancellation and independent defaults', async () => {
     const controller = new AbortController(); controller.abort();
     await expect(evaluateNoteReplacement('islands', regex('.*', '$&'), controller.signal)).rejects.toThrow('cancelled');

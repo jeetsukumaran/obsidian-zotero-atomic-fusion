@@ -1,31 +1,11 @@
-import type { NoteExpression } from './metadata-note-settings';
+import type { NoteTextExpression } from './metadata-note-settings';
 
-export interface NoteMatch {
-  groups: Record<string, string>;
-  captures: string[];
-  values: Record<string, string>;
-}
-export interface NoteExpressionInput {
-  values: { name: string; fullPathName?: string }[];
-  expression: NoteExpression;
+export interface NoteReplacementInput {
+  text: string;
+  expression: NoteTextExpression;
 }
 
-/** Called in the cancellable worker; replacement results remain data for Liquid. */
-export function evaluateNoteExpression(input: NoteExpressionInput): (NoteMatch | null)[] {
-  const expression = input.expression;
-  const regex = expression.mode === 'regex' ? new RegExp(expression.pattern, expression.flags) : undefined;
-  return input.values.map(value => {
-    if (!regex) return { groups: {}, captures: [], values: {} };
-    const text = expression.input === 'fullPathName' ? value.fullPathName ?? value.name : value.name;
-    regex.lastIndex = 0;
-    const match = regex.exec(text);
-    if (!match) return null;
-    const values: Record<string, string> = Object.create(null) as Record<string, string>;
-    for (const replacement of expression.replacements) {
-      regex.lastIndex = 0;
-      values[replacement.name] = text.replace(regex, replacement.replacement);
-    }
-    return { groups: Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, captured]) => [name, captured ?? ''])),
-      captures: [...match].map(captured => captured ?? ''), values };
-  });
+/** Run in a cancellable worker; a nonmatch retains the original text. */
+export function replaceNoteText({ text, expression }: NoteReplacementInput): string {
+  return text.replace(new RegExp(expression.pattern, expression.flags), expression.replacement);
 }

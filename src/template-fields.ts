@@ -202,10 +202,6 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
     add(`${kind}Note.vaultNotePath`, 'Text', `Resolved ${kind === 'tag' ? 'Tag' : 'Collection'} note path, including .md. Does not imply the note exists.`);
     add(`${kind}.id`, 'Text', `Stable ${kind === 'tag' ? 'Tag' : 'Collection'} identity qualified by library; independent of the generated note path.`);
     add(`${kind}.libraryIdentity`, 'Text', 'Stable local library identity when available, otherwise the library type and identifier.');
-    add(`${kind}.match`, 'Object', `Captures and replacements from this ${kind === 'tag' ? 'Tag' : 'Collection'} note expression. Remains distinct when both kinds appear in a relationship.`);
-    add(`${kind}.match.groups`, 'Object', `Named regex captures for this ${kind === 'tag' ? 'Tag' : 'Collection'}.`);
-    add(`${kind}.match.captures`, 'List', 'Regex captures; index zero is the complete match.');
-    add(`${kind}.match.values`, 'Object', 'Named regex replacement results, treated as literal data.');
   }
   add('collection.key', 'Text', 'Native Zotero collection key.');
   add('collection.library', 'Object', 'Library object for this collection, with type, id, and optional name.');
@@ -214,9 +210,6 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
   add('members.annotations', 'List', 'Tag notes: directly tagged Annotation contexts. Collection notes: Annotation contexts owned by contained References. Each entry exposes annotation.*, reference.*, and zt.*.');
   add('members.comments', 'List', 'Tag notes: directly tagged child-note contexts. Collection notes: child-note contexts owned by contained References. Each entry exposes comment.*, reference.*, and zt.*.');
   add('members.attachments', 'List', 'Tag notes: directly tagged Attachment contexts. Collection notes: Attachment contexts owned by contained References. Each entry exposes attachment.*, reference.*, and zt.*. Standalone attachments also appear in members.references.');
-  add('match.groups', 'Object', 'Named captures from this metadata note expression. Relationships use the participating Tag expression when present, otherwise Collection. Use tag.match or collection.match to select either explicitly.');
-  add('match.captures', 'List', 'Regex captures; index zero is the complete match.');
-  add('match.values', 'Object', 'Named regex replacement results, treated as literal data.');
   for (const endpoint of ['origin', 'destination']) {
     add(`${endpoint}.kind`, 'Text', 'Note kind for this relationship endpoint.');
     add(`${endpoint}.title`, 'Text', 'Rendered title of this relationship endpoint.');

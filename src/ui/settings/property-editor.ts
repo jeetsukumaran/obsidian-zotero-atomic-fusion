@@ -93,7 +93,7 @@ export function editProperty(app: App, value: NotePropertyRule, save: (value: No
         draft.emptyValue = value as 'keep' | 'skip'; change();
       }).setDesc('Applies to empty strings and whitespace. Null or nil always skips the property.');
       textField(valueField, 'Value', draft.template, value => { draft.template = value; change(); },
-        namespace ? `Enter a value or LiquidJS template, such as {{ ${namespace}.name }} or {{ ${namespace}Note.title }}. Matching rules expose match.groups and match.values. YAML quoting is automatic.`
+        namespace ? `Enter a value or LiquidJS template, such as {{ ${namespace}.name }} or {{ ${namespace}Note.title }}. YAML quoting is automatic.`
           : 'Enter a value or LiquidJS template, such as {{ reference.title }}, [[{{ annotation.vaultNotePath }}]], or {{ annotation.tagsCombined.list }}. YAML quoting is automatic.', 6);
       showType(); renderPolicy();
       if (preview) {
