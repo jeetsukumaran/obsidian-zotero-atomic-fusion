@@ -11,7 +11,7 @@ export function workbenchPanels(value?: unknown): WorkbenchPanels {
 }
 
 /** Shared pane layout, visibility controls, and filter width management for all workbenches. */
-export function workbenchLayout(container: HTMLElement, controls: HTMLElement, title: string, collapsed: WorkbenchPanels,
+export function workbenchLayout(container: HTMLElement, controls: Record<keyof WorkbenchPanels, HTMLElement>, title: string, collapsed: WorkbenchPanels,
   width: number | undefined, maximumDefault: () => number, widthChanged: (width: number | undefined) => void,
   save: () => void, redraw: () => void): { filters: HTMLElement; grid: HTMLElement; preview: HTMLElement; resizer: SidebarResizer } {
   const body = container.createDiv({ cls: 'zaf-workbench-body' });
@@ -25,7 +25,9 @@ export function workbenchLayout(container: HTMLElement, controls: HTMLElement, t
   ] as const) {
     pane.id = `zaf-${key}-${crypto.randomUUID()}`;
     const action = `Toggle ${label.toLowerCase()}`;
-    const button = iconButton(controls, icon, action, () => { collapsed[key] = !collapsed[key]; apply(); resizer.refresh(); save(); });
+    const button = iconButton(controls[key], icon, action, () => { collapsed[key] = !collapsed[key]; apply(); resizer.refresh(); save(); });
+    button.buttonEl.addClass('zaf-workbench-panel-toggle');
+    if (key === 'filters') controls[key].prepend(button.buttonEl);
     button.buttonEl.setAttribute('aria-controls', pane.id);
     const apply = (): void => {
       pane.hidden = collapsed[key];

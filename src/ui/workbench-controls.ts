@@ -21,9 +21,8 @@ export function workbenchToolbars(container: HTMLElement) {
   const search = container.createDiv({ cls: 'zaf-workbench-toolbar zaf-workbench-search-toolbar' });
   const actions = container.createDiv({ cls: 'zaf-workbench-toolbar zaf-workbench-action-toolbar' });
   const left = actions.createDiv({ cls: 'zaf-workbench-toolbar-start' });
-  const sidebars = left.createDiv({ cls: 'zaf-workbench-panel-controls', attr: { role: 'group', 'aria-label': 'Workbench sidebars' } });
   const right = actions.createDiv({ cls: 'zaf-workbench-toolbar-end' });
-  return { search, left, right, sidebars };
+  return { search, left, right };
 }
 
 /** Common flag operations, visibility toggles, expansion, targets, and actions. */

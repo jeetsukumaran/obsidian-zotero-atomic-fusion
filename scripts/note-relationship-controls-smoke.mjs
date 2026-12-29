@@ -102,12 +102,30 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   for (const relation of defaultsBeforeEditor.filter(relation => relation.origin === 'citation')) for (const key of Object.keys(choices)) {
     await expect(operationMatrix.getByLabel(label(relation, key), { exact: true })).toBeChecked({ checked: relation[key] });
   }
+  const selectAll = modal.getByRole('button', { name: 'Select all', exact: true });
+  const selectNone = modal.getByRole('button', { name: 'Select none', exact: true });
+  await selectAll.press('Enter');
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(12);
+  await expect(selectAll).toBeFocused();
+  await selectNone.press('Space');
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
+  await expect(selectNone).toBeFocused();
+  await selectAll.click();
+  await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).uncheck();
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(11);
+  expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
   expect((await modal.boundingBox()).height).toBeLessThan(800);
   await page.screenshot({ path: join(artifacts, 'citation-relationships-wide.png') });
   await page.setViewportSize({ width: 520, height: 900 });
   expect(await operationMatrix.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   const bounds = await operationMatrix.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0); expect(bounds.x + bounds.width).toBeLessThanOrEqual(520);
+  const header = await modal.locator('.zaf-note-relationship-header').boundingBox();
+  const heading = await modal.getByRole('heading', { name: 'Links and related notes', exact: true }).boundingBox();
+  const buttons = await modal.getByRole('group', { name: 'Select relationship choices', exact: true }).boundingBox();
+  expect(header.height).toBeLessThanOrEqual(30);
+  expect(heading.x + heading.width).toBeLessThan(buttons.x);
+  expect(buttons.x + buttons.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
   await page.screenshot({ path: join(artifacts, 'citation-relationships-narrow.png') });
   await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).check();
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -115,7 +133,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await page.setViewportSize({ width: 1400, height: 1000 });
   await openDialog();
   await expect(operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true })).not.toBeChecked();
-  for (const checkbox of await operationMatrix.getByRole('checkbox').all()) await checkbox.uncheck();
+  await selectNone.click();
   await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).check();
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(modal).toHaveCount(0);
@@ -126,7 +144,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   expect(properties['reference-annotations']).toHaveLength(2);
   expect(paths).toHaveLength(2);
   expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
-  checks.push('The always-visible generation matrix fits wide/narrow windows, starts from saved defaults, discards Cancel changes, and applies temporary link-only choices without creating related notes or changing settings.');
+  checks.push('Compact All/None controls work with mouse and keyboard, preserve individual choices and saved defaults, fit beside the heading in wide/narrow windows, discard Cancel changes, and apply temporary link-only choices without creating related notes.');
 
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
@@ -135,6 +153,10 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await expect(operationMatrix.locator('thead th').first()).toHaveText('From → To');
   await expect(operationMatrix.locator('tbody th')).toHaveText(['Annotation notes → Tag notes', 'Citation notes → Tag notes']);
   await expect(operationMatrix.getByRole('checkbox')).toHaveCount(6);
+  await selectNone.click();
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
+  await selectAll.click();
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(6);
   const annotationTag = initial.find(relation => relation.origin === 'annotation' && relation.destination === 'tag');
   const citationTag = initial.find(relation => relation.origin === 'citation' && relation.destination === 'tag');
   await operationMatrix.getByLabel(label(annotationTag, 'forwardLink'), { exact: true }).uncheck();

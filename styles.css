@@ -2265,9 +2265,8 @@ SOFTWARE.
 .zaf-collection-divider:is(:hover, :focus-visible, .is-dragging)::after { background: var(--interactive-accent); }
 .zaf-collection-divider:focus-visible { outline: 1px solid var(--interactive-accent); outline-offset: 1px; }
 .zaf-workbench-grid { flex: 1; min-width: 180px; min-height: 0; }
-.zaf-workbench-panel-controls { display: flex; gap: 4px; }
-.zaf-workbench-panel-controls button[aria-pressed="true"] { color: var(--text-accent); background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)); }
-.zaf-workbench-panel-controls button[aria-expanded="false"] { color: var(--text-muted); background: var(--background-secondary); }
+.zaf-workbench-panel-toggle[aria-pressed="true"] { color: var(--text-accent); background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)); }
+.zaf-workbench-panel-toggle[aria-expanded="false"] { color: var(--text-muted); background: var(--background-secondary); }
 .zaf-panel-icon { display: inline-flex; }
 .zaf-panel-icon svg { width: 16px; height: 16px; }
 .zaf-workbench-body > [hidden], .zaf-workbench-preview [hidden] { display: none; }
@@ -2569,6 +2568,9 @@ SOFTWARE.
 .zaf-workbench [hidden], .zaf-search-dialog [hidden], .zaf-search-completions[hidden] { display: none; }
 
 .zaf-note-relationship-controls { border-top: 1px solid var(--background-modifier-border); margin-block: 16px; padding-top: 12px; }
+.zaf-note-relationship-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.zaf-note-relationship-actions { display: flex; gap: 4px; margin-left: auto; }
+.zaf-note-relationship-actions button { height: 24px; padding: 0 8px; font-size: var(--font-ui-smaller); }
 .zaf-note-relationship-controls .zaf-note-relationship-heading { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-medium); }
 .zaf-note-relationship-controls > p { margin: 6px 0 10px; }
 .zaf-note-relationship-matrix { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--font-ui-small); }

@@ -15,7 +15,8 @@ const CHOICES: { key: RelationshipChoice; label: string; title: string; descript
 ];
 
 /** The caller owns updates so settings and operation drafts never share mutations. */
-export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void): void {
+export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void): { refresh(): void } {
+  const inputs: { input: HTMLInputElement; relation: NoteRelationship; key: RelationshipChoice }[] = [];
   const origins = new Set(relationships.map(row => row.origin));
   const table = container.createEl('table', { cls: 'zaf-note-relationship-matrix', attr: { 'aria-label': 'Links and related notes' } });
   const header = table.createEl('thead').createEl('tr');
@@ -31,16 +32,28 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
       const input = target.createEl('input', { type: 'checkbox', attr: { 'aria-label': `${label}: ${choice.title}` } });
       input.checked = relation[choice.key];
       input.addEventListener('change', () => changed(relation, choice.key, input.checked));
+      inputs.push({ input, relation, key: choice.key });
     }
   }
+  return { refresh: () => { for (const { input, relation, key } of inputs) input.checked = relation[key]; } };
 }
 
 /** Operation drafts contain only temporary choices; property names remain central settings. */
 export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void): void {
   const section = container.createDiv({ cls: 'zaf-note-relationship-controls' });
-  section.createEl('h3', { text: 'Links and related notes', cls: 'zaf-note-relationship-heading' });
+  const visible = relationships.filter(row => origins.includes(row.origin));
+  const header = section.createDiv({ cls: 'zaf-note-relationship-header' });
+  header.createEl('h3', { text: 'Links and related notes', cls: 'zaf-note-relationship-heading' });
+  const actions = header.createDiv({ cls: 'zaf-note-relationship-actions', attr: { role: 'group', 'aria-label': 'Select relationship choices' } });
+  for (const [label, value] of [['All', true], ['None', false]] as const) {
+    const button = actions.createEl('button', { text: label, attr: { type: 'button', 'aria-label': `Select ${label.toLowerCase()}` } });
+    button.addEventListener('click', () => {
+      for (const relation of visible) for (const { key } of CHOICES) relation[key] = value;
+      matrix.refresh(); changed?.();
+    });
+  }
   section.createEl('p', { cls: 'setting-item-description', text: 'For this operation only. Each row is independent; related notes do not create further notes.' });
-  noteRelationshipMatrix(section, relationships.filter(row => origins.includes(row.origin)), (relation, key, value) => {
+  const matrix = noteRelationshipMatrix(section, visible, (relation, key, value) => {
     relation[key] = value; changed?.();
   });
 }

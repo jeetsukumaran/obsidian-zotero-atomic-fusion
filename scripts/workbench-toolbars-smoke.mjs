@@ -32,6 +32,12 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
       expect(box.y + box.height).toBeLessThanOrEqual(body.y);
     }
     expect(top.y + top.height).toBeLessThanOrEqual(bottom.y);
+    await expect.poll(() => root.locator('.zaf-workbench-action-toolbar').evaluate(toolbar => {
+      const bounds = toolbar.getBoundingClientRect();
+      const left = toolbar.querySelector('[aria-label="Toggle left sidebar"]').getBoundingClientRect();
+      const right = toolbar.querySelector('[aria-label="Toggle right sidebar"]').getBoundingClientRect();
+      return Math.max(Math.abs(left.left - bounds.left), Math.abs(right.right - bounds.right));
+    })).toBeLessThan(2);
     const overflow = await root.locator('.zaf-workbench-toolbar').evaluateAll(rows => rows.flatMap(row => {
       const bounds = row.getBoundingClientRect();
       return [...row.querySelectorAll('button, select, input')].filter(control => {
@@ -72,10 +78,13 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
       await expect(bottom.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(bottom.getByRole('button', { name, exact: true }).locator('svg')).toHaveCount(1);
     }
-    for (const name of ['Actions…', 'Refresh']) await expect(bottom.locator('.zaf-workbench-toolbar-end').getByRole('button', { name, exact: true })).toBeVisible();
+    for (const name of ['Actions…', 'Refresh', 'Toggle right sidebar']) await expect(bottom.locator('.zaf-workbench-toolbar-end').getByRole('button', { name, exact: true })).toBeVisible();
     for (const name of ['Flags…']) await expect(bottom.locator('.zaf-workbench-toolbar-start').getByRole('button', { name, exact: true })).toBeVisible();
     await expect(bottom.locator('.zaf-expansion-toggle')).toHaveCount(1);
-    expect(await bottom.locator('.zaf-workbench-toolbar-start button').evaluateAll(buttons => buttons.slice(0, 5).map(button => button.getAttribute('aria-label') ?? button.textContent))).toEqual(['Toggle left sidebar', 'Toggle right sidebar', 'Flags…', expect.stringMatching(/^Flag visibility:/), expect.stringMatching(/^(Expand|Collapse) all$/)]);
+    expect(await bottom.locator('.zaf-workbench-toolbar-start button').evaluateAll(buttons => buttons.slice(0, 4).map(button => button.getAttribute('aria-label') ?? button.textContent))).toEqual(['Toggle left sidebar', 'Flags…', expect.stringMatching(/^Flag visibility:/), expect.stringMatching(/^(Expand|Collapse) all$/)]);
+    await bottom.getByRole('button', { name: 'Refresh', exact: true }).focus();
+    await bottom.getByRole('button', { name: 'Refresh', exact: true }).press('Tab');
+    await expect(bottom.getByRole('button', { name: 'Toggle right sidebar', exact: true })).toBeFocused();
     await expect(bottom.getByRole('button', { name: 'Refresh', exact: true })).not.toHaveClass(/mod-cta/);
     expect(await bottom.getByRole('button', { name: 'Refresh', exact: true }).evaluate(element => getComputedStyle(element).color))
       .not.toBe(await bottom.getByRole('button', { name: 'Flags…', exact: true }).evaluate(element => getComputedStyle(element).color));
@@ -167,9 +176,11 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
   await page.evaluate(async id => { await window.app.plugins.plugins[id].openWorkbench({}, 'window', 'annotations'); }, pluginID);
   await expect.poll(() => context.pages().length).toBeGreaterThan(1);
   const windowPage = context.pages().find(candidate => candidate !== page);
+  await windowPage.setViewportSize({ width: 1400, height: 1000 });
   await windowPage.waitForFunction(() => !!document.querySelector('.zaf-workbench-action-toolbar'));
   const windowRoot = windowPage.locator('.zaf-workbench');
   for (const name of ['Search settings', 'Clear filters', 'Expand all', 'Refresh']) await expect(windowRoot.getByRole('button', { name, exact: true })).toBeVisible();
+  await layout(windowRoot);
   await windowRoot.screenshot({ path: join(artifacts, 'toolbar-popout.png') });
   await windowPage.close();
   checks.push('Shared controls render in a native Obsidian popout and the light theme.');

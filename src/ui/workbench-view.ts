@@ -199,7 +199,7 @@ export class WorkbenchView extends ItemView {
     this.sidebar?.dispose(); this.sidebar = undefined; this.sidebarResizer?.dispose();
     this.table?.destroy(); this.table = undefined; this.search?.dispose(); this.search = undefined;
     this.contentEl.empty(); this.contentEl.addClass('zaf-workbench');
-    const { search: toolbar, left, right, sidebars } = workbenchToolbars(this.contentEl);
+    const { search: toolbar, left, right } = workbenchToolbars(this.contentEl);
     const clearFilters = (): void => {
       controls.setText(''); this.rules = []; this.sidebarState = sidebarState();
       this.flagVisibility = 'all';
@@ -250,7 +250,7 @@ export class WorkbenchView extends ItemView {
       grid.classList.toggle('zaf-compact-rows', compact);
       this.app.workspace.requestSaveLayout();
     });
-    const layout = workbenchLayout(this.contentEl, sidebars, WORKBENCH_DEFINITIONS[this.kind].title, this.collapsedPanels,
+    const layout = workbenchLayout(this.contentEl, { filters: left, details: right }, WORKBENCH_DEFINITIONS[this.kind].title, this.collapsedPanels,
       this.collectionWidth, () => this.owner.settings.maximumDefaultSidebarWidth,
       width => { this.collectionWidth = width; this.app.workspace.requestSaveLayout(); },
       () => this.app.workspace.requestSaveLayout(), () => this.onResize());

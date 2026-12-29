@@ -139,7 +139,7 @@ export class TagsWorkbenchView extends ItemView {
     this.disposeTable(); this.sidebar?.dispose(); this.resizer?.dispose(); this.resize?.disconnect();
     this.searchDialog?.close();
     this.contentEl.empty(); this.contentEl.addClass('zaf-workbench', 'zaf-tags-workbench');
-    const { search: toolbar, left, right, sidebars } = workbenchToolbars(this.contentEl);
+    const { search: toolbar, left, right } = workbenchToolbars(this.contentEl);
     toolbar.addClass('zaf-tags-browse-toolbar');
     let assignment: DropdownComponent;
     const clearFilters = (): void => {
@@ -199,7 +199,7 @@ export class TagsWorkbenchView extends ItemView {
       refresh: () => { void this.owner.session.refresh().catch(error => this.fail(error)); },
     });
     this.toolbarControls = actionControls;
-    const layout = workbenchLayout(this.contentEl, sidebars, 'Tags', this.collapsedPanels, this.width,
+    const layout = workbenchLayout(this.contentEl, { filters: left, details: right }, 'Tags', this.collapsedPanels, this.width,
       () => this.owner.settings.maximumDefaultSidebarWidth, width => { this.width = width; this.save(); },
       () => this.save(), () => { if (this.ready && this.grid?.clientWidth && this.grid.clientHeight) this.table?.redraw(); });
     this.pane = layout.filters; this.grid = layout.grid; this.preview = layout.preview; this.resizer = layout.resizer;

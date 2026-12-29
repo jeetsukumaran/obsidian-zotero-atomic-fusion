@@ -131,6 +131,8 @@ records inside these tabs and are not reported as a cause of empty tabs.
 
 Open workbenches share the library snapshot and search indexes. Refresh prepares
 only the workbench types currently open; closed types are prepared when reopened.
+The sidebar toggles sit at the left and right ends of the action toolbar, next
+to their respective panes.
 
 ## Installation
 
@@ -366,6 +368,8 @@ types with three checkboxes per row, all enabled by default:
 - **Backlink** creates or updates the origin link on an existing destination.
 
 Creation dialogs show the same table immediately, with every row visible.
+Use **All** or **None** beside the heading to select or clear every checkbox in
+the displayed rows, then adjust individual choices as needed.
 Their choices apply only to that operation and do not change the saved defaults.
 Turning off destination creation can leave a
 forward link unresolved. A backlink does not create its destination by itself.
