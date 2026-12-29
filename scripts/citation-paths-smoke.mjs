@@ -5,6 +5,8 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 
 /** Exercise both citation actions with a clipped LaTeX heading in an isolated vault. */
 export async function verifyCitationPaths({ page, context, pluginID, vault, artifacts, checks }) {
+  const pluginDirectory = await page.evaluate(id => window.app.plugins.plugins[id].manifest.dir, pluginID);
+  expect(pluginDirectory).toBe(`.obsidian/plugins/obsidian-${pluginID}`);
   const filename = await page.evaluate(id => {
     const settings = window.app.plugins.plugins[id].settings;
     settings.importImages = false;
@@ -77,6 +79,9 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
     await expect.poll(() => page.evaluate(path => !!window.app.vault.getAbstractFileByPath(path), annotation)).toBe(true);
     expect(await readFile(join(vault, citation), 'utf8')).toContain(`[[${annotation.slice(0, -3)}]]`);
     expect(await readFile(join(vault, annotation), 'utf8')).toContain(`[[${citation.slice(0, -3)}]]`);
+    const state = JSON.parse(await readFile(join(vault, pluginDirectory, 'note-relationships.json'), 'utf8'));
+    expect(Object.values(state.origins).some(record => record.origin.vaultNotePath === citation)).toBe(true);
+    expect(Object.keys(state.claims).length).toBeGreaterThan(0);
     if (opening) {
       await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.file?.path)).toBe(citation);
       await page.screenshot({ path: join(artifacts, 'citation-math-heading-created.png') });
@@ -87,4 +92,5 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
   }
   await leaf.dispose();
   checks.push('Generate and Create and open create the citation plus related annotations with a heading clipped at a LaTeX backslash, preserving reciprocal links.');
+  checks.push('Both citation actions persist generated link records in the actual renamed, symlinked plugin directory.');
 }

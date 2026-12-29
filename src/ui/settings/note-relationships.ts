@@ -53,7 +53,7 @@ function editRelationship(ctx: SettingsContext, relation: NoteRelationship): voi
         if (key !== cacheKey || !cached || catalog !== ctx.previews.catalog) {
           catalog = ctx.previews.catalog;
           controller.abort(); controller = new AbortController(); cacheKey = key;
-          cached = noteRelationshipPreview(ctx.owner.app, ctx.owner.settings,
+          cached = noteRelationshipPreview(ctx.owner, ctx.owner.settings,
             { ...relation, ...draft, forwardLink: true, createDestination: true, backlink: true }, ctx.previews, controller.signal);
         }
         return cached;

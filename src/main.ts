@@ -64,9 +64,9 @@ export default class AtomicFusionPlugin extends Plugin {
     const references = projectReferences(catalog);
     return { catalog, references, source, settings };
   }, (snapshot, kind) => {
-    if (kind === 'comments' || kind === 'attachments') return projectItemCatalog(snapshot.catalog, kind, snapshot.settings, new Templates(new ObsidianStore(this.app)), snapshot.references, undefined, workbenchIndexes(snapshot));
+    if (kind === 'comments' || kind === 'attachments') return projectItemCatalog(snapshot.catalog, kind, snapshot.settings, new Templates(new ObsidianStore(this.app, this.manifest)), snapshot.references, undefined, workbenchIndexes(snapshot));
     const project = kind === 'annotations' ? projectAnnotationCatalog : projectReferenceCatalog;
-    return project(snapshot.catalog, snapshot.settings, new Templates(new ObsidianStore(this.app)), snapshot.references);
+    return project(snapshot.catalog, snapshot.settings, new Templates(new ObsidianStore(this.app, this.manifest)), snapshot.references);
   }, progress => {
     if (progress.stage === 'loading') this.snapshotProgress.start();
     else if (progress.stage === 'preparing') this.snapshotProgress.update(`Preparing ${WORKBENCH_DEFINITIONS[progress.kind].noun} rows…`);
@@ -238,7 +238,7 @@ export default class AtomicFusionPlugin extends Plugin {
     const settings = structuredClone(this.settings);
     const { catalog } = await this.session.ensureCatalog();
     const items = projectItemContexts(catalog, settings);
-    return [...await new Templates(new ObsidianStore(this.app)).prepareAll(catalog.annotations, settings), ...catalog.references, ...items.comments, ...items.attachments];
+    return [...await new Templates(new ObsidianStore(this.app, this.manifest)).prepareAll(catalog.annotations, settings), ...catalog.references, ...items.comments, ...items.attachments];
   }
 
   private async guarded(action: () => Promise<void>): Promise<void> {
@@ -258,7 +258,7 @@ export default class AtomicFusionPlugin extends Plugin {
   }
 
   async renderDataDirectory(context: AnnotationContext, settings: Settings): Promise<string> {
-    return new Templates(new ObsidianStore(this.app), settings).renderText(settings.zoteroDataDirectory, context);
+    return new Templates(new ObsidianStore(this.app, this.manifest), settings).renderText(settings.zoteroDataDirectory, context);
   }
 
   async openAnnotationNotes(contexts: AnnotationContext[], snapshot: WorkbenchSnapshot): Promise<void> {
@@ -266,7 +266,7 @@ export default class AtomicFusionPlugin extends Plugin {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = structuredClone(this.settings);
-        const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
+        const exporter = new AnnotationExporter(new ObsidianStore(this.app, this.manifest), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         const destinations = await Promise.all(contexts.map(context => exporter.destination(structuredClone(context))));
         const paths = [...new Set(destinations.map(destination => destination.path))];
         if (!await confirmBulkOpen(this.app, 'Open annotation notes', paths.length, this.settings.bulkOpenWarningThreshold,
@@ -300,7 +300,7 @@ export default class AtomicFusionPlugin extends Plugin {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = structuredClone(this.settings);
-        const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
+        const exporter = new AnnotationExporter(new ObsidianStore(this.app, this.manifest), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         const annotationNotes: string[] = [], warnings: string[] = [];
         const processing = exporter.propertyProcessing(warnings);
         for (const context of contexts) {
@@ -344,7 +344,7 @@ export default class AtomicFusionPlugin extends Plugin {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = action === 'export' && options.document.formatting?.includeImages === false ? { ...actionSettings, importImages: false } : actionSettings;
-        const vault = new ObsidianStore(this.app);
+        const vault = new ObsidianStore(this.app, this.manifest);
         const exporter = new AnnotationExporter(vault, settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         if (action === 'annotation-notes') {
           const result = await exporter.export(targets, { ...options, catalog: snapshot.catalog, source: snapshot.source }, (done, total) => progress(`${done} / ${total}`), signal);

@@ -1,4 +1,4 @@
-import type { App } from 'obsidian';
+import type AtomicFusionPlugin from '../main';
 import { NoteOperations, type NoteRoot } from '../note-operations';
 import { ObsidianStore } from '../obsidian-store';
 import { resolveVaultPath } from '../paths';
@@ -22,10 +22,10 @@ export function previewNoteRoot(settings: Settings, kind: NoteKind, previews: No
 }
 
 /** Plan destinations and related notes without writing files or loading assets. */
-export async function noteOperationPreview(app: App, settings: Settings, kind: PreviewNoteKind, previews: NotePreviewSession, signal?: AbortSignal) {
+export async function noteOperationPreview(owner: AtomicFusionPlugin, settings: Settings, kind: PreviewNoteKind, previews: NotePreviewSession, signal?: AbortSignal) {
   await previews.ensure();
   if (!previews.catalog) throw new Error('Load your Zotero library to check note destinations.');
-  const plan = await new NoteOperations(new ObsidianStore(app), { ...settings, propertyErrorPolicy: 'stop' }, previews.catalog).plan([previewNoteRoot(settings, kind, previews)], {}, signal);
+  const plan = await new NoteOperations(new ObsidianStore(owner.app, owner.manifest), { ...settings, propertyErrorPolicy: 'stop' }, previews.catalog).plan([previewNoteRoot(settings, kind, previews)], {}, signal);
   if (plan.errors.length) throw new Error(plan.errors.join('\n'));
   if (plan.cancelled) throw new Error('Destination check cancelled.');
   return plan;

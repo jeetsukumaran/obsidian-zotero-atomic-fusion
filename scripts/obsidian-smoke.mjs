@@ -12,7 +12,7 @@ import { chromium, expect } from '@playwright/test';
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { cp, mkdir, mkdtemp, readFile, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -205,12 +205,16 @@ const server = createServer(async (request, response) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `http://127.0.0.1:${server.address().port}`;
-const pluginDirectory = join(vault, `.obsidian/plugins/${pluginID}`);
-await mkdir(pluginDirectory, { recursive: true });
+const pluginDirectory = join(vault, '.obsidian/plugins', process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1' ? `obsidian-${pluginID}` : pluginID);
+if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
+  const installation = join(temporary, 'installed-plugin');
+  await mkdir(installation);
+  await symlink(installation, pluginDirectory, 'dir');
+} else await mkdir(pluginDirectory, { recursive: true });
 for (const asset of ['main.js', 'manifest.json', 'styles.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   await cp(join(process.env.OBSIDIAN_PLUGIN_DIRECTORY || 'dist/zotero-atomic-fusion', asset), join(pluginDirectory, asset));
 }
-await writeFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), JSON.stringify({ connectionMethod: 'http', endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
+await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify({ connectionMethod: 'http', endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));
 await writeFile(join(vault, '.obsidian/app.json'), JSON.stringify({ showInlineTitle: false, propertiesInDocument: 'hidden', alwaysUpdateLinks: true }));
 await writeFile(join(profile, 'obsidian.json'), JSON.stringify({ vaults: { smoke: { path: vault, ts: Date.now(), open: true } } }));

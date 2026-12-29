@@ -438,8 +438,10 @@ Clipboard and document previews do not create notes.
 
 Generated relationship records distinguish plugin-written links from manual
 values, allowing changed labels and targets to be reconciled without deleting
-unrelated links. Back up the vault configuration's
-`plugins/zotero-atomic-fusion/note-relationships.json` with the vault. Saving
+unrelated links. Back up `note-relationships.json` in the plugin's installed
+directory, alongside `data.json`, with the vault. The directory is resolved
+from Obsidian's plugin manifest; missing parent folders are created before
+the first state-file write. Saving
 settings does not rewrite notes automatically; the next creation/update
 operation uses the new settings.
 

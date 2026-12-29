@@ -89,7 +89,7 @@ export class ReferenceOperations {
     try {
       await this.owner.session.run(async () => {
         this.owner.session.assertGlobalFilters(settings);
-        const vault = new ObsidianStore(app), exporter = new CitationNoteExporter(vault, settings, propertyErrorDecision(app));
+        const vault = new ObsidianStore(app, this.owner.manifest), exporter = new CitationNoteExporter(vault, settings, propertyErrorDecision(app));
         const notes = await Promise.all(contexts.map(context => exporter.destination(context)));
         const relationships = structuredClone(settings.noteRelationships);
         if (!await confirmBulkOpen(app, 'Open citation notes', notes.length, settings.bulkOpenWarningThreshold,
@@ -160,7 +160,7 @@ export class ReferenceOperations {
         await this.owner.session.run(async () => {
           this.owner.session.assertGlobalFilters(settings);
           const snapshot = this.owner.session.snapshot!;
-          const operation = new NoteOperations(new ObsidianStore(app), settings, snapshot.catalog, { source: snapshot.source,
+          const operation = new NoteOperations(new ObsidianStore(app, this.owner.manifest), settings, snapshot.catalog, { source: snapshot.source,
             loadAssets: createAssetLoader(settings, snapshot.source), decidePropertyError: propertyErrorDecision(app) });
           const result = await operation.execute(contexts.map(context => ({ kind: 'citation' as const, context })), options,
             (done, total) => status.setText(`${done} / ${total}`), controller.signal);

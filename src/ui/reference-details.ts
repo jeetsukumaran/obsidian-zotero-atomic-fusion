@@ -33,7 +33,7 @@ export class ReferenceDetails {
     const index = workbenchIndexes(snapshot);
     this.children = index.children;
     this.tags = index.tags;
-    this.templates = new Templates(new ObsidianStore(owner.app));
+    this.templates = new Templates(new ObsidianStore(owner.app, owner.manifest));
     this.resize = new ResizeObserver(() => {
       grid.style.setProperty('--zaf-reference-detail-width', `${Math.max(0, grid.clientWidth - 2)}px`);
       for (const detail of this.mounted.values()) {

@@ -59,7 +59,7 @@ export class MetadataNoteActions {
     const settings = structuredClone(this.owner.settings);
     const relationships = structuredClone(settings.noteRelationships).map(relation => destination && relation.destination !== destination
       ? { ...relation, forwardLink: false, createDestination: false, backlink: false } : relation);
-    const operation = new NoteOperations(new ObsidianStore(this.owner.app), settings, snapshot.catalog, {
+    const operation = new NoteOperations(new ObsidianStore(this.owner.app, this.owner.manifest), settings, snapshot.catalog, {
       loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source, decidePropertyError: propertyErrorDecision(this.owner.app),
     });
     const origins = [...new Set(roots.map(root => root.kind))] as NoteKind[];
@@ -75,7 +75,7 @@ export class MetadataNoteActions {
           previewController.abort(); previewController = new AbortController();
           status.setText('Checking destinations…');
           try {
-            const previewOperation = new NoteOperations(new ObsidianStore(this.owner.app), settings, snapshot.catalog, {
+            const previewOperation = new NoteOperations(new ObsidianStore(this.owner.app, this.owner.manifest), settings, snapshot.catalog, {
               loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source,
             });
             const plan = await previewOperation.plan(roots, { relationships: draft.relationships, linksOnly: !!destination }, previewController.signal);

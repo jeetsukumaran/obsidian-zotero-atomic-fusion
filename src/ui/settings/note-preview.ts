@@ -101,7 +101,7 @@ export class NotePreviewSession {
   }
 
   private async prepareScope(kind: PreviewNoteKind, settings: Settings): Promise<object> {
-    const vault = new ObsidianStore(this.owner.app);
+    const vault = new ObsidianStore(this.owner.app, this.owner.manifest);
     if (kind === 'tag' || kind === 'collection') {
       const notes = new MetadataNotes(vault, new Templates(vault, settings), settings);
       const plan = await notes.plan(this.metadataNode(kind)!, undefined, undefined, { content: false });

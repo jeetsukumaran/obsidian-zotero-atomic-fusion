@@ -12,7 +12,7 @@ export function baseDirectorySetting(ctx: SettingsContext, kind: 'annotation' | 
   const key = kind === 'annotation' ? 'annotationsBase' : kind === 'citation' ? 'citationNotesBase' : 'commentsBase';
   return { name: 'Base directory', desc: 'Vault-relative folder or LiquidJS template.', render: setting => {
     const output = bindPreview(ctx, setting.infoEl, async () => {
-      const settings = ctx.owner.settings, vault = new ObsidianStore(ctx.owner.app);
+      const settings = ctx.owner.settings, vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest);
       const scope = await previewNoteScope(kind, settings, vault, ctx.previews.templateExample(), { content: false });
       return await new Templates(vault, settings).renderText(`{{ ${key} }}`, scope) || '(vault root)';
     }, 'Base directory result');
@@ -31,7 +31,7 @@ export function templateSetting(ctx: SettingsContext, kind: TemplateKind, name: 
     [`${kind}Source`]: draft.source, [`${kind}Template`]: draft.text, [`${kind}TemplatePath`]: draft.path,
     ...(isPathTemplate(kind) ? { [`${kind}AutoSanitize`]: draft.autoSanitize } : {}),
   });
-  const current = read(ctx.owner.settings), vault = new ObsidianStore(ctx.owner.app);
+  const current = read(ctx.owner.settings), vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest);
   const render = (settings: Settings) => previewTemplate(kind, settings, vault, ctx.previews.templateExample());
   return {
     name, desc: `${current.source === 'file' ? 'Vault note' : 'Inline'}: ${preview(current.source === 'file' ? current.path : current.text)}`,
@@ -76,7 +76,7 @@ export function templateSetting(ctx: SettingsContext, kind: TemplateKind, name: 
 
 export function blockIDSetting(ctx: SettingsContext): SettingDefinitionRender {
   const render = async (text = ctx.owner.settings.blockIDTemplate): Promise<string> => {
-    const settings = { ...ctx.owner.settings, blockIDTemplate: text }, vault = new ObsidianStore(ctx.owner.app);
+    const settings = { ...ctx.owner.settings, blockIDTemplate: text }, vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest);
     const scope = await previewNoteScope('annotation', settings, vault, ctx.previews.templateExample(), { content: false });
     return new Templates(vault, settings).renderText('{{ zt.blockID }}', scope);
   };

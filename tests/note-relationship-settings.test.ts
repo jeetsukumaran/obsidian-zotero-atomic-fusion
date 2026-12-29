@@ -117,7 +117,7 @@ describe('relationship property-name editor', () => {
     renderRow(noteRelationshipsPage(ctx), 'Annotation notes → Citation notes');
     const editor = mocks.editors[0]!, close = editor.options.render({} as HTMLElement, editor.value);
     expect(await mocks.bindings[0]!()).toBe('forward result');
-    expect(mocks.preview).toHaveBeenCalledWith(ctx.owner.app, settings,
+    expect(mocks.preview).toHaveBeenCalledWith(ctx.owner, settings,
       expect.objectContaining({ forwardLink: true, createDestination: true, backlink: true }), ctx.previews, expect.any(AbortSignal));
     expect(settings.noteRelationships[0]).toMatchObject({ forwardLink: false, createDestination: false, backlink: false });
     close();

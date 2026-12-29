@@ -31,11 +31,11 @@ describe('live library note preview session', () => {
   it('checks related destinations through the generation planner and rereads corrected settings without writes', async () => {
     const state = setup();
     state.settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';
-    await expect(noteOperationPreview(state.owner.app, state.settings, 'citation', state.previews)).rejects.toThrow('Annotation note ANNOT001');
-    await expect(noteOperationPreview(state.owner.app, state.settings, 'citation', state.previews)).rejects.toThrow('Rendered path: "lovelace2024/ANNOT001/"');
+    await expect(noteOperationPreview(state.owner, state.settings, 'citation', state.previews)).rejects.toThrow('Annotation note ANNOT001');
+    await expect(noteOperationPreview(state.owner, state.settings, 'citation', state.previews)).rejects.toThrow('Rendered path: "lovelace2024/ANNOT001/"');
     expect(vault.writes).toBe(0);
     state.settings.filenameTemplate = defaultSettings().filenameTemplate;
-    const plan = await noteOperationPreview(state.owner.app, state.settings, 'citation', state.previews);
+    const plan = await noteOperationPreview(state.owner, state.settings, 'citation', state.previews);
     expect(plan.errors).toEqual([]);
     expect(plan.preview.annotation).toBeGreaterThan(0);
     expect(plan.preview.destinations).toBeGreaterThan(0);

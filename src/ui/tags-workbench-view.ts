@@ -233,7 +233,7 @@ export class TagsWorkbenchView extends ItemView {
       if (!rows) {
         const tags = workbenchIndexes(snapshot).tagRecords(snapshot.settings, owners, this.assignment).filter(tag => (!this.pool || this.pool.has(tag.id))
           && (!scope?.libraries || scope.libraries.includes(libraryKey(tag.library, ''))));
-        rows = await projectTags(tags, new Templates(new ObsidianStore(this.app)), snapshot.settings, {
+        rows = await projectTags(tags, new Templates(new ObsidianStore(this.app, this.owner.manifest)), snapshot.settings, {
           conflate: this.conflation, group: this.grouping, signal, regex: (names, expression) => runTagWorker({ operation: 'labels', names, expression }, signal),
         });
         if (!signal.aborted) this.projection = { snapshot, key, rows };
@@ -325,7 +325,7 @@ export class TagsWorkbenchView extends ItemView {
   private expression(key: 'grouping' | 'conflation'): void {
     const snapshot = this.snapshot; if (!snapshot) return;
     editTagExpression(this.app, key === 'grouping' ? 'Group' : 'Conflate', this[key], async (expression, signal) => {
-      await projectTags(buildTagRecords(snapshot.catalog, snapshot.settings), new Templates(new ObsidianStore(this.app)), snapshot.settings, {
+      await projectTags(buildTagRecords(snapshot.catalog, snapshot.settings), new Templates(new ObsidianStore(this.app, this.owner.manifest)), snapshot.settings, {
         conflate: key === 'conflation' ? expression : this.conflation, group: key === 'grouping' ? expression : this.grouping,
         signal, regex: (names, input) => runTagWorker({ operation: 'labels', names, expression: input }, signal),
       });
