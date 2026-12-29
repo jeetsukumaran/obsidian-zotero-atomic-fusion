@@ -5,6 +5,7 @@ import type { FilterMode, FilterRule, TargetFilters } from '../../types';
 import { editableList, run, type SettingsContext } from './context';
 import { SettingsEditor, selectField, textField } from './editor';
 import { bindPreview } from './preview-fields';
+import type { PreviewNoteKind } from './note-preview';
 
 const FILTER_ROW_CLASSES = ['zaf-filter-set-header', 'zaf-settings-entry',
   ...Object.keys(FILTER_MODES).flatMap(mode => [`zaf-${mode}-header`, `zaf-${mode}-rule`])];
@@ -18,6 +19,7 @@ export interface FilterRuleOptions {
   write: (filters: TargetFilters) => Promise<void>;
   validateRule: (rule: FilterRule) => void;
   previewRule?: (rule: FilterRule) => Promise<string>;
+  previewKind?: PreviewNoteKind;
 }
 
 /** Shared inclusion/exclusion controls for catalog filters and metadata note mappings. */
@@ -85,7 +87,7 @@ export function filterRules(ctx: SettingsContext, options: FilterRuleOptions): S
           container.prepend(field.settingEl);
           if (custom) textField(fieldDetails, 'Field name', draft.field, changeField);
           renderValue();
-          if (options.previewRule) output = bindPreview(ctx, container, () => options.previewRule!(draft), 'Filter rule result');
+          if (options.previewRule) output = bindPreview(ctx, container, () => options.previewRule!(draft), 'Filter rule result', options.previewKind);
           return () => output?.dispose();
         },
       }).open(),
@@ -98,7 +100,7 @@ export function filterRules(ctx: SettingsContext, options: FilterRuleOptions): S
           setting.settingEl.removeClass(...FILTER_ROW_CLASSES);
           setting.settingEl.addClass(`zaf-${mode}-rule`);
           const cleanup = render(setting, group);
-          const output = options.previewRule ? bindPreview(ctx, setting.infoEl, () => options.previewRule!(rule), 'Filter rule result') : undefined;
+          const output = options.previewRule ? bindPreview(ctx, setting.infoEl, () => options.previewRule!(rule), 'Filter rule result', options.previewKind) : undefined;
           return () => { cleanup?.(); output?.dispose(); };
         };
       }

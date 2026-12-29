@@ -61,15 +61,15 @@ function editRelationship(ctx: SettingsContext, relation: NoteRelationship): voi
       const bindings: ReturnType<typeof bindPreview>[] = [];
       const changed = (): void => { bindings.forEach(binding => binding.refresh()); };
       const forwardProperty = textField(container, 'Forward link property', draft.forwardProperty, value => { draft.forwardProperty = value; changed(); }, 'String or Liquid template evaluated for each related note.', 2);
-      bindings.push(bindPreview(ctx, forwardProperty.settingEl, async () => (await result()).forward, 'Forward property result'));
+      bindings.push(bindPreview(ctx, forwardProperty.settingEl, async () => (await result()).forward, 'Forward property result', originKind));
       const forwardTitle = textField(container, 'Forward link display text', draft.forwardTitle, value => { draft.forwardTitle = value; changed(); }, 'String or Liquid template. Blank uses the destination path.', 2);
-      bindings.push(bindPreview(ctx, forwardTitle.settingEl, async () => (await result()).forward, 'Forward display text result'));
+      bindings.push(bindPreview(ctx, forwardTitle.settingEl, async () => (await result()).forward, 'Forward display text result', originKind));
       const backwardProperty = textField(container, 'Backlink property', draft.backlinkProperty, value => { draft.backlinkProperty = value; changed(); }, 'String or Liquid template evaluated on the destination.', 2);
-      bindings.push(bindPreview(ctx, backwardProperty.settingEl, async () => (await result()).backward, 'Backlink property result'));
+      bindings.push(bindPreview(ctx, backwardProperty.settingEl, async () => (await result()).backward, 'Backlink property result', originKind));
       const backwardTitle = textField(container, 'Backlink display text', draft.backlinkTitle, value => { draft.backlinkTitle = value; changed(); }, 'String or Liquid template. Blank uses the originating path.', 2);
-      bindings.push(bindPreview(ctx, backwardTitle.settingEl, async () => (await result()).backward, 'Backlink display text result'));
-      bindings.push(bindPreview(ctx, container, async () => (await result()).forward, 'Forward link preview'));
-      bindings.push(bindPreview(ctx, container, async () => (await result()).backward, 'Backlink preview'));
+      bindings.push(bindPreview(ctx, backwardTitle.settingEl, async () => (await result()).backward, 'Backlink display text result', originKind));
+      bindings.push(bindPreview(ctx, container, async () => (await result()).forward, 'Forward link preview', originKind));
+      bindings.push(bindPreview(ctx, container, async () => (await result()).backward, 'Backlink preview', originKind));
       return () => { controller.abort(); cleanupInput?.(); bindings.forEach(binding => binding.dispose()); };
     },
     save: async draft => {

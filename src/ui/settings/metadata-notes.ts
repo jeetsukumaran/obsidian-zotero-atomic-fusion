@@ -30,7 +30,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
   // Fields share in-flight planning, then reread templates for the next preview.
   let lastNode: MetadataNode | undefined, lastKey = '', lastPlan: Promise<MetadataNotePlan> | undefined;
   const plan = async (draft = read()): Promise<MetadataNotePlan> => {
-    await ctx.previews.ensure();
+    await ctx.previews.ensure(kind);
     const node = ctx.previews.metadataNode(kind);
     if (!node) throw new Error(`No ${kind === 'tag' ? 'tags' : 'collections'} are available in the loaded library.`);
     const cacheKey = JSON.stringify([draft, ctx.owner.settings.maxFilenameLength]);
@@ -70,7 +70,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
         : preview(read()[`${field}Source`] === 'file' ? read()[`${field}TemplatePath`] : read()[`${field}Template`]),
     aliases: field === 'body' ? ['LiquidJS'] : ['LiquidJS', 'regex', 'regular expression', 'replacement'],
     render: setting => {
-      const binding = bindPreview(ctx, setting.infoEl, () => result(field), `${name} result`);
+      const binding = bindPreview(ctx, setting.infoEl, () => result(field), `${name} result`, kind);
       if (field === 'baseDirectory' && read().baseDirectoryExpression.mode === 'template') setting.addText(input => {
         input.inputEl.setAttribute('aria-label', 'Base directory');
         input.setValue(read().baseDirectory).onChange(value => run(ctx, () => save({ ...read(), baseDirectory: value }, false)));
@@ -80,8 +80,8 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
           defaults: () => ({ ...read(), ...fieldSettings(defaultMetadataNoteSettings(kind), field) }),
           render: (container, draft, validate) => {
             const editor = container.createDiv();
-            const output = bindPreview(ctx, container, () => result(field, draft), 'Predicted result');
-            container.createEl('p', { cls: 'setting-item-description', text: `Using the selected library ${kind}. Change Preview input on the settings page to try another.` });
+            const output = bindPreview(ctx, container, () => result(field, draft), 'Predicted result', kind);
+            container.createEl('p', { cls: 'setting-item-description', text: 'Uses the Preview input selected on the settings page, including custom text.' });
             const change = (): void => { validate(); output.refresh(); };
             const mode = editor.createDiv(), fields = editor.createDiv();
             const renderFields = (): void => {
@@ -148,10 +148,11 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     { type: 'group', heading: 'Input rules', items: [
       { type: 'page', name: 'Mapping filters', desc: 'Include or exclude which inputs become notes. These filters also apply to linked notes.', items: [
         previewInput(ctx, kind),
-        { name: 'Selected input', render: setting => bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Filter result').dispose },
+        { name: 'Selected input', render: setting => bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Filter result', kind).dispose },
         { name: 'Filter matching', desc: 'Keep any inclusion match, then remove any exclusion match. Empty inclusion lists allow everything. Use case-sensitive text or /regex/flags, just like Global filters. Workbench records are unchanged.' },
         ...filterRules(ctx, {
           label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'tag' ? 'tag' : 'fullPathName', allowCustomFields: false,
+          previewKind: kind,
           read: () => read().filters, write: filters => save({ ...read(), filters }),
           validateRule: rule => { compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind); },
           previewRule: async rule => {
@@ -164,24 +165,24 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
         }),
       ] },
       { name: 'Matching rules and captures', desc: read().expression.mode === 'regex' ? preview(read().expression.pattern) : 'All names; use Liquid templates directly.', render: setting => {
-        const binding = bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Matching result');
+        const binding = bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Matching result', kind);
         setting.addButton(button => button.setButtonText('Edit').onClick(() => {
           new SettingsEditor(ctx.owner.app, `${label} matching rules and captures`, read(), {
             render: (container, draft, validate) => {
               const bindings: ReturnType<typeof bindPreview>[] = [];
               const change = (): void => { validate(); bindings.forEach(binding => binding.refresh()); };
               const mode = selectField(container, 'Rule mode', draft.expression.mode, { template: 'All names', regex: 'Regular expression' }, value => { draft.expression.mode = value as 'template' | 'regex'; change(); });
-              bindings.push(bindPreview(ctx, mode.infoEl, () => inputResult(draft, 'summary')));
+              bindings.push(bindPreview(ctx, mode.infoEl, () => inputResult(draft, 'summary'), 'Predicted result', kind));
               const input = selectField(container, 'Match input', draft.expression.input, kind === 'collection' ? { name: 'Name', fullPathName: 'Full collection path' } : { name: 'Name' }, value => { draft.expression.input = value as 'name' | 'fullPathName'; change(); });
-              bindings.push(bindPreview(ctx, input.infoEl, async () => rawInput(draft)));
+              bindings.push(bindPreview(ctx, input.infoEl, async () => rawInput(draft), 'Predicted result', kind));
               const pattern = textField(container, 'Pattern', draft.expression.pattern, value => { draft.expression.pattern = value; change(); }, 'Use named captures such as (?<topic>…). Templates read match.groups.topic.', 3);
-              bindings.push(bindPreview(ctx, pattern.settingEl, () => inputResult(draft)));
+              bindings.push(bindPreview(ctx, pattern.settingEl, () => inputResult(draft), 'Predicted result', kind));
               const flags = textField(container, 'Flags', draft.expression.flags, value => { draft.expression.flags = value; change(); });
-              bindings.push(bindPreview(ctx, flags.infoEl, () => inputResult(draft, 'summary')));
+              bindings.push(bindPreview(ctx, flags.infoEl, () => inputResult(draft, 'summary'), 'Predicted result', kind));
               const replacements = textField(container, 'Named replacements', draft.expression.replacements.map(row => `${row.name}=${row.replacement}`).join('\n'), value => {
                 draft.expression.replacements = value.split('\n').filter(line => line.trim()).map(line => { const at = line.indexOf('='); return { name: at < 0 ? line : line.slice(0, at), replacement: at < 0 ? '' : line.slice(at + 1) }; }); change();
               }, 'One name=replacement per line. Captures use $1 or $<name>; templates read match.values.name.', 4);
-              bindings.push(bindPreview(ctx, replacements.settingEl, () => inputResult(draft, 'replacements')));
+              bindings.push(bindPreview(ctx, replacements.settingEl, () => inputResult(draft, 'replacements'), 'Predicted result', kind));
               return () => bindings.forEach(binding => binding.dispose());
             }, validate: draft => validateMetadataNoteSettings(draft, kind), save: draft => save({ ...read(), expression: draft.expression }),
           }).open();
@@ -189,13 +190,13 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
         return binding.dispose;
       } },
     ] },
-    { name: 'Note preview', desc: 'New note content for the selected library input. Relationship links depend on the creation operation.', render: setting => bindPreview(ctx, setting.infoEl, async () => {
+    { name: 'Note preview', desc: 'New note content for the selected preview input. Relationship links depend on the creation operation.', render: setting => bindPreview(ctx, setting.infoEl, async () => {
       const note = await plan();
       const vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest);
       const content = await new MetadataNotes(vault, new Templates(vault, ctx.owner.settings), ctx.owner.settings).content(note, new PropertyProcessing('stop'));
       const properties = content.properties;
       return `${note.path}\n\n${renderNote(undefined, { properties, body: content.body })}`;
-    }, 'Complete note preview').dispose },
+    }, 'Complete note preview', kind).dispose },
   ] };
 
   function rawInput(draft: MetadataNoteSettings): string {

@@ -14,7 +14,7 @@ export interface NotePreviewSelection { id: string; label: string; }
 const kinds: PreviewNoteKind[] = ['annotation', 'citation', 'comment', 'tag', 'collection'];
 const labels: Record<PreviewNoteKind, string> = { annotation: 'Annotations', citation: 'References', comment: 'Child notes', tag: 'Tags', collection: 'Collections' };
 
-/** One read-only library snapshot and selection per note kind, shared by settings field previews. */
+/** One read-only library snapshot and input per note kind, shared by settings field previews. */
 export class NotePreviewSession {
   status: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
   error = '';
@@ -23,6 +23,7 @@ export class NotePreviewSession {
   private metadata: { tags: MetadataNode[]; collections: MetadataNode[] } = { tags: [], collections: [] };
   private readonly choices = new Map<PreviewNoteKind, NotePreviewSelection[]>();
   private readonly selected = new Map<PreviewNoteKind, string>();
+  private readonly custom = new Map<'tag' | 'collection', { text: string; node: MetadataNode }>();
   private readonly scopes = new Map<PreviewNoteKind, { settings: string; promise: Promise<object> }>();
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribe: () => void;
@@ -45,13 +46,31 @@ export class NotePreviewSession {
   /** Re-render fields after settings change while retaining the library snapshot and selection. */
   invalidate(): void { this.scopes.clear(); this.publish(); }
   options(kind: PreviewNoteKind): readonly NotePreviewSelection[] { return this.choices.get(kind) ?? []; }
-  selection(kind: PreviewNoteKind): NotePreviewSelection | undefined { return this.options(kind).find(option => option.id === this.selected.get(kind)); }
+  selection(kind: PreviewNoteKind): NotePreviewSelection | undefined {
+    if (this.isCustom(kind)) return { id: `custom:${kind}:${JSON.stringify(this.customText(kind))}`, label: this.customText(kind) || 'Custom text' };
+    return this.options(kind).find(option => option.id === this.selected.get(kind));
+  }
+  isCustom(kind: PreviewNoteKind): boolean { return this.selected.get(kind) === 'custom'; }
+  customText(kind: PreviewNoteKind): string { return kind === 'tag' || kind === 'collection' ? this.custom.get(kind)?.text ?? '' : ''; }
+  setCustomText(kind: 'tag' | 'collection', text: string): void {
+    const name = kind === 'collection' ? text.split('/').at(-1)! : text;
+    const members = { references: [], comments: [], annotations: [], attachments: [] };
+    // Custom text has no Zotero identity or members; only name/path fields enter templates.
+    const node: MetadataNode = { id: `custom:${kind}:${JSON.stringify(text)}`, kind, name,
+      library: { type: 'user', id: 0 }, libraryIdentity: 'custom preview', memberIDs: members, ownerIDs: [],
+      scope: { [kind]: { name, ...(kind === 'collection' ? { fullPathName: text } : {}) }, members, zt: {} } };
+    this.custom.set(kind, { text, node }); this.selected.set(kind, 'custom'); this.scopes.delete(kind); this.publish();
+  }
+  requireLibraryInput(kind: PreviewNoteKind): void {
+    if (this.isCustom(kind)) throw new Error('Choose a library record to check related notes. Custom text has no library members.');
+  }
   select(kind: PreviewNoteKind, id: string): void {
     if (!this.options(kind).some(option => option.id === id)) throw new Error(`The selected ${labels[kind]} record is no longer in the loaded library.`);
     this.selected.set(kind, id); this.scopes.delete(kind); this.publish();
   }
 
-  async ensure(): Promise<void> {
+  async ensure(kind?: PreviewNoteKind): Promise<void> {
+    if (kind && this.isCustom(kind)) return;
     if (this.loading) return this.loading;
     if (this.status === 'error') throw new Error(this.error);
     if (this.owner.session.refreshing) return this.refresh();
@@ -77,6 +96,11 @@ export class NotePreviewSession {
   }
 
   metadataNode(kind: 'tag' | 'collection'): MetadataNode | undefined {
+    if (this.isCustom(kind)) {
+      const custom = this.custom.get(kind)!;
+      if (!custom.text.trim()) throw new Error(`Enter a custom ${kind === 'tag' ? 'tag name' : 'collection path'} to preview.`);
+      return custom.node;
+    }
     return this.metadata[kind === 'tag' ? 'tags' : 'collections'].find(node => node.id === this.selected.get(kind));
   }
 
@@ -88,7 +112,7 @@ export class NotePreviewSession {
   }
 
   async scope(kind: PreviewNoteKind, settings: Settings = this.owner.settings): Promise<object> {
-    await this.ensure();
+    await this.ensure(kind);
     if (!this.selection(kind)) throw new Error(`No ${labels[kind]} are available in the loaded Zotero library. Refresh the library or choose another note kind.`);
     const key = JSON.stringify(settings), pending = this.scopes.get(kind);
     if (pending?.settings === key) return pending.promise;
@@ -105,7 +129,7 @@ export class NotePreviewSession {
     if (kind === 'tag' || kind === 'collection') {
       const notes = new MetadataNotes(vault, new Templates(vault, settings), settings);
       const plan = await notes.plan(this.metadataNode(kind)!, undefined, undefined, { content: false });
-      if (!plan) throw new Error('The selected library record does not match the mapping filters or matching rule.');
+      if (!plan) throw new Error('The selected input does not match the mapping filters or matching rule.');
       return plan.scope;
     }
     return previewNoteScope(kind, settings, vault, this.templateExample());

@@ -23,6 +23,7 @@ export function previewNoteRoot(settings: Settings, kind: NoteKind, previews: No
 
 /** Plan destinations and related notes without writing files or loading assets. */
 export async function noteOperationPreview(owner: AtomicFusionPlugin, settings: Settings, kind: PreviewNoteKind, previews: NotePreviewSession, signal?: AbortSignal) {
+  previews.requireLibraryInput(kind);
   await previews.ensure();
   if (!previews.catalog) throw new Error('Load your Zotero library to check note destinations.');
   const plan = await new NoteOperations(new ObsidianStore(owner.app, owner.manifest), { ...settings, propertyErrorPolicy: 'stop' }, previews.catalog).plan([previewNoteRoot(settings, kind, previews)], {}, signal);

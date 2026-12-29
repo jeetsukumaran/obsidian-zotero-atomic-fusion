@@ -5,6 +5,7 @@ import { defaultSettings } from '../src/defaults';
 import { MetadataNotes } from '../src/metadata-notes';
 import { Templates } from '../src/templates';
 import { noteOperationPreview } from '../src/ui/note-operation-preview';
+import { noteRelationshipPreview } from '../src/ui/note-relationship-preview';
 import { NotePreviewSession } from '../src/ui/settings/note-preview';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
 import { MemoryVault } from './fixtures';
@@ -28,6 +29,73 @@ function setup(loaded = true) {
 }
 
 describe('live library note preview session', () => {
+  it('renders custom tag text through the metadata planner without loading a library or changing settings', async () => {
+    const state = setup(false), before = structuredClone(state.settings);
+    state.load.mockRejectedValue(new Error('Offline'));
+    const text = '~Concept > custom islands : supports';
+    state.previews.setCustomText('tag', text);
+    const node = state.previews.metadataNode('tag')!;
+    expect(node.name).toBe(text);
+    expect(node.ownerIDs).toEqual([]);
+    expect(node.scope).toEqual({ tag: { name: text }, members: { references: [], annotations: [], comments: [], attachments: [] }, zt: {} });
+    const scope = await state.previews.scope('tag');
+    expect(scope).toMatchObject({ tag: { name: text }, tagNote: { title: text } });
+    const templates = new Templates(vault, state.settings);
+    expect(await templates.renderText('{{ tag.name }}|{{ members.references.size }}|{{ zt.libraryID }}', scope)).toBe(`${text}|0|`);
+    expect(state.load).not.toHaveBeenCalled(); expect(state.settings).toEqual(before);
+    expect(vault.writes).toBe(0); state.previews.dispose();
+  });
+
+  it('uses the full custom collection path for matching and its last component as the collection name', async () => {
+    const state = setup(false);
+    state.settings.collectionNotes.expression = { mode: 'regex', input: 'fullPathName', pattern: '^Research/(?<topic>.+)$', flags: '', replacements: [] };
+    state.settings.collectionNotes.titleTemplate = '{{ match.groups.topic }}';
+    state.settings.collectionNotes.filenameTemplate = '{{ collection.fullPathName }}';
+    state.previews.setCustomText('collection', 'Research/Projects/Islands');
+    expect(await state.previews.scope('collection')).toMatchObject({ collection: { name: 'Islands', fullPathName: 'Research/Projects/Islands' },
+      match: { groups: { topic: 'Projects/Islands' } }, collectionNote: { title: 'Projects/Islands', vaultNotePath: 'Sources/Collections/Research/Projects/Islands.md' } });
+    expect(state.load).not.toHaveBeenCalled(); expect(vault.writes).toBe(0); state.previews.dispose();
+  });
+
+  it('keeps custom inputs independent, invalidates edited text, and restores real records with their members', async () => {
+    const state = setup(), { previews } = state;
+    const libraryTag = previews.options('tag').find(option => option.label === 'theory')!;
+    const reference = previews.selection('citation');
+    previews.setCustomText('tag', 'First');
+    const first = previews.scope('tag');
+    // Let the first request capture its input before changing it.
+    await Promise.resolve();
+    previews.setCustomText('tag', 'Second');
+    const second = previews.scope('tag');
+    await expect(first).resolves.toMatchObject({ tag: { name: 'First' } });
+    await expect(second).resolves.toMatchObject({ tag: { name: 'Second' } });
+    previews.setCustomText('collection', 'Research/Projects');
+    await previews.refresh();
+    expect(previews.customText('tag')).toBe('Second'); expect(previews.isCustom('tag')).toBe(true);
+    expect(previews.isCustom('collection')).toBe(true); expect(previews.selection('citation')).toEqual(reference);
+    previews.select('tag', libraryTag.id);
+    expect(previews.isCustom('tag')).toBe(false);
+    expect(previews.metadataNode('tag')!.memberIDs.annotations).toHaveLength(1);
+    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'theory' } });
+    expect(previews.customText('tag')).toBe('Second');
+    expect(vault.writes).toBe(0); previews.dispose();
+  });
+
+  it('reports blank custom text and requires real records for related-note checks without loading', async () => {
+    const state = setup(false), { previews } = state;
+    state.load.mockRejectedValue(new Error('Offline'));
+    previews.setCustomText('tag', ' ');
+    await expect(previews.scope('tag')).rejects.toThrow('Enter a custom tag name');
+    previews.setCustomText('tag', 'example');
+    await expect(noteOperationPreview(state.owner, state.settings, 'tag', previews)).rejects.toThrow('Choose a library record');
+    const relation = state.settings.noteRelationships.find(row => row.origin === 'tag')!;
+    await expect(noteRelationshipPreview(state.owner, state.settings, relation, previews)).rejects.toThrow('Choose a library record');
+    expect(state.load).not.toHaveBeenCalled();
+    await expect(previews.scope('citation')).rejects.toThrow('Offline');
+    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'example' } });
+    expect(state.load).toHaveBeenCalledOnce(); expect(vault.writes).toBe(0); previews.dispose();
+  });
+
   it('checks related destinations through the generation planner and rereads corrected settings without writes', async () => {
     const state = setup();
     state.settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';

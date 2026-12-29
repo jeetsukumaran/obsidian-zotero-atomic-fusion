@@ -203,10 +203,18 @@ The default Annotation and Comment filename templates use `sanitizeFilename: nul
 Citation-note creation also resolves the related notes enabled in **Links and related notes**. A failure in one of those destinations stops planning before notes are written. Destination errors identify the affected note and derived field; path-validation errors include the rendered path and base directory. Check that note type's filename template or expression when the error reports a trailing folder separator.
 
 Note settings use a **Preview input** selected from your loaded Zotero library.
-The field previews and template editors share that selection; use **Reload
-library** to refresh the available records. Previews render the selected record
-without creating notes or copying assets. If the library is unavailable or has
-no matching records, the preview explains why it cannot render.
+Tag and Collection settings also offer **Custom text…**: enter a tag name or a
+full collection path such as `Research/Projects`. The collection name is the
+last path component. Custom input works without a loaded library and has no
+Zotero identity, library metadata, or members. Citation, Annotation, and Comment
+previews require a library record.
+
+Field previews, template editors, properties, and mapping rules share the chosen
+input. Custom text is remembered for the settings session and does not change
+saved settings. Use **Reload library** to refresh available records. Previews
+do not create notes or copy assets. Generation checks and relationship-link
+previews require a library record; select one to inspect its related notes.
+If a library input is unavailable, the preview explains why it cannot render.
 
 Path previews include the configured base folder, extension, sanitization, and
 maximum filename length. The raw result shows the text before path processing.

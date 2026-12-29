@@ -2450,6 +2450,7 @@ SOFTWARE.
 .zaf-inline-preview { margin-top: 8px; min-width: 0; }
 .zaf-preview-input .setting-item-control { flex-wrap: wrap; min-width: 0; max-width: 50%; }
 .zaf-preview-input select { max-width: 100%; text-overflow: ellipsis; }
+.zaf-preview-input .zaf-preview-custom-text { width: 100%; min-width: 0; }
 .zaf-preview-status { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .zaf-preview-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; padding: 8px 10px; margin: 6px 0 0; background: var(--background-secondary); border-radius: var(--radius-s); font-size: var(--font-ui-small); user-select: text; }
 .zaf-preview-result:empty, .zaf-preview-status:empty { display: none; }

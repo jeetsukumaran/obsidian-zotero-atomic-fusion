@@ -116,6 +116,65 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await verifyNoteSettings('Tag notes', 'tagNotes');
   await verifyNoteSettings('Collection notes', 'collectionNotes');
   checks.push('Tag and Collection settings expose independent directory, filename, title, body, and property editors, with relationship defaults between Properties and Input rules and live library previews.');
+  const beforeCustom = await saved();
+  for (const [kind, name, text, title, path] of [
+    ['tag', 'Tag notes', 'Custom research topic', 'Custom research topic', 'Sources/Tags/Custom research topic.md'],
+    ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
+  ]) {
+    await home(); await row(name).click();
+    const selector = ui.getByRole('combobox', { name: 'Preview input', exact: true });
+    const original = await selector.inputValue();
+    await selector.selectOption('custom');
+    const custom = ui.getByRole('textbox', { name: kind === 'tag' ? 'Custom tag text' : 'Custom collection path', exact: true });
+    await expect(custom).toBeFocused();
+    await expect(row('Filename template')).toContainText('Enter a custom');
+    await expect(row('Generation check').getByRole('button', { name: 'Check selected input', exact: true })).toBeDisabled();
+    await custom.fill(text);
+    await expect(row('Filename template').getByLabel('Filename template result')).toHaveText(path);
+    await expect(row('Title template').getByLabel('Title template result')).toHaveText(title);
+    await expect(row('Body template').getByLabel('Body template result')).toContainText(`# ${title}`);
+    await expect(row('Note preview').getByLabel('Complete note preview')).toContainText(path);
+    await row('Filename template').getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(editor().getByLabel('Predicted result', { exact: true })).toHaveText(path);
+    await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+    const titleProperty = ui.locator('.zaf-settings-entry').filter({ has: ui.getByText('title', { exact: true }) });
+    await titleProperty.getByLabel('Edit property', { exact: true }).click();
+    await expect(editor().getByLabel('Rendered property value', { exact: true })).toHaveText(title);
+    await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+    await row('Mapping filters').click();
+    await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true })).toHaveValue('custom');
+    await expect(row('Selected input').getByLabel('Filter result')).toContainText('Included.');
+    await home(); await row(name).click();
+    await row('Preview input').scrollIntoViewIfNeeded();
+    await ui.screenshot({ path: join(artifacts, `${kind}-custom-preview.png`), animations: 'disabled' });
+    await ui.setViewportSize({ width: 780, height: 720 });
+    const inputBounds = await custom.boundingBox();
+    expect(inputBounds.x).toBeGreaterThanOrEqual(0); expect(inputBounds.x + inputBounds.width).toBeLessThanOrEqual(780);
+    await ui.screenshot({ path: join(artifacts, `${kind}-custom-preview-narrow.png`), animations: 'disabled' });
+    await ui.setViewportSize({ width: 1300, height: 1000 });
+    await selector.selectOption(original);
+    await expect(custom).toBeHidden();
+    await expect(row('Generation check').getByRole('button', { name: 'Check selected input', exact: true })).toBeEnabled();
+    await selector.selectOption('custom'); await expect(custom).toHaveValue(text);
+    await selector.selectOption(original);
+  }
+  for (const name of ['Citation notes', 'Annotation notes', 'Comment notes']) {
+    await home(); await row(name).click();
+    await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true }).locator('option[value="custom"]')).toHaveCount(0);
+  }
+  await home(); await row('Relationship link property names').click();
+  await relation('Tag', 'Citation').getByRole('button', { name: 'Edit', exact: true }).click();
+  const relationshipInput = editor().getByRole('combobox', { name: 'Preview input', exact: true });
+  const libraryInput = await relationshipInput.inputValue();
+  await relationshipInput.selectOption('custom');
+  await expect(editor().locator('.zaf-inline-preview').first()).toContainText('Choose a library record');
+  await relationshipInput.selectOption(libraryInput);
+  await expect(editor().getByLabel('Forward link preview', { exact: true })).not.toBeEmpty();
+  await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await saved()).toEqual(beforeCustom);
+  expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
+  checks.push('Custom Tag/Collection text feeds shared field, editor, property, filter, and complete-note previews; selection survives navigation without saving settings or writing notes, fits narrow windows, and real-record-only checks remain explicit.');
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
     Object.assign(plugin.settings.tagNotes, {
@@ -128,6 +187,13 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await plugin.saveSettings(); plugin.settingsTab.update();
   }, pluginID);
   await home(); await row('Tag notes').click();
+  await ui.getByRole('combobox', { name: 'Preview input', exact: true }).selectOption('custom');
+  await ui.getByRole('textbox', { name: 'Custom tag text', exact: true }).fill('~Concept > imagined islands : predicts');
+  await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/imagined islands.md');
+  await expect(row('Matching rules and captures').getByLabel('Matching result')).toContainText('predicts');
+  await row('Matching rules and captures').getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor().getByLabel('Predicted result').first()).toContainText('imagined islands');
+  await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await selectPreview(ui, '~Concept > islands : supports');
   await expect(row('Base directory').getByLabel('Base directory result')).toHaveText('Classifiers');
   await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/islands.md');

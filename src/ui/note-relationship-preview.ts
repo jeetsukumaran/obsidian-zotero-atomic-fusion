@@ -9,6 +9,7 @@ import type { NotePreviewSession } from './settings/note-preview';
 
 /** Render example edges through the production planner without creating any notes. */
 export async function noteRelationshipPreview(owner: AtomicFusionPlugin, settings: Settings, relation: NoteRelationship, previews: NotePreviewSession, signal?: AbortSignal): Promise<{ forward: string; backward: string }> {
+  if (relation.origin !== 'compilation') previews.requireLibraryInput(relation.origin);
   await previews.ensure();
   const catalog = previews.catalog;
   if (!catalog) throw new Error('Load your Zotero library to preview relationship links.');

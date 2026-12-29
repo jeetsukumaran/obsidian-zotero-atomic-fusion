@@ -25,6 +25,16 @@ function setup() {
 }
 
 describe('settings property previews', () => {
+  it('uses custom metadata text for property previews even while the library is unavailable', async () => {
+    const { ctx, previews } = setup();
+    ctx.owner.session.snapshot = undefined;
+    const refresh = vi.spyOn(ctx.owner.session, 'refresh').mockRejectedValue(new Error('Offline'));
+    previews.setCustomText('collection', 'Research/Projects');
+    const result = await propertyPreview(ctx, 'collection').render({ name: 'path', type: 'text', template: '{{ collection.fullPathName }}' });
+    expect(result.value).toBe('Research/Projects');
+    expect(refresh).not.toHaveBeenCalled(); expect(vault.writes).toBe(0); previews.dispose();
+  });
+
   it('renders names and typed values from the selected real record and follows selection changes without writing', async () => {
     const { data, previews, ctx } = setup(), preview = propertyPreview(ctx, 'annotation');
     const property = { name: 'record-{{ zt.itemKey }}', type: 'list' as const, template: '{{ annotation.tags.list }}' };
