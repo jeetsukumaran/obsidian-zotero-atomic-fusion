@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { openPreviewPicker, selectPreviewInput } from './preview-input-helper.mjs';
 
 /** Verify first-class note configuration and direct generation in an isolated vault. */
 export async function verifyMetadataNotes({ page, context, pluginID, vault, artifacts, checks, records }) {
@@ -38,14 +39,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const relation = (origin, destination) => row(`${origin} notes → ${destination} notes`);
   const frontmatter = async path => parse((await readFile(join(vault, path), 'utf8')).split('---\n')[1]);
   const exists = path => page.evaluate(path => !!window.app.vault.getAbstractFileByPath(path), path);
-  const selectPreview = async (container, name) => {
-    const input = container.getByRole('combobox', { name: 'Preview input', exact: true });
-    await expect(input).toBeEnabled();
-    const option = input.locator('option').filter({ hasText: name }).first();
-    await expect(option).toHaveCount(1);
-    await input.selectOption(await option.getAttribute('value'));
-    return input;
-  };
+  const selectPreview = (container, name) => selectPreviewInput(ui, container, name);
   const verifyNoteSettings = async (name, key) => {
     await home(); await row(name).click();
     const before = await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key });
@@ -66,9 +60,12 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(relationships.getByRole('checkbox')).toHaveCount(12);
     await expect(ui.getByRole('button', { name: 'Use classifier preset', exact: true })).toHaveCount(0);
     await ui.evaluate(() => document.fonts.ready);
-    await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true })).toBeEnabled();
+    await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeEnabled();
     await expect(row('Preview input').getByRole('status')).not.toContainText('My library');
-    expect(await ui.getByRole('combobox', { name: 'Preview input', exact: true }).locator('option').allTextContents()).not.toEqual(expect.arrayContaining([expect.stringContaining('My library')]));
+    const picker = await openPreviewPicker(ui);
+    expect(await picker.locator('.suggestion-item').allTextContents()).not.toEqual(expect.arrayContaining([expect.stringContaining('My library')]));
+    await picker.getByRole('textbox').press('Escape');
+    await expect(picker).toBeHidden();
     await expect(row('Base directory').getByLabel('Base directory result')).not.toBeEmpty();
     await ui.screenshot({ path: join(artifacts, `${key}-settings.png`), animations: 'disabled' });
     expect(await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key })).toEqual(before);
@@ -117,14 +114,51 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await verifyNoteSettings('Collection notes', 'collectionNotes');
   checks.push('Tag and Collection settings expose independent directory, filename, title, body, and property editors, with relationship defaults between Properties and Input rules and live library previews.');
   const beforeCustom = await saved();
+  // Load a large tag set through the fixture server, then restore it before generation checks.
+  const reference = records.find(record => record.key === 'NOANNOT1'), originalTags = reference.data.tags;
+  reference.data.tags = [...originalTags, ...Array.from({ length: 2400 }, (_, index) => ({ tag: `Zoology specimen ${index}` }))];
+  await home(); await row('Tag notes').click();
+  await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
+  await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('tag').length, pluginID)).toBeGreaterThan(2400);
+  const selectedBeforeSearch = await row('Preview input').getByRole('status').innerText();
+  let picker = await openPreviewPicker(ui);
+  expect(await picker.locator('.suggestion-item').count()).toBeLessThan(2400);
+  const search = picker.getByRole('textbox', { name: 'Find preview record', exact: true });
+  await search.fill('no-such-preview-record');
+  await expect(picker).toContainText('No matching library records.');
+  await search.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(row('Preview input').getByRole('status')).toHaveText(selectedBeforeSearch);
+  await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeFocused();
+  picker = await openPreviewPicker(ui);
+  await picker.getByRole('textbox').fill('zlgsp2399');
+  await expect(picker.locator('.suggestion-item')).toHaveCount(1);
+  await expect(picker.locator('.suggestion-item')).toHaveText('Zoology specimen 2399');
+  await ui.screenshot({ path: join(artifacts, 'preview-input-fuzzy-search.png'), animations: 'disabled' });
+  await picker.getByRole('textbox').press('Enter');
+  await expect(picker).toBeHidden();
+  await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2399');
+  await expect(row('Title template').getByLabel('Title template result')).toHaveText('Zoology specimen 2399');
+  await row('Mapping filters').click();
+  await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+  await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2399');
+  await selectPreviewInput(ui, ui, 'Zoology specimen 2398', 'zlgsp2398');
+  await home(); await row('Tag notes').click();
+  await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2398');
+  await expect(ui.getByRole('button', { name: 'Custom text…', exact: true })).toBeVisible();
+  reference.data.tags = originalTags;
+  await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
+  await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('tag').length, pluginID)).toBeLessThan(2400);
+  await selectPreview(ui, selectedBeforeSearch);
+  checks.push('The shared fuzzy picker searches more than 2400 tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and shares selection with nested mapping-filter pages.');
   for (const [kind, name, text, title, path] of [
     ['tag', 'Tag notes', 'Custom research topic', 'Custom research topic', 'Sources/Tags/Custom research topic.md'],
     ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
   ]) {
     await home(); await row(name).click();
-    const selector = ui.getByRole('combobox', { name: 'Preview input', exact: true });
-    const original = await selector.inputValue();
-    await selector.selectOption('custom');
+    const original = await row('Preview input').getByRole('status').innerText();
+    const customButton = ui.getByRole('button', { name: 'Custom text…', exact: true });
+    await customButton.click();
     const custom = ui.getByRole('textbox', { name: kind === 'tag' ? 'Custom tag text' : 'Custom collection path', exact: true });
     await expect(custom).toBeFocused();
     await expect(row('Filename template')).toContainText('Enter a custom');
@@ -143,7 +177,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
     await row('Mapping filters').click();
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
-    await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true })).toHaveValue('custom');
+    await expect(customButton).toHaveAttribute('aria-pressed', 'true');
     await expect(row('Selected input').getByLabel('Filter result')).toContainText('Included.');
     await home(); await row(name).click();
     await row('Preview input').scrollIntoViewIfNeeded();
@@ -153,23 +187,29 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     expect(inputBounds.x).toBeGreaterThanOrEqual(0); expect(inputBounds.x + inputBounds.width).toBeLessThanOrEqual(780);
     await ui.screenshot({ path: join(artifacts, `${kind}-custom-preview-narrow.png`), animations: 'disabled' });
     await ui.setViewportSize({ width: 1300, height: 1000 });
-    await selector.selectOption(original);
+    await selectPreview(ui, original);
     await expect(custom).toBeHidden();
     await expect(row('Generation check').getByRole('button', { name: 'Check selected input', exact: true })).toBeEnabled();
-    await selector.selectOption('custom'); await expect(custom).toHaveValue(text);
-    await selector.selectOption(original);
+    await customButton.click(); await expect(custom).toHaveValue(text);
+    await selectPreview(ui, original);
   }
-  for (const name of ['Citation notes', 'Annotation notes', 'Comment notes']) {
+  for (const [kind, name] of [['citation', 'Citation notes'], ['annotation', 'Annotation notes'], ['comment', 'Comment notes'], ['annotation', 'Images and attachments']]) {
     await home(); await row(name).click();
-    await expect(ui.getByRole('combobox', { name: 'Preview input', exact: true }).locator('option[value="custom"]')).toHaveCount(0);
+    await expect(ui.getByRole('button', { name: 'Custom text…', exact: true })).toHaveCount(0);
+    const choices = await page.evaluate(({ id, kind }) => window.app.plugins.plugins[id].settingsTab.context.previews.options(kind), { id: pluginID, kind });
+    if (choices.length) {
+      const original = await row('Preview input').getByRole('status').innerText();
+      await selectPreview(ui, choices.at(-1).label);
+      await expect(row('Preview input').getByRole('status')).toHaveText(choices.at(-1).label);
+      await selectPreview(ui, original);
+    } else await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeDisabled();
   }
   await home(); await row('Relationship link property names').click();
   await relation('Tag', 'Citation').getByRole('button', { name: 'Edit', exact: true }).click();
-  const relationshipInput = editor().getByRole('combobox', { name: 'Preview input', exact: true });
-  const libraryInput = await relationshipInput.inputValue();
-  await relationshipInput.selectOption('custom');
+  const libraryInput = await editor().locator('.zaf-preview-input').getByRole('status').innerText();
+  await editor().getByRole('button', { name: 'Custom text…', exact: true }).click();
   await expect(editor().locator('.zaf-inline-preview').first()).toContainText('Choose a library record');
-  await relationshipInput.selectOption(libraryInput);
+  await selectPreview(editor(), libraryInput);
   await expect(editor().getByLabel('Forward link preview', { exact: true })).not.toBeEmpty();
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await saved()).toEqual(beforeCustom);
@@ -187,7 +227,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await plugin.saveSettings(); plugin.settingsTab.update();
   }, pluginID);
   await home(); await row('Tag notes').click();
-  await ui.getByRole('combobox', { name: 'Preview input', exact: true }).selectOption('custom');
+  await ui.getByRole('button', { name: 'Custom text…', exact: true }).click();
   await ui.getByRole('textbox', { name: 'Custom tag text', exact: true }).fill('~Concept > imagined islands : predicts');
   await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/imagined islands.md');
   await expect(row('Matching rules and captures').getByLabel('Matching result')).toContainText('predicts');

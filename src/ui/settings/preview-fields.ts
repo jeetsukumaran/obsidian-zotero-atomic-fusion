@@ -1,7 +1,20 @@
-import type { SettingDefinitionRender, TextComponent } from 'obsidian';
+import { FuzzySuggestModal, type App, type ButtonComponent, type SettingDefinitionRender, type TextComponent } from 'obsidian';
 import { errorMessage } from '../../types';
 import type { SettingsContext } from './context';
-import type { PreviewNoteKind } from './note-preview';
+import type { NotePreviewSelection, PreviewNoteKind } from './note-preview';
+
+class PreviewInputPicker extends FuzzySuggestModal<NotePreviewSelection> {
+  constructor(app: App, private readonly choices: NotePreviewSelection[], private readonly choose: (id: string) => void) {
+    super(app);
+    this.setPlaceholder('Find a preview record…');
+    this.inputEl.setAttribute('aria-label', 'Find preview record');
+    this.emptyStateText = 'No matching library records.';
+    this.setInstructions([{ command: '↑↓', purpose: 'to navigate' }, { command: '↵', purpose: 'to choose' }, { command: 'esc', purpose: 'to dismiss' }]);
+  }
+  override getItems(): NotePreviewSelection[] { return this.choices; }
+  override getItemText(choice: NotePreviewSelection): string { return choice.label; }
+  override onChooseItem(choice: NotePreviewSelection): void { this.choose(choice.id); }
+}
 
 /** All fields on a note page share the selected library record or custom metadata text. */
 export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): SettingDefinitionRender {
@@ -12,18 +25,22 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
     setting.settingEl.addClass('zaf-preview-input');
     const status = setting.infoEl.createDiv({ cls: 'zaf-preview-status', attr: { role: 'status' } });
     let active = true, update = (): void => {};
-    let custom: TextComponent | undefined;
-    setting.addDropdown(input => {
-      input.selectEl.setAttribute('aria-label', 'Preview input');
+    let custom: TextComponent | undefined, customButton: ButtonComponent | undefined, picker: PreviewInputPicker | undefined;
+    setting.addButton(input => {
+      input.setButtonText('Find record…').onClick(() => {
+        picker = new PreviewInputPicker(ctx.owner.app, [...ctx.previews.options(kind)], id => {
+          if (!active) return;
+          try { ctx.previews.select(kind, id); }
+          catch (error) { status.setText(errorMessage(error)); }
+        });
+        picker.open();
+      });
       update = (): void => {
         if (!active) return;
         const choices = ctx.previews.options(kind), selected = ctx.previews.selection(kind);
-        input.selectEl.empty();
-        input.addOptions({ ...(choices.length ? Object.fromEntries(choices.map(choice => [choice.id, choice.label])) : { '': 'No library record available' }),
-          ...(customKind ? { custom: 'Custom text…' } : {}) });
-        if (!choices.length) input.selectEl.options[0]!.disabled = true;
         const isCustom = ctx.previews.isCustom(kind);
-        input.setValue(isCustom ? 'custom' : selected?.id ?? '').setDisabled(!customKind && (ctx.previews.status === 'loading' || !choices.length));
+        input.setDisabled(ctx.previews.status === 'loading' || !choices.length);
+        customButton?.buttonEl.setAttribute('aria-pressed', String(isCustom));
         if (custom) {
           custom.inputEl.hidden = !isCustom;
           if (custom.getValue() !== ctx.previews.customText(kind)) custom.setValue(ctx.previews.customText(kind));
@@ -31,9 +48,12 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
         status.setText(isCustom ? 'Custom preview only. Library metadata and members are unavailable.' : ctx.previews.status === 'error' ? ctx.previews.error : ctx.previews.status === 'loading' ? 'Loading library…'
           : choices.length ? selected?.label ?? '' : 'No matching library records are available.');
       };
-      input.onChange(id => {
-        if (id === 'custom' && customKind) { ctx.previews.setCustomText(customKind, ctx.previews.customText(kind)); custom?.inputEl.focus(); }
-        else if (id) ctx.previews.select(kind, id);
+    });
+    if (customKind) setting.addButton(button => {
+      customButton = button;
+      button.setButtonText('Custom text…').onClick(() => {
+        ctx.previews.setCustomText(customKind, ctx.previews.customText(kind));
+        custom?.inputEl.focus();
       });
     });
     if (customKind) setting.addText(input => {
@@ -49,7 +69,7 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
     const unsubscribe = ctx.previews.subscribe(update);
     update();
     void ctx.previews.ensure(kind).then(update).catch(() => { if (active) update(); });
-    return () => { active = false; unsubscribe(); status.remove(); setting.settingEl.removeClass('zaf-preview-input'); };
+    return () => { active = false; unsubscribe(); picker?.close(); status.remove(); setting.settingEl.removeClass('zaf-preview-input'); };
   } };
 }
 

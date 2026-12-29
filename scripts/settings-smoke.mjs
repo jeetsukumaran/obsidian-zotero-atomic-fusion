@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { selectPreviewInput } from './preview-input-helper.mjs';
 
 /** Exercise the native settings host against an isolated vault, including persisted values. */
 export async function verifySettings({ page, context, pluginID, vault, artifacts, checks, keywordTags = ['islands', 'evolution', 'theory'] }) {
@@ -198,9 +199,9 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       const session = window.app.plugins.plugins[id].settingsTab.context.previews;
       await session.ensure();
       const context = session.catalog.annotations.find(context => context.annotation.tags.list.includes('theory'));
-      return { id: context.zt.stableID, tags: context.annotation.tags.list, key: context.zt.itemKey };
+      return { label: session.options('annotation').find(option => option.id === context.zt.stableID).label, tags: context.annotation.tags.list, key: context.zt.itemKey };
     }, pluginID);
-    await editor.getByRole('combobox', { name: 'Preview input', exact: true }).selectOption(relationshipInput.id);
+    await selectPreviewInput(settingsPage, editor, relationshipInput.label);
     await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[Sources/Tags/${relationshipInput.tags[0]}]]`);
     expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
       'reference-tag-notes': relationshipInput.tags.map(tag => `[[Sources/Tags/${tag}]]`),

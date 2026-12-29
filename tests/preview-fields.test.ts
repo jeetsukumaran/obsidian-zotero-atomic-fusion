@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SettingsContext } from '../src/ui/settings/context';
 import { bindPreview } from '../src/ui/settings/preview-fields';
 
+vi.mock('obsidian', () => ({ FuzzySuggestModal: class {} }));
+
 function element() {
   return { isConnected: true, createDiv: element, createEl: element, setText: vi.fn(), empty: vi.fn(), remove: vi.fn() };
 }

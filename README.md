@@ -202,8 +202,10 @@ The default Annotation and Comment filename templates use `sanitizeFilename: nul
 
 Citation-note creation also resolves the related notes enabled in **Links and related notes**. A failure in one of those destinations stops planning before notes are written. Destination errors identify the affected note and derived field; path-validation errors include the rendered path and base directory. Check that note type's filename template or expression when the error reports a trailing folder separator.
 
-Note settings use a **Preview input** selected from your loaded Zotero library.
-Tag and Collection settings also offer **Custom text…**: enter a tag name or a
+Note settings share a **Preview input** control. Use **Find record…** to fuzzy
+search your loaded Zotero library, then click a result or select it with the
+arrow keys and Enter. Escape dismisses the picker without changing the input.
+Tag and Collection settings also have a separate **Custom text…** button: enter a tag name or a
 full collection path such as `Research/Projects`. The collection name is the
 last path component. Custom input works without a loaded library and has no
 Zotero identity, library metadata, or members. Citation, Annotation, and Comment
