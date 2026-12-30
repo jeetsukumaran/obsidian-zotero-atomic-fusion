@@ -100,6 +100,12 @@ export class NoteOperations {
   private readonly templates: Templates;
   private metadata: MetadataNotes;
   private readonly metadataNodes: MetadataNode[];
+  private readonly metadataByID: ReadonlyMap<string, MetadataNode>;
+  private readonly metadataByKind: Record<MetadataNode['kind'], readonly MetadataNode[]>;
+  private readonly metadataOrder: ReadonlyMap<string, number>;
+  private metadataOwners?: Record<MetadataNode['kind'], Map<string, MetadataNode[]>>;
+  private referenceOwners?: Map<string, ReferenceContext[]>;
+  private referenceOrder?: ReadonlyMap<ReferenceContext, number>;
   private readonly references: ReferenceContext[];
   private readonly annotations: AnnotationContext[];
   private readonly comments: CommentContext[];
@@ -112,7 +118,10 @@ export class NoteOperations {
     this.templates = new Templates(vault, settings);
     this.metadata = new MetadataNotes(vault, this.templates, settings, dependencies.metadataReplacement);
     const index = buildMetadataNodes(catalog, settings);
+    this.metadataByKind = { descriptor: index.descriptors, collection: index.collections };
     this.metadataNodes = [...index.descriptors, ...index.collections];
+    this.metadataByID = new Map(this.metadataNodes.map(node => [node.id, node]));
+    this.metadataOrder = new Map(this.metadataNodes.map((node, index) => [node.id, index]));
     this.references = catalog.references;
     this.annotations = catalog.annotations;
     this.comments = catalog.comments ?? projectItemContexts(catalog, settings).comments;
@@ -121,6 +130,11 @@ export class NoteOperations {
     this.annotationsExporter = new AnnotationExporter(vault, settings, dependencies.loadAssets ?? createAssetLoader(settings, this.source), dependencies.decidePropertyError);
     this.commentsExporter = new CommentExporter(vault, settings, catalog, this.source, dependencies.decidePropertyError);
   }
+
+  metadataNodesFor(kind: MetadataNode['kind']): readonly MetadataNode[] { return this.metadataByKind[kind]; }
+
+  /** Inspect the same destination fields when a root cannot produce a complete plan. */
+  inspectMetadataDestination(node: MetadataNode, signal?: AbortSignal) { return this.metadata.inspectDestination(node, signal); }
 
   private rootID(root: NoteRoot): string {
     if (root.kind === 'descriptor' || root.kind === 'collection') return root.id;
@@ -131,7 +145,7 @@ export class NoteOperations {
   private describe(root: NoteRoot): string {
     const definition = noteDefinitionLocation(root.kind);
     if (root.kind === 'descriptor' || root.kind === 'collection') {
-      const node = this.metadataNodes.find(node => node.id === root.id);
+      const node = this.metadataByID.get(root.id);
       return `${definition}, ${JSON.stringify(node?.name ?? root.id)} (${node?.libraryIdentity ?? root.id})`;
     }
     if (root.kind === 'compilation') return `${definition}, ${JSON.stringify(root.path)}`;
@@ -144,8 +158,8 @@ export class NoteOperations {
     const id = this.rootID(root), base = primary ? options.baseOverride : undefined;
     let destination: NoteDestination, context: object, metadata: MetadataNotePlan | undefined;
     if (root.kind === 'descriptor' || root.kind === 'collection') {
-      const node = this.metadataNodes.find(node => node.kind === root.kind && node.id === root.id);
-      if (!node) throw new Error(`The selected ${root.kind} is no longer in the catalog.`);
+      const node = this.metadataByID.get(root.id);
+      if (!node || node.kind !== root.kind) throw new Error(`The selected ${root.kind} is no longer in the catalog.`);
       metadata = await this.metadata.plan(node, processing, signal, { content: false });
       if (!metadata) return undefined;
       destination = metadata; context = metadata.scope;
@@ -172,6 +186,35 @@ export class NoteOperations {
     return libraryKey(context.raw.reference?.library, context.zt.referenceKey);
   }
 
+  /** Reuse membership indexes across roots while preserving catalog order. */
+  private metadataForOwners(kind: MetadataNode['kind'], owners: readonly string[]): MetadataNode[] {
+    if (!this.metadataOwners) {
+      this.metadataOwners = { descriptor: new Map(), collection: new Map() };
+      for (const node of this.metadataNodes) for (const owner of node.ownerIDs) {
+        const index = this.metadataOwners[node.kind], records = index.get(owner) ?? [];
+        records.push(node); index.set(owner, records);
+      }
+    }
+    const index = this.metadataOwners[kind];
+    if (owners.length === 1) return index.get(owners[0]!) ?? [];
+    return [...new Set(owners.flatMap(owner => index.get(owner) ?? []))]
+      .sort((a, b) => this.metadataOrder.get(a.id)! - this.metadataOrder.get(b.id)!);
+  }
+
+  private referencesForOwners(owners: readonly string[]): ReferenceContext[] {
+    if (!this.referenceOwners) {
+      this.referenceOwners = new Map();
+      this.referenceOrder = new Map(this.references.map((reference, index) => [reference, index]));
+      for (const reference of this.references) {
+        const id = this.ownerID(reference), records = this.referenceOwners.get(id) ?? [];
+        records.push(reference); this.referenceOwners.set(id, records);
+      }
+    }
+    if (owners.length === 1) return this.referenceOwners.get(owners[0]!) ?? [];
+    return [...new Set(owners.flatMap(owner => this.referenceOwners!.get(owner) ?? []))]
+      .sort((a, b) => this.referenceOrder!.get(a)! - this.referenceOrder!.get(b)!);
+  }
+
   private candidates(root: NoteRoot, destination: NoteRelationship['destination']): Array<{ request: NoteRoot; context?: NoteLinkContext }> {
     if (root.kind === 'compilation') return root.contexts.flatMap(context => {
       if (destination === 'annotation') return 'annotation' in context ? [{ request: { kind: 'annotation' as const, context }, context }] : [];
@@ -180,15 +223,16 @@ export class NoteOperations {
         .map(candidate => ({ ...candidate, context }));
     });
     if (root.kind === 'descriptor' || root.kind === 'collection') {
-      const node = this.metadataNodes.find(node => node.id === root.id)!;
-      if (destination === 'citation') return this.references.filter(context => node.ownerIDs.includes(this.ownerID(context)))
+      const node = this.metadataByID.get(root.id)!;
+      if (destination === 'citation') return this.referencesForOwners(node.ownerIDs)
         .map(context => ({ request: { kind: 'citation', context }, context }));
       if (destination === 'annotation') return this.annotations.filter(context => node.memberIDs.annotations.includes(this.recordID(context, 'annotation')))
         .map(context => ({ request: { kind: 'annotation', context }, context }));
       if (destination === 'comment') return this.comments.filter(context => node.memberIDs.comments.includes(this.recordID(context, 'comment')))
         .map(context => ({ request: { kind: 'comment', context }, context }));
-      return this.metadataNodes.filter(other => other.kind === destination).flatMap(other => this.references
-        .filter(context => node.ownerIDs.includes(this.ownerID(context)) && other.ownerIDs.includes(this.ownerID(context)))
+      const references = this.referencesForOwners(node.ownerIDs);
+      return this.metadataForOwners(destination, node.ownerIDs).flatMap(other => references
+        .filter(context => other.ownerIDs.includes(this.ownerID(context)))
         .map(context => ({ request: { kind: other.kind, id: other.id }, context })));
     }
     const context = root.context, owner = this.ownerID(context);
@@ -201,9 +245,9 @@ export class NoteOperations {
     if (destination === 'comment') return this.comments.filter(comment => this.ownerID(comment) === owner)
       .map(comment => ({ request: { kind: 'comment', context: comment }, context: comment }));
     const memberKind = root.kind === 'annotation' ? 'annotations' : root.kind === 'comment' ? 'comments' : 'references';
-    return this.metadataNodes.filter(node => node.kind === destination && (destination === 'collection' || root.kind === 'citation'
-      ? node.ownerIDs.includes(owner) : node.memberIDs[memberKind].includes(this.recordID(context, root.kind))))
-      .map(node => ({ request: { kind: node.kind, id: node.id }, context }));
+    const metadata = destination === 'collection' || root.kind === 'citation' ? this.metadataForOwners(destination, [owner])
+      : this.metadataByKind[destination].filter(node => node.memberIDs[memberKind].includes(this.recordID(context, root.kind)));
+    return metadata.map(node => ({ request: { kind: node.kind, id: node.id }, context }));
   }
 
   private relationScope(origin: OperationNote, target: OperationNote, member?: NoteLinkContext): object {

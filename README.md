@@ -252,9 +252,10 @@ vault; default folders are `Sources/Descriptors` and `Sources/Collections`.
 
 Zotero descriptor tag identity includes its library and exact Zotero name. Collection identity
 includes its library and collection key. Templates can map several Zotero descriptor tag names to
-one note, for example when their relationship predicates differ. Such inputs
-must agree on the generated title and body. Conflicting output is reported
-before writing; appendable lists and distinct relationship labels can combine.
+one note, for example when their relationship predicates differ. When an
+operation maps multiple records to the same note, the last record supplies the
+title and body. Appendable lists combine their values; other property values
+follow the last applicable record.
 
 Descriptor and Collection note templates use `zoteroDescriptorTag.*` or `collection.*`, their resolved
 `descriptorNote.*` or `collectionNote.*` fields, and explicit member lists. They do not

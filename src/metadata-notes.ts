@@ -260,19 +260,19 @@ export class MetadataNotes {
       if (options.reservedPaths?.has(plan.path)) throw new Error(`Metadata note ${plan.path}: destination collides with another generated note or asset.`);
       const previous = grouped.get(plan.path), primary = options.primaryIDs?.has(plan.id) ?? false;
       if (previous) {
-        if (previous.kind !== plan.kind || previous.title !== plan.title || previous.body !== plan.body) {
-          throw new Error(`Metadata note ${plan.path}: conflicting titles, bodies, or note kinds from ${[...previous.ids, plan.id].join(', ')}.`);
-        }
+        const properties = { ...previous.properties }, propertyRules = [...previous.propertyRules];
         for (const rule of plan.propertyRules) {
           const name = rule.name, incoming = plan.properties[name]!;
-          const priorRule = previous.propertyRules.find(row => row.name === name);
-          if (!priorRule) { previous.properties[name] = incoming; previous.propertyRules.push(rule); continue; }
-          if (priorRule.type !== rule.type || (priorRule.ifExists ?? 'overwrite') !== (rule.ifExists ?? 'overwrite')) throw new Error(`Metadata note ${plan.path}: conflicting policies for property “${name}”.`);
-          if (JSON.stringify(previous.properties[name]) === JSON.stringify(incoming)) continue;
-          if (rule.ifExists !== 'append' || !Array.isArray(incoming) || !Array.isArray(previous.properties[name])) throw new Error(`Metadata note ${plan.path}: conflicting values for property “${name}”. Use an append list to combine assignments.`);
-          previous.properties[name] = [...new Map([...previous.properties[name], ...incoming].map(value => [JSON.stringify(value), value])).values()];
+          const index = propertyRules.findIndex(row => row.name === name), priorRule = propertyRules[index];
+          const prior = properties[name];
+          if (priorRule?.type === rule.type && priorRule.ifExists === 'append' && rule.ifExists === 'append'
+            && Array.isArray(prior) && Array.isArray(incoming)) {
+            properties[name] = [...new Map([...prior, ...incoming].map(value => [JSON.stringify(value), value])).values()];
+          } else properties[name] = incoming;
+          if (index < 0) propertyRules.push(rule); else propertyRules[index] = rule;
         }
-        previous.ids.push(plan.id); previous.primary ||= primary; previous.bodyPrepared &&= plan.bodyPrepared;
+        grouped.set(plan.path, { ...plan, properties, propertyRules, ids: [...previous.ids, plan.id],
+          primary: previous.primary || primary, create: previous.create, text: '' });
       } else grouped.set(plan.path, { ...plan, properties: { ...plan.properties }, propertyRules: [...plan.propertyRules],
         ids: [plan.id], primary, create: !this.vault.exists(plan.path), text: '' });
     }

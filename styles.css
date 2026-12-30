@@ -2399,6 +2399,12 @@ SOFTWARE.
 .zaf-review-table td { background: var(--background-primary); }
 .zaf-review-table tr:nth-child(even) td { background: var(--background-primary-alt); }
 .zaf-review-table tr:last-child td { border-bottom: 0; }
+.zaf-review-table th button.zaf-review-table-sort { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; font-weight: var(--font-semibold); text-align: left; }
+.zaf-review-table th button.zaf-review-table-sort:hover { background: transparent; color: var(--text-accent); box-shadow: none; }
+.zaf-review-table th button.zaf-review-table-sort:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 3px; }
+.zaf-review-table-sort-icon { display: flex; flex-shrink: 0; margin-left: auto; color: var(--text-muted); }
+.zaf-review-table-sort-icon svg { width: 14px; height: 14px; }
+.zaf-review-table th[aria-sort="none"] .zaf-review-table-sort-icon { opacity: 0.5; }
 .zaf-review-cell-title { font-weight: var(--font-medium); }
 .zaf-review-cell-detail { color: var(--text-muted); margin-top: 6px; }
 .zaf-review-cell-title.is-success { color: var(--text-success, var(--color-green)); }
@@ -2462,13 +2468,6 @@ SOFTWARE.
 .zaf-library-validation-panel { min-height: 0; overflow: auto; }
 .zaf-library-validation-table { max-height: 58vh; overflow: auto; }
 .zaf-library-validation-table .zaf-review-table { table-layout: fixed; min-width: 950px; }
-.zaf-library-validation-table th:nth-child(1), .zaf-library-validation-table th:nth-child(2) { width: 16%; }
-.zaf-library-validation-table th:nth-child(3) { width: 23%; }
-.zaf-library-validation-table th:nth-child(4) { width: 15%; }
-.zaf-library-validation-table th:nth-child(5) { width: 10%; }
-.zaf-library-validation-table th:nth-child(6) { width: 20%; }
-.zaf-library-validation-table th button { white-space: nowrap; }
-.zaf-library-validation-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; }
 .zaf-library-validation-modal .zaf-dialog-actions { flex-shrink: 0; }
 .zaf-preview-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; padding: 8px 10px; margin: 6px 0 0; background: var(--background-secondary); border-radius: var(--radius-s); font-size: var(--font-ui-small); user-select: text; }
 .zaf-preview-result:empty, .zaf-preview-status:empty { display: none; }

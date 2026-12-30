@@ -7,7 +7,7 @@ import { buildMetadataNodes } from '../src/metadata-notes';
 import { defaultNoteRelationships } from '../src/note-relationships';
 import { parseNote } from '../src/note';
 import { Templates } from '../src/templates';
-import type { NoteKind, Settings } from '../src/types';
+import { libraryKey, type NoteKind, type Settings } from '../src/types';
 import { fixture, MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
 
@@ -215,6 +215,26 @@ describe('one-hop note operations', () => {
     const plan = await operation().plan([{ kind: 'collection', id: collection.id }]);
     expect(plan.errors).toEqual([]);
     expect(plan.preview).toMatchObject({ collection: 1, citation: 1, annotation: 2, comment: 2, descriptor: 4 });
+  });
+
+  it('keeps related metadata in catalog order across several shared Reference owners', async () => {
+    const settings = defaultSettings(), data = fixture(settings);
+    configure(settings, [['collection', 'descriptor']]);
+    data.records.push({ key: 'PARENT02', version: 1, library: data.records[0]!.library,
+      data: { key: 'PARENT02', itemType: 'book', title: 'Second Reference', tags: [{ tag: 'islands' }, { tag: 'second' }], collections: ['COLLECT2'] } });
+    data.records.push({ key: 'PARENT03', version: 1, library: data.records[0]!.library,
+      data: { key: 'PARENT03', itemType: 'book', title: 'Unrelated Reference', tags: [{ tag: 'unrelated' }], collections: ['COLLECT1'] } });
+    const catalog = buildCatalog(data.records, data.collections, settings), index = buildMetadataNodes(catalog, settings);
+    const collection = index.collections.find(node => node.key === 'COLLECT2')!;
+    const expected = index.descriptors.flatMap(node => catalog.references.filter(context => {
+      const id = libraryKey(context.raw.reference.library, context.raw.reference.key);
+      return collection.ownerIDs.includes(id) && node.ownerIDs.includes(id);
+    }).map(() => node.id));
+    const plan = await new NoteOperations(new MemoryVault(), settings, catalog).plan([{ kind: 'collection', id: collection.id }]);
+    expect(plan.errors).toEqual([]);
+    const relation = plan.relationships.find(item => item.origin.primary && item.row.destination === 'descriptor')!;
+    expect(relation.targets.map(target => target.note.id)).toEqual(expected);
+    expect(expected.length).toBeGreaterThan(index.descriptors.length - 1);
   });
 
   it('conflates raw tags to one file while retaining raw Zotero descriptor tag text in relationship templates', async () => {

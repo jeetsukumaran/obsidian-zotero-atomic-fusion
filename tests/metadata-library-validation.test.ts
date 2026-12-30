@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defaultSettings } from '../src/defaults';
 import { validateMetadataLibrary } from '../src/metadata-library-validation';
 import { buildMetadataNodes } from '../src/metadata-notes';
+import * as evaluator from '../src/note-expression-evaluator';
 import type { MetadataNoteExpressionField, MetadataNoteKind } from '../src/metadata-note-settings';
 import { fixture, MemoryVault } from './fixtures';
 
@@ -51,13 +52,13 @@ describe.each(['descriptor', 'collection'] as const)('%s library validation', ki
     expect(state.vault.writes).toBe(0);
   });
 
-  it('detects conflicting shared destinations when records are planned together', async () => {
+  it('validates every record independently when destinations coincide', async () => {
     const state = setup(kind);
     state.options.filenameTemplate = 'Shared';
     const rows = await validate(state, kind);
     expect(rows.length).toBeGreaterThan(1);
-    expect(rows.every(row => row.status === 'error' && row.path?.endsWith('/Shared.md'))).toBe(true);
-    expect(rows.some(row => row.detail)).toBe(true);
+    expect(rows.every(row => row.status === 'valid' && row.path?.endsWith('/Shared.md'))).toBe(true);
+    expect(state.vault.writes).toBe(0);
   });
 
   it('includes failures from configured related notes', async () => {
@@ -68,6 +69,23 @@ describe.each(['descriptor', 'collection'] as const)('%s library validation', ki
     const rows = await validate(state, kind);
     expect(rows.some(row => row.status === 'error' && row.path && row.title)).toBe(true);
     expect(state.vault.writes).toBe(0);
+  });
+
+  it('batches related note regex evaluation for the whole operation', async () => {
+    const state = setup(kind), other = kind === 'descriptor' ? 'collection' : 'descriptor';
+    const options = state.settings[other === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'];
+    options.filenameExpression = { mode: 'regex', pattern: '.+', replacement: '$&', flags: '', nonMatch: 'error' };
+    state.settings.noteRelationships = state.settings.noteRelationships.map(row => ({ ...row,
+      createDestination: row.origin === kind && row.destination === other }));
+    const evaluate = vi.spyOn(evaluator, 'evaluateNoteReplacements');
+    try {
+      const rows = await validate(state, kind);
+      expect(rows.length).toBeGreaterThan(1);
+      expect(rows.every(row => row.status === 'valid')).toBe(true);
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(evaluate.mock.calls[0]![0].length).toBeGreaterThan(0);
+      expect(state.vault.writes).toBe(0);
+    } finally { evaluate.mockRestore(); }
   });
 
   it('reports invalid settings for every record without writing', async () => {

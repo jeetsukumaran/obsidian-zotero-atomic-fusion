@@ -207,14 +207,34 @@ describe('first-class metadata notes', () => {
     expect(state.vault.writes).toBe(0);
   });
 
-  it.each(['title', 'body', 'property'] as const)('rejects divergent %s values before a shared destination is written', async field => {
+  it.each(['title', 'body', 'property'] as const)('writes the last %s when records share a destination', async field => {
     const state = setup(); state.settings.descriptorNotes = classifierSettings();
     if (field === 'title') state.settings.descriptorNotes.titleTemplate = "{{ zoteroDescriptorTag.name | split: ' : ' | last }}";
     if (field === 'body') state.settings.descriptorNotes.bodyTemplate = "{{ zoteroDescriptorTag.name | split: ' : ' | last }}";
     if (field === 'property') state.settings.descriptorNotes.properties.push({ name: 'predicate', type: 'text', template: "{{ zoteroDescriptorTag.name | split: ' : ' | last }}" });
-    const plans = await Promise.all(classifier(state.settings).map(node => state.notes.plan(node)));
-    await expect(state.notes.prepare(plans.map(plan => plan!))).rejects.toThrow('conflicting');
-    expect(state.vault.writes).toBe(0);
+    const nodes = classifier(state.settings), plans = await Promise.all(nodes.map(node => state.notes.plan(node)));
+    const [write] = await state.notes.prepare(plans.map(plan => plan!), { primaryIDs: new Set(nodes.map(node => node.id)) });
+    await state.notes.write(write!);
+    const note = parseNote(await state.vault.read(write!.path));
+    if (field === 'title') expect(note.document.get('title')).toBe('contradicts');
+    if (field === 'body') expect(note.body.trim()).toBe('contradicts');
+    if (field === 'property') expect(note.document.get('predicate')).toBe('contradicts');
+    expect(state.vault.writes).toBe(1);
+  });
+
+  it('generates one note for descriptor tags with different titles in the same operation', async () => {
+    const state = setup(); state.settings.descriptorNotes = classifierSettings();
+    state.settings.descriptorNotes.titleTemplate = "{{ zoteroDescriptorTag.name | split: ' : ' | last }}";
+    const data = fixture(state.settings);
+    data.records[0]!.data.tags = [{ tag: '~Concept > islands : supports' }, { tag: '~Concept > islands : contradicts' }];
+    const catalog = buildCatalog(data.records, data.collections, state.settings);
+    const nodes = buildMetadataNodes(catalog, state.settings).descriptors.filter(node => node.name.startsWith('~Concept'));
+    const result = await new NoteOperations(state.vault, state.settings, catalog).execute(nodes.map(node => ({ kind: 'descriptor', id: node.id })));
+    expect(result.errors).toEqual([]);
+    expect(state.vault.writes).toBe(1);
+    const note = parseNote(await state.vault.read('Classifiers/Concept/islands.md'));
+    expect(note.document.get('title')).toBe('contradicts');
+    expect(note.body.trim()).toBe('# contradicts');
   });
 
   it('resolves Collection hierarchy and retains stable identity through a name change', async () => {
