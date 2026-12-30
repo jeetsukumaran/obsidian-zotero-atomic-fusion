@@ -146,6 +146,12 @@ Install through Obsidian's [community plugins](https://obsidian.md/help/communit
 4. In Zotero's advanced settings, enable **Allow other applications on this computer to communicate with Zotero** and keep Zotero running.
 5. Open the plugin settings. Under **Connection**, keep the default **Auto** and select **Connect / refresh** to load your library and check HTTP availability.
 
+If the plugin cannot read or validate its settings, it explains the problem and
+offers **Back up and reset** or **Delete and reset**. A backup is kept beside
+`data.json` in the plugin folder. Both choices remove the failed settings file
+and start with defaults; notes and the Zotero library are unaffected. If the
+file cannot be copied or removed, correct the reported problem and retry.
+
 **Connection methods:** **Auto** reads the detected local database; if no database is detected, it reads the local HTTP API. **HTTP API** always reads HTTP. Database reads use **Library scope**; HTTP reads use the configured **Library type** and **Library ID**, including when Auto falls back. A detected database that fails to read reports an error; select HTTP API to use HTTP instead. Database reading requires a recent Obsidian desktop installer.
 
 Database snapshots exclude trashed items and their descendants, including attachments, annotations, and child notes beneath a trashed Reference. These excluded records do not produce missing-parent warnings; genuinely broken live hierarchies still do.

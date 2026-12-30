@@ -1,4 +1,6 @@
 .zaf-modal { width: min(940px, 94vw); }
+.zaf-settings-recovery { width: min(640px, 94vw); }
+.zaf-settings-recovery .modal-close-button { display: none; }
 .zaf-dialog-actions {
   display: flex;
   flex-wrap: wrap;

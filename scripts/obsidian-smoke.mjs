@@ -215,7 +215,8 @@ if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
 for (const asset of ['main.js', 'manifest.json', 'styles.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   await cp(join(process.env.OBSIDIAN_PLUGIN_DIRECTORY || 'dist/zotero-atomic-fusion', asset), join(pluginDirectory, asset));
 }
-await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify({ connectionMethod: 'http', endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
+await writeFile(join(pluginDirectory, 'data.json'), process.env.OBSIDIAN_SETTINGS_RECOVERY_ONLY === '1' ? '{ invalid settings: 🐙'
+  : JSON.stringify({ connectionMethod: 'http', endpoint, zoteroWriteIntervalSeconds: 0, zoteroDataDirectory: data, ...(process.env.OBSIDIAN_QUERY_FILTERS_ONLY === '1' ? {} : { annotationWorkbenchSearchSyntax: 'text', referenceWorkbenchSearchSyntax: 'text' }) }));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));
 await writeFile(join(vault, '.obsidian/app.json'), JSON.stringify({ showInlineTitle: false, propertiesInDocument: 'hidden', alwaysUpdateLinks: true }));
 await writeFile(join(profile, 'obsidian.json'), JSON.stringify({ vaults: { smoke: { path: vault, ts: Date.now(), open: true } } }));
@@ -247,6 +248,10 @@ try {
   await writeFile(join(artifacts, 'runtime.json'), JSON.stringify(runtime, null, 2));
   const trustButton = page.getByText('Trust author and enable plugins', { exact: true });
   await trustButton.click({ timeout: 15000 });
+  if (process.env.OBSIDIAN_SETTINGS_RECOVERY_ONLY === '1') {
+    const { verifySettingsRecovery } = await import('./settings-recovery-smoke.mjs');
+    await verifySettingsRecovery({ page, pluginID, pluginDirectory, artifacts, checks });
+  }
   await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 15, pluginID);
   await page.waitForTimeout(500);
   for (const candidate of context.pages()) if (candidate !== page) await candidate.close();
@@ -260,7 +265,11 @@ try {
     'Zotero Atomic Fusion: Descriptor tags: Find and replace in Zotero',
   ]);
   checks.push('The command palette registers the requested workbenches, note actions, global filters, and template variables.');
-  if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
+  if (process.env.OBSIDIAN_SETTINGS_RECOVERY_ONLY === '1') {
+    expect(errors).toEqual([]);
+    await writeFile(join(artifacts, 'settings-recovery-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
     const { verifyCitationPaths } = await import('./citation-paths-smoke.mjs');
     await verifyCitationPaths({ page, context, pluginID, vault, artifacts, checks });
     expect(errors).toEqual([]);

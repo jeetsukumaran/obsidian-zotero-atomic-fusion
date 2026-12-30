@@ -10,9 +10,11 @@ import { chooseNoteRecord } from './ui/note-command-picker';
 import { validateGlobalFilters } from './filters';
 import type { GlobalFilters } from './types';
 import { NoteOperationCancelled } from './note-errors';
-import { ButtonComponent, Modal, Notice, Plugin, TFile, requestUrl } from 'obsidian';
+import { ButtonComponent, Modal, Notice, Plugin, TFile, normalizePath, requestUrl } from 'obsidian';
 import { createAssetLoader } from './assets';
-import { defaultSettings, loadSettings } from './defaults';
+import { defaultSettings } from './defaults';
+import { loadPluginSettings } from './settings-recovery';
+import { recoverSettings } from './ui/settings-recovery-dialog';
 import { propertyErrorDecision } from './ui/property-error-dialog';
 import { AnnotationExporter } from './exporter';
 import { ObsidianStore } from './obsidian-store';
@@ -106,7 +108,9 @@ export default class AtomicFusionPlugin extends Plugin {
     this.active = true;
     this.register(() => { this.active = false; this.backend.reset(); this.snapshotProgress.dispose(); });
     this.register(() => this.imageActions.dispose());
-    this.settings = loadSettings(await this.loadData() as Partial<Settings> | null);
+    const directory = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+    this.settings = await loadPluginSettings(this.app.vault.adapter, normalizePath(`${directory}/data.json`),
+      (error, reset) => recoverSettings(this.app, error, reset));
     const exportDirectory: unknown = this.app.loadLocalStorage(EXPORT_DIRECTORY_KEY);
     if (typeof exportDirectory === 'string') this.exportDirectory = exportDirectory;
     const device: unknown = this.app.loadLocalStorage(DEVICE_KEY);
