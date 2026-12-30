@@ -211,9 +211,9 @@ export class ReferenceOperations {
         const endpoint = snapshot.settings.endpoint;
         const activeWriter = this.writer(endpoint), deleting = operation.kind === 'delete';
         await reviewOperation(this.owner.app, {
-          title: deleting ? 'Delete references in Zotero' : 'Review Zotero reference Zotero descriptor tag changes', summary: `${contexts.length} ${contexts.length === 1 ? 'reference' : 'references'} · ${scope}`,
-          description: deleting ? 'Permanently delete these references and all their child notes, attachments, and annotations from Zotero. Managed attachment files are also removed. Items are not moved to the trash. Generated Obsidian notes are kept.' : 'Review reference Zotero descriptor tags before and after this change. Annotation Zotero descriptor tags are kept.',
-          confirmLabel: deleting ? 'Permanently delete' : 'Apply Zotero descriptor tag changes', destructive: deleting,
+          title: deleting ? 'Delete references in Zotero' : 'Review Zotero reference descriptor tag changes', summary: `${contexts.length} ${contexts.length === 1 ? 'reference' : 'references'} · ${scope}`,
+          description: deleting ? 'Permanently delete these references and all their child notes, attachments, and annotations from Zotero. Managed attachment files are also removed. Items are not moved to the trash. Generated Obsidian notes are kept.' : 'Review reference descriptor tags before and after this change. Annotation descriptor tags are kept.',
+          confirmLabel: deleting ? 'Permanently delete' : 'Apply descriptor tag changes', destructive: deleting,
           prepare: async (signal, progress) => referenceReview(await activeWriter.review(contexts, operation, signal,
             (done, total) => progress(`Reading references: ${done} of ${total}…`)), scope),
           apply: async (review, signal, progress) => {

@@ -44,7 +44,7 @@ function action(parent: HTMLElement, title: string, run: () => void | Promise<vo
   new ButtonComponent(parent).setButtonText(title).setDisabled(disabled).onClick(() => { void run(); });
 }
 function zoteroDescriptorTags(parent: HTMLElement, text: string): void {
-  renderZoteroDescriptorTagText(previewField(previewFields(parent), 'Zotero descriptor tags', ''), text || '—');
+  renderZoteroDescriptorTagText(previewField(previewFields(parent), 'Descriptor tags', ''), text || '—');
 }
 function allFields(parent: HTMLElement, row: WorkbenchRow | undefined, render: RenderField): void {
   const details = parent.createEl('details', { cls: 'zaf-preview-section zaf-preview-all-fields' });
@@ -130,7 +130,7 @@ export function recordPreview(container: HTMLElement, context: NoteLinkContext, 
 
 /** Zotero descriptor tags use name and library identity, with navigation to all associated References. */
 export function zoteroDescriptorTagPreview(container: HTMLElement, row: ZoteroDescriptorTagRow, owner: AtomicFusionPlugin, snapshot: WorkbenchSnapshot): void {
-  const card = previewCard(container, 'Zotero descriptor tag', row.name, true);
+  const card = previewCard(container, 'Descriptor tag', row.name, true);
   const fields = previewFields(card);
   previewField(fields, 'Library', row.library);
   previewField(fields, 'Library ID', [...new Set(row.members.map(member => libraryKey(member.library, '').slice(0, -1)))].join(', '));
@@ -141,10 +141,10 @@ export function zoteroDescriptorTagPreview(container: HTMLElement, row: ZoteroDe
   action(previewActions(card, 'Zotero'), 'Open References in Zotero', () => owner.openZoteroTargets(references, 'references'), !references.length);
   action(previewActions(card, 'Obsidian'), 'Open citation notes', () => owner.referenceOperations.openCitationNotes(references), !references.length);
   action(previewActions(card, 'Workbenches'), 'Show Reference workbench', () => owner.openWorkbench({ pool: row.owners }, 'tab', 'references'), !references.length);
-  const counts = previewFields(previewSection(container, 'Zotero descriptor tag assignments'));
+  const counts = previewFields(previewSection(container, 'Descriptor tag assignments'));
   for (const kind of Object.keys(RECORD_WORKBENCH_DEFINITIONS) as WorkbenchKind[]) previewField(counts, RECORD_WORKBENCH_DEFINITIONS[kind].title, String(row.counts[kind]));
   if (row.members.length > 1 || row.members[0]?.name !== row.name) {
-    const members = previewSection(container, 'Zotero descriptor tags').createEl('ul', { cls: 'zaf-zotero-descriptor-tag-preview-members' });
+    const members = previewSection(container, 'Descriptor tags').createEl('ul', { cls: 'zaf-zotero-descriptor-tag-preview-members' });
     for (const member of row.members) {
       const item = members.createEl('li'); item.append(colorSwatch(member.color));
       renderZoteroDescriptorTagText(item.createSpan({ cls: 'zaf-zotero-descriptor-tag-preview-name' }), member.name);

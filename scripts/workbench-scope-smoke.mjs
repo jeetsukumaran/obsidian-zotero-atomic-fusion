@@ -30,7 +30,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     const view = page.locator('.zaf-workbench:visible').last();
     const sidebar = view.getByRole('navigation', { name: 'Zotero scope filters' });
     const section = title => sidebar.locator('details').filter({ has: page.locator(':scope > summary').getByText(title, { exact: true }) });
-    const sources = section('Zotero descriptor tag sources'), scope = section('Filter scope');
+    const sources = section('Descriptor tag sources'), scope = section('Filter scope');
     const count = async expected => {
       await expect(view.locator('.zaf-workbench-status')).toContainText(`${expected} filtered`);
       await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
@@ -44,9 +44,9 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     await view.getByLabel('Search Zotero', { exact: true }).fill(''); await count(counts[kind]);
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name').getByText('<b>literal</b>', { exact: true })).toHaveCount(1);
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name b')).toHaveCount(0);
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('cncpt > ppl');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('cncpt > ppl');
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText([concept]);
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/^theory$/');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('/^theory$/');
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(['theory']);
     await condition(sidebar, 'theory', 'include'); await count(theoryCounts[kind]);
     await scope.getByRole('checkbox', { name: 'Annotations', exact: true }).uncheck(); await count(0);
@@ -54,7 +54,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     await sources.getByRole('checkbox', { name: 'Annotations', exact: true }).uncheck(); await count(theoryCounts[kind]);
     await expect(sidebar.getByLabel('Condition for theory', { exact: true })).toHaveAttribute('data-condition', 'include');
     await sources.getByRole('checkbox', { name: 'Annotations', exact: true }).check();
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('');
     await condition(sidebar, 'review-note', 'exclude'); await count(0);
     await condition(sidebar, 'review-note', 'neutral'); await count(theoryCounts[kind]);
     await condition(sidebar, 'theory', 'neutral'); await count(counts[kind]);
@@ -65,7 +65,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     await condition(sidebar, 'group-only', 'require'); await count(0);
     await condition(sidebar, 'group-only', 'neutral'); await count(kind === 'references' ? 1 : 0);
     await condition(sidebar, '__proto__', 'include'); await count(kind === 'references' ? 1 : 0);
-    await sidebar.getByRole('button', { name: 'Clear Zotero descriptor tag conditions', exact: true }).click(); await count(counts[kind]);
+    await sidebar.getByRole('button', { name: 'Clear descriptor tag conditions', exact: true }).click(); await count(counts[kind]);
     await expect(sidebar.getByRole('checkbox', { name: 'All libraries', exact: true })).toHaveCount(0);
     await sidebar.getByRole('checkbox', { name: 'My library', exact: true }).uncheck();
     await sidebar.getByRole('checkbox', { name: /Multihierarchical/ }).uncheck(); await count(0);
@@ -86,10 +86,10 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     await count(theoryCounts[kind]);
     await expect(sidebar.getByLabel('Condition for theory', { exact: true })).toHaveAttribute('data-condition', 'require');
     await view.getByRole('button', { name: 'Refresh', exact: true }).click(); await count(theoryCounts[kind]);
-    await sidebar.getByRole('button', { name: 'Clear Zotero descriptor tag conditions', exact: true }).click(); await count(counts[kind]);
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/[/');
+    await sidebar.getByRole('button', { name: 'Clear descriptor tag conditions', exact: true }).click(); await count(counts[kind]);
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('/[/');
     await expect(sidebar.locator('.zaf-sidebar-hint.is-error')).toBeVisible(); await count(counts[kind]);
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('');
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveCount(7);
     await expect(sidebar.locator('.zaf-sidebar-hint.is-error')).toHaveCount(0);
     await expect(sidebar.locator('select, input[type=radio]')).toHaveCount(0);
@@ -151,7 +151,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
   await expect.poll(() => pane.evaluate(element => element.getBoundingClientRect().width)).toBe(260);
   await condition(detached, 'theory', 'include');
   await expect(detached.locator('.zaf-workbench-status')).toContainText('1 filtered');
-  await detached.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/^Concept/');
+  await detached.getByLabel('Find descriptor tags', { exact: true }).fill('/^Concept/');
   await expect(detached.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(['theory', concept]);
   await detached.locator('.zaf-sidebar-section').filter({ has: popout.locator(':scope > summary').getByText('Collections', { exact: true }) }).locator(':scope > summary').click();
   await detached.getByLabel('Condition for theory', { exact: true }).scrollIntoViewIfNeeded();
@@ -161,7 +161,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
   })));
   expect(alignment.every(row => Math.abs(row.width - 16) < 1 && row.x === alignment[0].x)).toBe(true);
   await popout.screenshot({ path: join(artifacts, 'scope-popout.png') });
-  await detached.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
+  await detached.getByLabel('Find descriptor tags', { exact: true }).fill('');
   await condition(detached, 'group-only', 'exclude');
   const reverse = detached.getByLabel('Condition for group-only', { exact: true });
   await reverse.click({ modifiers: ['Shift'] }); await expect(reverse).toHaveAttribute('data-condition', 'require');

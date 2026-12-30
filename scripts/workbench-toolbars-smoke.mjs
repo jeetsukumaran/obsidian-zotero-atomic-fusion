@@ -63,8 +63,8 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
       .map(child => child.getAttribute('aria-label') ?? child.textContent));
     const settingsIndex = order.indexOf('Search settings');
     if (kind === 'zoteroDescriptorTags') {
-      expect(order.slice(0, 4)).toEqual(['Search mode', 'Zotero descriptor tag assignment types', 'Search help', 'Search Zotero']);
-      expect(order.slice(settingsIndex + 1)).toEqual(['Group Zotero descriptor tags', 'Conflate Zotero descriptor tags']);
+      expect(order.slice(0, 4)).toEqual(['Search mode', 'Descriptor tag assignment types', 'Search help', 'Search Zotero']);
+      expect(order.slice(settingsIndex + 1)).toEqual(['Group descriptor tags', 'Conflate descriptor tags']);
     } else if (kind !== 'references') {
       expect(order.slice(0, 3)).toEqual(['Search mode', 'Search help', 'Search Zotero']);
       expect(order[settingsIndex + 1]).toBe(`Group ${kind === 'comments' ? 'child notes' : kind}`);
@@ -94,8 +94,8 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
     const dialog = page.locator('.zaf-search-settings:visible');
     await expect(dialog).toBeVisible();
     if (kind === 'zoteroDescriptorTags') {
-      await dialog.getByLabel('Zotero descriptor tag assignment types', { exact: true }).selectOption('manual');
-      await expect(top.getByLabel('Zotero descriptor tag assignment types', { exact: true })).toHaveValue('manual');
+      await dialog.getByLabel('Descriptor tag assignment types', { exact: true }).selectOption('manual');
+      await expect(top.getByLabel('Descriptor tag assignment types', { exact: true })).toHaveValue('manual');
     }
     await dialog.getByRole('button', { name: 'Done', exact: true }).click();
     await top.getByRole('button', { name: 'Clear filters', exact: true }).click(); await ready();

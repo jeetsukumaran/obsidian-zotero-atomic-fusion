@@ -31,7 +31,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
   const plan = async (draft = read()): Promise<MetadataNotePlan> => {
     await ctx.previews.ensure(kind);
     const node = ctx.previews.metadataNode(kind);
-    if (!node) throw new Error(`No ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'} are available in the loaded library.`);
+    if (!node) throw new Error(`No ${kind === 'descriptor' ? 'descriptor tags' : 'collections'} are available in the loaded library.`);
     const cacheKey = JSON.stringify([draft, ctx.owner.settings.maxFilenameLength]);
     if (lastNode !== node || lastKey !== cacheKey || !lastPlan) {
       lastNode = node; lastKey = cacheKey;
@@ -87,7 +87,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
               fields.empty();
               if (field !== 'body' && draft[`${field}Expression`].mode === 'regex') {
                 const expression = draft[`${field}Expression`];
-                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'descriptor' ? 'zoteroDescriptorTag.name (the raw Zotero descriptor tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
+                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'descriptor' ? 'zoteroDescriptorTag.name (the raw descriptor tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
                 textField(fields, 'Regex pattern', expression.pattern, value => { expression.pattern = value; change(); }, 'JavaScript regular expression without / delimiters. Use ^ and $ to match the entire input.', 3);
                 textField(fields, 'Replacement', expression.replacement, value => { expression.replacement = value; change(); }, 'Use $1, $2, $<name>, $& or $$ for a literal $. Empty replacement removes the match.', 3);
                 textField(fields, 'Regex flags', expression.flags, value => { expression.flags = value; change(); }, 'For example, i ignores case; g replaces every match.');
@@ -117,7 +117,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       return binding.dispose;
     },
   });
-  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes', desc: `Create Obsidian notes for ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'}.`, items: [
+  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes', desc: `Create Obsidian notes for ${kind === 'descriptor' ? 'descriptor tags' : 'collections'}.`, items: [
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
     { type: 'group', heading: 'Filters', items: [

@@ -70,15 +70,15 @@ export class RecordEditorData {
           selected.push(item);
         }
         if (includeZoteroDescriptorTags) {
-          progress('Loading Zotero descriptor tag names…');
+          progress('Loading descriptor tag names…');
           const response = await this.client.read(`${this.prefix(library)}/tags?format=json`, signal, progress);
-          if (response.status !== 200) throw new Error(`Cannot load Zotero descriptor tags (HTTP ${response.status}).`);
+          if (response.status !== 200) throw new Error(`Cannot load descriptor tags (HTTP ${response.status}).`);
           const zoteroDescriptorTags: unknown = JSON.parse(response.text);
-          if (!Array.isArray(zoteroDescriptorTags) || zoteroDescriptorTags.some(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string')) throw new Error('Zotero returned an invalid Zotero descriptor tag list.');
+          if (!Array.isArray(zoteroDescriptorTags) || zoteroDescriptorTags.some(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string')) throw new Error('Zotero returned an invalid descriptor tag list.');
           const total = responseHeader(response, 'Total-Results');
-          if (total && Number(total) !== zoteroDescriptorTags.length) throw new Error('Zotero returned an incomplete Zotero descriptor tag list.');
+          if (total && Number(total) !== zoteroDescriptorTags.length) throw new Error('Zotero returned an incomplete descriptor tag list.');
           for (const zoteroDescriptorTag of zoteroDescriptorTags as unknown[]) {
-            if (!isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string') throw new Error('Zotero returned an invalid Zotero descriptor tag list.');
+            if (!isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string') throw new Error('Zotero returned an invalid descriptor tag list.');
             names.add(zoteroDescriptorTag.tag);
           }
         }
@@ -94,7 +94,7 @@ export class RecordEditorData {
       await this.connect(signal, progress);
       const items: ZoteroDescriptorTaggedItem[] = [];
       for (const library of this.libraries(selected)) {
-        progress('Finding items with this Zotero descriptor tag…');
+        progress('Finding items with this descriptor tag…');
         const query = new URLSearchParams({ format: 'keys' });
         // The API treats || as OR and cannot escape it; exact-match those rare names after reading.
         if (!name.includes('||') && !name.startsWith('\\-')) query.set('tag', name.startsWith('-') ? `\\${name}` : name);

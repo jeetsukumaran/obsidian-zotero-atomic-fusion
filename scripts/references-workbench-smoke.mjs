@@ -189,8 +189,8 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Sources/Notes/') && file.name.startsWith('@')).length)).toBe(2);
   checks.push('Opening missing citation notes prompts for creation and preserves existing bodies; explicit generation creates missing notes and regenerates existing notes without another save prompt.');
 
-  await action('Edit Zotero descriptor tags…', 'Zotero');
-  await modal.getByLabel('New Zotero descriptor tag name').fill('reviewed-reference');
+  await action('Edit descriptor tags…', 'Zotero');
+  await modal.getByLabel('New descriptor tag name').fill('reviewed-reference');
   await modal.getByRole('button', { name: 'Create and assign', exact: true }).click();
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
   await expect(modal.getByRole('button', { name: 'Apply changes', exact: true })).toBeEnabled();
@@ -202,14 +202,14 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
   await expect(status).toContainText('2 filtered');
   expect(mutations.filter(mutation => mutation.method === 'POST').map(mutation => mutation.key).sort()).toEqual(['NOANNOT1', 'PARENT01']);
   expect(records.find(record => record.key === 'ANNOT001').data.tags).toEqual([{ tag: 'theory' }]);
-  await action('Edit Zotero descriptor tags…', 'Zotero');
-  await modal.getByRole('list', { name: 'Assigned Zotero descriptor tag list', exact: true }).getByRole('button', { name: 'reviewed-reference', exact: true }).dblclick();
+  await action('Edit descriptor tags…', 'Zotero');
+  await modal.getByRole('list', { name: 'Assigned descriptor tag list', exact: true }).getByRole('button', { name: 'reviewed-reference', exact: true }).dblclick();
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
   await modal.getByRole('button', { name: 'Apply changes', exact: true }).click();
   await expect(modal).toContainText('2 changed');
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(status).toContainText('2 filtered');
-  checks.push('Zotero descriptor tag review and results apply additions/removals to reference records and preserve annotation Zotero descriptor tags.');
+  checks.push('Descriptor tag review and results apply additions/removals to reference records and preserve annotation descriptor tags.');
   await verifyReferenceTitles({ page, pluginID, artifacts, checks, records, mutations });
 
   await search.fill('lewis'); await expect(status).toContainText('1 filtered');

@@ -79,7 +79,7 @@ export async function verifyReferenceTitles({ page, pluginID, artifacts, checks,
   const section = await menu('Edit title…').evaluate(element => [...element.closest('.menu').querySelectorAll('.menu-item')].map(item => item.textContent.trim()));
   const editIndex = section.indexOf('Edit title…');
   expect(section.slice(editIndex - 1, editIndex + 3)).toEqual([
-    'Edit Zotero descriptor tags…', 'Edit title…', 'Set title casing: sentence case', 'Open annotations in Zotero',
+    'Edit descriptor tags…', 'Edit title…', 'Set title casing: sentence case', 'Open annotations in Zotero',
   ]);
   await page.screenshot({ path: join(artifacts, 'reference-title-menu.png') });
   await menu('Edit title…').click();

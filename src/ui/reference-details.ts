@@ -98,7 +98,7 @@ export class ReferenceDetails {
       const ids = records[kind], shown = ids.filter(id => this.matchesChild({ id }));
       const title = WORKBENCH_DEFINITIONS[kind].title.toLowerCase();
       return { kind, shown: shown.length, available: ids.length,
-        emptyMessage: ids.length ? `No ${title} match the sidebar Zotero descriptor tag filters (${ids.length} available). Change the Zotero descriptor tag conditions or Filter scope to show them.`
+        emptyMessage: ids.length ? `No ${title} match the sidebar descriptor tag filters (${ids.length} available). Change the descriptor tag conditions or Filter scope to show them.`
           : `No ${title} available for this Reference.`,
         load: () => this.project(id, kind, shown) };
     });

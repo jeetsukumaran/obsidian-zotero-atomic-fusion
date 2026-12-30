@@ -99,7 +99,7 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
   await verifyZoteroDescriptorTag(name); await name.click();
   await verifyZoteroDescriptorTag(view.locator('.zaf-zotero-descriptor-tag-preview-name'));
   await view.screenshot({ path: join(artifacts, 'syntax-colored-tags.png') });
-  checks.push('Zotero descriptor tag names retain literal markup and intact Unicode/emoji in sidebars, record columns, the Zotero descriptor tags table, and Zotero descriptor tag previews; all four character classes have distinct colors in both themes.');
+  checks.push('Descriptor tag names retain literal markup and intact Unicode/emoji in sidebars, record columns, the descriptor tags table, and descriptor tag previews; all four character classes have distinct colors in both themes.');
 
   for (let index = 2; index <= 80; index++) records.push({ key: `NOTE${String(index).padStart(4, '0')}`, version: 1, library,
     data: { itemType: 'note', parentItem: 'PARENT01', note: `<p>Note ${index}</p><p>Full content in the second paragraph.</p>`, tags: [] } });
@@ -151,7 +151,7 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
   }).toEqual([32]);
   await verifyZoteroDescriptorTag(popupView.locator('.zaf-zotero-descriptor-tag-name').filter({ hasText: tag }));
   await popupView.screenshot({ path: join(artifacts, 'compact-child-notes-popout.png') });
-  checks.push('Native Obsidian windows support compact rows and syntax-colored Zotero descriptor tag names.');
+  checks.push('Native Obsidian windows support compact rows and syntax-colored descriptor tag names.');
   await page.evaluate(() => {
     for (const leaf of window.app.workspace.getLeavesOfType('zotero-atomic-fusion-comment-workbench')) if (leaf.view.containerEl.ownerDocument !== document) leaf.detach();
   });

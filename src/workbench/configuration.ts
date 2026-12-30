@@ -37,5 +37,5 @@ export const RECORD_WORKBENCH_DEFINITIONS = {
   annotations: { title: 'Annotations', noun: 'annotation', icon: 'highlighter', view: 'zotero-atomic-fusion-annotation-workbench' },
 } as const;
 export const WORKBENCH_DEFINITIONS = { ...RECORD_WORKBENCH_DEFINITIONS,
-  zoteroDescriptorTags: { title: 'Zotero descriptor tags', noun: 'Zotero descriptor tag', icon: 'tags', view: 'zotero-atomic-fusion-zotero-descriptor-tags-workbench' },
+  zoteroDescriptorTags: { title: 'Descriptor tags', noun: 'descriptor tag', icon: 'tags', view: 'zotero-atomic-fusion-zotero-descriptor-tags-workbench' },
 } as const;

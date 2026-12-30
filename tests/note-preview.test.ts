@@ -84,7 +84,7 @@ describe('live library note preview session', () => {
     const state = setup(false), { previews } = state;
     state.load.mockRejectedValue(new Error('Offline'));
     previews.setCustomText('descriptor', ' ');
-    await expect(previews.scope('descriptor')).rejects.toThrow('Enter a custom Zotero descriptor tag name');
+    await expect(previews.scope('descriptor')).rejects.toThrow('Enter a custom descriptor tag name');
     previews.setCustomText('descriptor', 'example');
     await expect(noteOperationPreview(state.owner, state.settings, 'descriptor', previews)).rejects.toThrow('Choose a library record');
     const relation = state.settings.noteRelationships.find(row => row.origin === 'descriptor')!;

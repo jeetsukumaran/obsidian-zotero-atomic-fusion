@@ -144,7 +144,7 @@ export class ZoteroClient {
     const library = { type: this.settings.libraryType, id: Number(this.settings.libraryID) };
     if (response.status === 404) return [{ library, ...(Object.keys(response.headers).some(key => key.toLowerCase() === 'zotero-server-id') ? { colors: [] } : {}) }];
     const data: unknown = JSON.parse(response.text);
-    if (!isObject(data)) throw new Error('Zotero returned invalid Zotero descriptor tag color settings.');
+    if (!isObject(data)) throw new Error('Zotero returned invalid descriptor tag color settings.');
     return [{ library, colors: parseZoteroDescriptorTagColors(data.value) }];
   }
 

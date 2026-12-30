@@ -46,7 +46,7 @@ export class ZoteroDescriptorTagDetails {
       const available = zoteroDescriptorTag.availableRecords[kind].length, title = RECORD_WORKBENCH_DEFINITIONS[kind].title.toLowerCase();
       return { kind, shown: ids.length, available,
         emptyMessage: available ? `No ${title} match the ${filters} (${available} available). Change these filters to show them.`
-          : `No ${title} assigned to this Zotero descriptor tag.`,
+          : `No ${title} assigned to this descriptor tag.`,
         load: () => zoteroDescriptorTagRecordTable(snapshot, kind, ids, templates) };
     });
     this.tabs = new RecordTabs(content, definitions, zoteroDescriptorTag.id, states, owner, snapshot, heightChanged, changed, preview);

@@ -55,6 +55,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     for (const field of ['Inclusion filters', 'Exclusion filters']) await expect(row(field)).toBeVisible();
     await expect(row('Preview input')).toHaveCount(1);
+    await expect(row('Generation check').locator('[aria-label="Generation check result"]')).toBeHidden();
     await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
     const relationships = ui.getByRole('table', { name: 'Links and related notes', exact: true });
     await expect(relationships).toBeVisible();
@@ -62,6 +63,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(ui.getByRole('button', { name: 'Use classifier preset', exact: true })).toHaveCount(0);
     await ui.evaluate(() => document.fonts.ready);
     await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeEnabled();
+    await expect(row('Preview input').locator('.zaf-preview-input-label')).toHaveText('Active input');
+    await expect(row('Preview input').locator('.zaf-preview-input-summary')).toHaveClass(/is-selected/);
     await expect(row('Preview input').getByRole('status')).not.toContainText('My library');
     const picker = await openPreviewPicker(ui);
     expect(await picker.locator('.suggestion-item').allTextContents()).not.toEqual(expect.arrayContaining([expect.stringContaining('My library')]));
@@ -148,7 +151,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
   await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('descriptor').length, pluginID)).toBeLessThan(2400);
   await selectPreview(ui, selectedBeforeSearch);
-  checks.push('The shared fuzzy picker searches more than 2400 Zotero descriptor tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and retains the selected preview.');
+  checks.push('The shared fuzzy picker searches more than 2400 descriptor tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and retains the selected preview.');
   for (const [kind, name, text, title, path] of [
     ['descriptor', 'Descriptor tag notes', 'Custom research topic', 'Custom research topic', 'Sources/Descriptors/Custom research topic.md'],
     ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
@@ -157,8 +160,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     const original = await row('Preview input').getByRole('status').innerText();
     const customButton = ui.getByRole('button', { name: 'Custom text…', exact: true });
     await customButton.click();
-    const custom = ui.getByRole('textbox', { name: kind === 'descriptor' ? 'Custom Zotero descriptor tag text' : 'Custom collection path', exact: true });
+    const custom = ui.getByRole('textbox', { name: kind === 'descriptor' ? 'Custom descriptor tag text' : 'Custom collection path', exact: true });
     await expect(custom).toBeFocused();
+    await expect(custom).toHaveClass(/is-selected/);
+    await expect(row('Generation check').locator('[aria-label="Generation check result"]')).toBeHidden();
     await expect(row('Filename template')).toContainText('Enter a custom');
     await expect(row('Generation check').getByRole('button', { name: 'Check selected input', exact: true })).toBeDisabled();
     await custom.fill(text);
@@ -210,7 +215,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await saved()).toEqual(beforeCustom);
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('Custom Zotero descriptor tag/Collection text feeds shared field, editor, property and complete-note previews; selection survives navigation without saving settings or writing notes, fits narrow windows, and real-record-only checks remain explicit.');
+  checks.push('Custom descriptor tag/Collection text feeds shared field, editor, property and complete-note previews; selection survives navigation without saving settings or writing notes, fits narrow windows, and real-record-only checks remain explicit.');
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
     Object.assign(plugin.settings.descriptorNotes, {
@@ -224,7 +229,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   }, pluginID);
   await home(); await row('Descriptor tag notes').click();
   await ui.getByRole('button', { name: 'Custom text…', exact: true }).click();
-  await ui.getByRole('textbox', { name: 'Custom Zotero descriptor tag text', exact: true }).fill('~Concept > imagined islands : predicts');
+  await ui.getByRole('textbox', { name: 'Custom descriptor tag text', exact: true }).fill('~Concept > imagined islands : predicts');
   await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/imagined islands.md');
   await selectPreview(ui, '~Concept > islands : supports');
   await expect(row('Base directory').getByLabel('Base directory result')).toHaveText('Classifiers');
@@ -268,7 +273,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.setViewportSize({ width: 1300, height: 1000 });
   await selectPreview(ui, '~Concept > islands : supports');
-  checks.push('Zotero descriptor tag templates create hierarchical paths, preserve alias append policies, and render real filename previews in a narrow dialog.');
+  checks.push('Descriptor tag templates create hierarchical paths, preserve alias append policies, and render real filename previews in a narrow dialog.');
 
   await home(); await row('Collection notes').click();
   await selectPreview(ui, 'Ecology/Island biogeography');
@@ -361,7 +366,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('[[Classifiers/Concept/islands]]');
   expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'reference-descriptor-notes': ['[[Classifiers/Concept/islands]]'] });
   await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Concept > islands : supports]]');
-  await expect(editor().getByLabel('Example Zotero descriptor tag name', { exact: true })).toHaveCount(0);
+  await expect(editor().getByLabel('Example descriptor tag name', { exact: true })).toHaveCount(0);
   await selectPreview(editor(), 'Species richness across islands');
   await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('has no matching destination');
   await selectPreview(editor(), 'Diversity depends on isolation.');
@@ -416,7 +421,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     .toContain('~Concept > excluded-topic : omits');
   expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-annotations']).toContain('[[Annotations/ANNOT001|~Concept > islands : supports]]');
   expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation').createDestination).toBe(true);
-  checks.push('Per-operation overrides create Annotation and admitted Descriptor notes only; excluded and non-included raw Zotero descriptor tags remain in the catalog but create no note or link. zoteroDescriptorTag.name labels backlinks and defaults remain unchanged.');
+  checks.push('Per-operation overrides create Annotation and admitted Descriptor notes only; excluded and non-included raw descriptor tags remain in the catalog but create no note or link. zoteroDescriptorTag.name labels backlinks and defaults remain unchanged.');
 
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
@@ -431,7 +436,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect.poll(() => exists('Sources/Notes/lovelace2024/@lovelace2024.md')).toBe(true);
   expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-citations']).toContain('[[Sources/Notes/lovelace2024/@lovelace2024]]');
   expect(await exists('Sources/Collections/Island biogeography.md')).toBe(false);
-  checks.push('Starting from a Descriptor note creates and cross-links its Citation note when the direct Zotero descriptor tag → Citation option is enabled.');
+  checks.push('Starting from a Descriptor note creates and cross-links its Citation note when the direct descriptor tag → Citation option is enabled.');
 
   const attachment = records.find(record => record.key === 'ATTACH01');
   attachment.data.tags = [{ tag: '~Method > attachment-only : documents' }];
@@ -447,7 +452,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const workbench = page.locator('.zaf-workbench:visible').last();
   const selectedAttachment = workbench.locator('.tabulator-row').filter({ hasText: 'Article PDF' });
   await selectedAttachment.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
-  const attachmentAction = page.locator('.menu-item:visible').filter({ has: page.getByText('Create notes for attachment Zotero descriptor tags', { exact: true }) });
+  const attachmentAction = page.locator('.menu-item:visible').filter({ has: page.getByText('Create notes for attachment descriptor tags', { exact: true }) });
   await expect(attachmentAction).toBeVisible();
   await expect(page.locator('.menu-item:visible').filter({ has: page.getByText('Create and link descriptor notes', { exact: true }) })).toHaveCount(0);
   await page.screenshot({ path: join(artifacts, 'attachment-tag-note-action.png') });
@@ -462,7 +467,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect.poll(() => exists('Classifiers/Method/attachment-only.md')).toBe(true);
   expect(await exists('Classifiers/Method/unselected-attachment.md')).toBe(false);
   expect((await frontmatter('Classifiers/Method/attachment-only.md'))['reference-citations']).toContain('[[Sources/Notes/lovelace2024/@lovelace2024]]');
-  checks.push('The Attachment action creates only Zotero descriptor tags directly assigned to selected attachments, uses Zotero descriptor tag relationship controls, and links their owning Citation notes without an Attachment note type.');
+  checks.push('The Attachment action creates only descriptor tags directly assigned to selected attachments, uses descriptor tag relationship controls, and links their owning Citation notes without an Attachment note type.');
 
   const collectionButton = workbench.locator('.zaf-collection-option[data-key$=":COLLECT2"]');
   await collectionButton.click({ button: 'right' });

@@ -15,7 +15,7 @@ function cells(context: ReferenceContext): ReviewCell[] {
 
 export function referenceReview(review: WriteReview<ReferenceContext>, scope: string): PreparedReview<WriteReview<ReferenceContext>> {
   return { value: review, summary: `${review.items.length} ${review.items.length === 1 ? 'reference' : 'references'} · ${scope}`,
-    columns: review.operation.kind === 'delete' ? columns : [...columns.map(column => ({ ...column, width: column.width * 0.75 })), { label: 'Zotero descriptor tags', width: 25 }],
+    columns: review.operation.kind === 'delete' ? columns : [...columns.map(column => ({ ...column, width: column.width * 0.75 })), { label: 'Descriptor tags', width: 25 }],
     rows: review.items.map(({ context }) => {
       const record = context.raw.reference;
       const row = cells(context);

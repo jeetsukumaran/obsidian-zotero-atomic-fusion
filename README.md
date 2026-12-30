@@ -106,14 +106,14 @@ Turn the concepts you highlighted and assigned Zotero descriptor tags in Zotero 
 
 ![Filter annotations and generate linked notes in Obsidian](docs/assets/annotation-to-notes.gif)
 
-### Zotero descriptor tags
+### Descriptor tags
 
 Resurface material by concept or category, and manage the names that organize your library.
 
 - See assignment counts and expand a Zotero descriptor tag into References, Child notes, Attachments, and Annotations tabs.
 - Group Zotero descriptor tags by name components or combine names virtually without changing Zotero; preview library-wide renames, find-and-replace operations, deletions, and color changes.
 
-![Zotero descriptor tags workbench with assignment counts and expanded annotations](docs/assets/zotero-descriptor-tags.png)
+![Descriptor tags workbench with assignment counts and expanded annotations](docs/assets/zotero-descriptor-tags.png)
 
 Each record tab shows **shown/available** counts. All tabs remain visible, while
 only the selected tab prepares and displays its records. A new expansion selects the first tab
@@ -160,7 +160,7 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 
 1. In Zotero, highlight a few passages around a concept and give those annotations a shared Zotero descriptor tag.
 2. In Obsidian, run **Zotero Atomic Fusion: References: Open workbench** from the command palette. Choose a collection or search for a paper; expand a Reference to inspect related records.
-3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Zotero descriptor tag sources** and **Filter scope**, then mark your Zotero descriptor tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
+3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Descriptor tag sources** and **Filter scope**, then mark your Zotero descriptor tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 

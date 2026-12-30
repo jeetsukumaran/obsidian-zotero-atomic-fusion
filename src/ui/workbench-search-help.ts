@@ -19,11 +19,11 @@ export function renderSearchHelp(container: HTMLElement, options: SearchHelpOpti
   const child = annotations || comments || attachments;
   container.addClass('zaf-search-guide');
   container.createEl('p', { text: options.syntax === 'filters'
-    ? zoteroDescriptorTags ? 'Search Zotero descriptor tag names and metadata, or use fields such as references:>=3 and childNotes:>0. Counts use the current scope and virtual unions.'
-      : annotations ? 'Start with a word to find it in a highlight, comment, or Zotero descriptor tag. Add a field name to search something specific.'
+    ? zoteroDescriptorTags ? 'Search descriptor tag names and metadata, or use fields such as references:>=3 and childNotes:>0. Counts use the current scope and virtual unions.'
+      : annotations ? 'Start with a word to find it in a highlight, comment, or descriptor tag. Add a field name to search something specific.'
       : 'Start with a word to search item details and notes. Add a field name to search something specific.'
     : 'Enter words to find them together in your chosen search scope. Put a phrase in double quotes to keep its words together.' });
-  if (options.syntax === 'text') container.createEl('p', { text: zoteroDescriptorTags ? 'Search the displayed Zotero descriptor tag name, original names, library, color, group, and counts. All words must match the same Zotero descriptor tag row.' : options.target === 'custom'
+  if (options.syntax === 'text') container.createEl('p', { text: zoteroDescriptorTags ? 'Search the displayed descriptor tag name, original names, library, color, group, and counts. All words must match the same descriptor tag row.' : options.target === 'custom'
     ? 'This search uses your custom search fields and enabled display columns.'
     : options.target === 'items' ? `This search looks in the current ${comments ? 'child note' : 'attachment'}. All words must match the same item.`
     : options.target === 'annotations' ? 'This search looks in highlights and comments. All words must match the same annotation.'
@@ -38,17 +38,17 @@ export function renderSearchHelp(container: HTMLElement, options: SearchHelpOpti
     example(container, 'Find these words together as a phrase', '"natural selection"');
     container.createEl('p', { text: 'Choose Query filters before the search box to search specific fields or combine conditions.' });
   } else {
-    example(container, zoteroDescriptorTags ? 'Find a word in Zotero descriptor tag names or metadata' : annotations ? 'Find a word in a highlight, comment, or Zotero descriptor tag' : 'Find a word in item details, notes, or Zotero descriptor tags', 'ecology');
-    example(container, 'Find Zotero descriptor tags containing a phrase', '"Concept >"');
+    example(container, zoteroDescriptorTags ? 'Find a word in descriptor tag names or metadata' : annotations ? 'Find a word in a highlight, comment, or descriptor tag' : 'Find a word in item details, notes, or descriptor tags', 'ecology');
+    example(container, 'Find descriptor tags containing a phrase', '"Concept >"');
     if (zoteroDescriptorTags) {
-      example(container, 'Find Zotero descriptor tags assigned to at least three References', 'references:>=3');
-      example(container, 'Find Zotero descriptor tags used on Child notes and Attachments', 'childNotes:>0 attachments:>0');
-      example(container, 'Find an original Zotero descriptor tag within a virtual union', 'names:"Topic/A"');
-      example(container, 'Find colored Zotero descriptor tags in a library', '[color] library:"My library"');
+      example(container, 'Find descriptor tags assigned to at least three References', 'references:>=3');
+      example(container, 'Find descriptor tags used on Child notes and Attachments', 'childNotes:>0 attachments:>0');
+      example(container, 'Find an original descriptor tag within a virtual union', 'names:"Topic/A"');
+      example(container, 'Find colored descriptor tags in a library', '[color] library:"My library"');
     } else {
     example(container, annotations ? 'Find annotations from a particular author' : child ? 'Find rows belonging to a particular author' : 'Find an author', child ? 'reference:(author:Darwin)' : 'author:Darwin');
     example(container, annotations ? 'Find annotations on recent papers about ecology' : child ? 'Find rows from recent papers about ecology' : 'Find recent papers with ecology in the title', child ? 'reference:(title:ecology year:>=2020)' : 'title:ecology year:>=2020');
-    if (comments) example(container, 'Find a child note with a particular Zotero descriptor tag', 'comment:(text:selection zoteroDescriptorTag:definition)');
+    if (comments) example(container, 'Find a child note with a particular descriptor tag', 'comment:(text:selection zoteroDescriptorTag:definition)');
     else if (attachments) example(container, 'Find PDF attachments', 'attachment:(contentType:application/pdf)');
     else example(container, annotations ? 'Find a highlight with a particular comment' : 'Find items with a highlight and comment in the same annotation', 'annotation:(text:selection comment:definition)');
     if (comments || attachments) container.createEl('p', { text: `Queries on ${comments ? 'comment or note' : 'attachment'} fields stay bound to the displayed item, including inside reference:(...). Sibling items cannot satisfy those conditions.` });
@@ -57,7 +57,7 @@ export function renderSearchHelp(container: HTMLElement, options: SearchHelpOpti
     example(combine, 'Find either word', 'ecology OR evolution');
     example(combine, 'Find ecology but exclude marine', 'ecology -marine');
     example(combine, 'Find an exact phrase', '"natural selection"');
-    example(combine, zoteroDescriptorTags ? 'Require a color' : 'Require a Zotero descriptor tag', zoteroDescriptorTags ? '[color]' : '[zoteroDescriptorTag]');
+    example(combine, zoteroDescriptorTags ? 'Require a color' : 'Require a descriptor tag', zoteroDescriptorTags ? '[color]' : '[zoteroDescriptorTag]');
     combine.createEl('p', { text: 'Spaces mean both conditions must match. Parentheses keep conditions together. Capitalization and accents are ignored by default: cafe also finds Café.' });
     const fields = container.createEl('details'); fields.createEl('summary', { text: 'Find a searchable field' });
     fields.createEl('p', { text: 'Choose a name to put it in the search box, then enter the value to find. Names beginning with computed. are your custom search fields or display columns.' });

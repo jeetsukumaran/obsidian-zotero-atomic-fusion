@@ -59,7 +59,7 @@ export function editProperty(app: App, value: NotePropertyRule, save: (value: No
       let refresh = (): void => {};
       const change = (): void => { validate(); refresh(); };
       container.createEl('p', { text: namespace ? `Property names and values accept LiquidJS with ${namespace}.name${namespace === 'collection' ? ' and collection.fullPathName' : ''}, plus the standard note variables. Choose how to update existing properties.`
-        : 'Property names and values accept LiquidJS templates. For example, use List and {{ annotation.zoteroDescriptorTagsCombined.list }} to store annotation and reference Zotero descriptor tags after exclusions.' });
+        : 'Property names and values accept LiquidJS templates. For example, use List and {{ annotation.zoteroDescriptorTagsCombined.list }} to store annotation and reference descriptor tags after exclusions.' });
       const variables = container.createEl('p').createEl('a', { text: 'See available variables', href: '#' });
       variables.addEventListener('click', event => { event.preventDefault(); openTemplateFields(); });
       const nameField = container.createDiv(), typeField = container.createDiv(), valueField = container.createDiv(), policy = container.createDiv();

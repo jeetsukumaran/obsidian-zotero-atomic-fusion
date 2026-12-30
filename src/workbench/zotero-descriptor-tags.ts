@@ -117,7 +117,7 @@ export async function projectZoteroDescriptorTags(zoteroDescriptorTags: ZoteroDe
     options.signal?.throwIfAborted();
     if (!expression || !zoteroDescriptorTagExpressionActive(expression)) return rows.map(row => row.name);
     if (expression.mode === 'regex') {
-      if (!options.regex) throw new Error('Zotero descriptor tag regular expressions require a worker evaluator.');
+      if (!options.regex) throw new Error('Descriptor tag regular expressions require a worker evaluator.');
       return options.regex(rows.map(row => row.name), expression);
     }
     const values: string[] = [];
@@ -130,7 +130,7 @@ export async function projectZoteroDescriptorTags(zoteroDescriptorTags: ZoteroDe
   };
   const unions = new Map<string, { name: string; members: ZoteroDescriptorTagRecord[] }>();
   const names = settings.zoteroDescriptorTagWorkbenchColumns.map(column => column.name.trim().toLowerCase());
-  if (names.some(name => !name) || new Set(names).size !== names.length) throw new Error('Zotero descriptor tag column names must be nonempty and unique.');
+  if (names.some(name => !name) || new Set(names).size !== names.length) throw new Error('Descriptor tag column names must be nonempty and unique.');
   const conflated = zoteroDescriptorTagExpressionActive(options.conflate) ? await labels(zoteroDescriptorTags.map(zoteroDescriptorTag => combine([zoteroDescriptorTag], zoteroDescriptorTag.name, zoteroDescriptorTag.id)), options.conflate) : zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.name);
   for (const [index, zoteroDescriptorTag] of zoteroDescriptorTags.entries()) {
     options.signal?.throwIfAborted();

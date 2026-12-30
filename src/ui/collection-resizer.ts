@@ -62,7 +62,7 @@ export function collectionResizer(pane: HTMLElement, divider: HTMLElement, grid:
   divider.addEventListener('pointerdown', down); divider.addEventListener('pointermove', move);
   divider.addEventListener('lostpointercapture', stop); divider.addEventListener('keydown', key);
   divider.addEventListener('dblclick', reset);
-  divider.title = 'Drag to resize. Double-click or press Enter to fit Zotero descriptor tag names automatically.';
+  divider.title = 'Drag to resize. Double-click or press Enter to fit descriptor tag names automatically.';
   const observer = new ResizeObserver(apply); observer.observe(body); apply();
   return { fit, refresh: apply, dispose: () => {
     observer.disconnect(); if (frame !== undefined) win.cancelAnimationFrame(frame);

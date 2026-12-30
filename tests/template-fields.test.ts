@@ -98,6 +98,6 @@ it('documents Zotero descriptor tags workbench expressions without requiring any
 it('documents metadata member context lists', () => {
   const fields = new Map(templateFields([]).map(field => [field.name, field]));
   for (const kind of ['references', 'annotations', 'comments', 'attachments']) expect(fields.get(`members.${kind}`)!.type).toBe('List');
-  expect(fields.get('members.references')!.description).toContain('directly assigned Zotero descriptor tags');
+  expect(fields.get('members.references')!.description).toContain('directly assigned descriptor tags');
   expect(fields.get('members.annotations')!.description).toContain('owned by contained References');
 });

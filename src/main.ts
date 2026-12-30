@@ -130,10 +130,10 @@ export default class AtomicFusionPlugin extends Plugin {
     for (const command of filterCommands(() => this.settings.globalFilters, settings => this.setGlobalFilters(settings))) {
       this.addCommand({ ...command, callback: () => { void command.callback().catch(error => this.report('Global filters', [errorMessage(error)])); } });
     }
-    for (const kind of ['descriptor', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: kind === 'descriptor' ? 'Zotero descriptor tags: Create descriptor note' : 'Collections: Create collection note', callback: () => {
+    for (const kind of ['descriptor', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: kind === 'descriptor' ? 'Descriptor tags: Create descriptor note' : 'Collections: Create collection note', callback: () => {
       void this.metadataNoteActions.choose(kind).catch(error => this.report('Create metadata note', [errorMessage(error)]));
     } });
-    this.addCommand({ id: 'find-and-replace-zotero-descriptor-tags', name: 'Zotero descriptor tags: Find and replace in Zotero', callback: () => this.zoteroDescriptorTagOperations.open() });
+    this.addCommand({ id: 'find-and-replace-zotero-descriptor-tags', name: 'Descriptor tags: Find and replace in Zotero', callback: () => this.zoteroDescriptorTagOperations.open() });
     this.registerView(TEMPLATE_FIELDS_VIEW, leaf => new TemplateFieldsView(leaf, () => this.templateContexts()));
     this.addCommand({ id: 'browse-template-fields', name: 'Templates: See variables', callback: () => { void this.openTemplateFields(); } });
     this.app.workspace.onLayoutReady(() => { if (this.active) void this.refreshLocation(); });
@@ -380,10 +380,10 @@ export default class AtomicFusionPlugin extends Plugin {
         const deleting = operation.kind === 'delete';
         await reviewOperation(this.app, {
           renderMarkdown: snapshot.settings.renderMarkdown,
-          title: deleting ? 'Delete annotations in Zotero' : 'Review Zotero descriptor tag changes',
+          title: deleting ? 'Delete annotations in Zotero' : 'Review descriptor tag changes',
           summary: `${targets.length} ${targets.length === 1 ? 'annotation' : 'annotations'} · ${presentation.targetLabel}`,
           description: deleting ? 'Deletion is permanent; annotations are not moved to the trash. References, PDFs, and generated notes are kept.' : 'Review the tags before and after this change. Other tags are kept.',
-          confirmLabel: deleting ? 'Permanently delete' : 'Apply Zotero descriptor tag changes', destructive: deleting,
+          confirmLabel: deleting ? 'Permanently delete' : 'Apply descriptor tag changes', destructive: deleting,
           prepare: async (signal, progress) => annotationReview(await activeWriter.review(targets, operation, signal,
             (done, total) => progress(`Reading annotations: ${done} of ${total}…`)), presentation.targetLabel),
           apply: async (review, signal, progress) => {

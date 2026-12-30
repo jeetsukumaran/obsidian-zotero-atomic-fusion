@@ -17,14 +17,14 @@ export function renderZoteroDescriptorTagColors(container: HTMLElement, review: 
   for (const plan of review.libraries) {
     const library = plan.library.name || libraryKey(plan.library, '').slice(0, -1);
     if (!plan.colors) {
-      container.createEl('p', { cls: 'zaf-warning', text: `${library}: this Zotero instance cannot read or change Zotero descriptor tag colors through its local API. Only Zotero descriptor tag assignments will change; existing color settings will remain unchanged.` });
+      container.createEl('p', { cls: 'zaf-warning', text: `${library}: this Zotero instance cannot read or change descriptor tag colors through its local API. Only descriptor tag assignments will change; existing color settings will remain unchanged.` });
       continue;
     }
     for (const choice of plan.colors.choices.filter(choice => choice.candidates.length > 1)) {
       const row = container.createDiv({ cls: 'zaf-zotero-descriptor-tag-color-choice' });
       row.createSpan({ text: `${library} · ${choice.name}` });
       const swatch = row.createSpan({ cls: 'zaf-zotero-descriptor-tag-color-swatch', attr: { 'aria-hidden': 'true' } });
-      const select = new DropdownComponent(row).addOption('', 'Choose merged Zotero descriptor tag color');
+      const select = new DropdownComponent(row).addOption('', 'Choose merged descriptor tag color');
       choice.candidates.forEach(color => { select.addOption(color, color); });
       select.addOption('clear', 'Clear color').setValue(choice.color === null ? 'clear' : choice.color ?? '').onChange(value => {
         choice.color = value === 'clear' ? null : value || undefined;
@@ -48,11 +48,11 @@ export class ZoteroDescriptorTagOperations {
   delete(zoteroDescriptorTags: ZoteroDescriptorTagIdentity[]): void { void this.preview(zoteroDescriptorTags.map(zoteroDescriptorTag => ({ zoteroDescriptorTag, kind: 'delete' }))); }
   clearColor(zoteroDescriptorTags: ZoteroDescriptorTagIdentity[]): void { void this.preview(zoteroDescriptorTags.map(zoteroDescriptorTag => ({ zoteroDescriptorTag, kind: 'color', color: null }))); }
   setColor(zoteroDescriptorTags: ZoteroDescriptorTagIdentity[]): void {
-    new SettingsEditor(this.owner.app, 'Set Zotero descriptor tag color', { color: '#ff8800' }, {
+    new SettingsEditor(this.owner.app, 'Set descriptor tag color', { color: '#ff8800' }, {
       saveLabel: 'Preview changes',
       render: (container, draft, validate) => {
-        textField(container, 'Color', draft.color, value => { draft.color = value; validate(); }, 'Six-digit hex color. Zotero supports nine colored Zotero descriptor tags per library.');
-        const picker = container.createEl('input', { type: 'color', value: draft.color, attr: { 'aria-label': 'Choose Zotero descriptor tag color' } });
+        textField(container, 'Color', draft.color, value => { draft.color = value; validate(); }, 'Six-digit hex color. Zotero supports nine colored descriptor tags per library.');
+        const picker = container.createEl('input', { type: 'color', value: draft.color, attr: { 'aria-label': 'Choose descriptor tag color' } });
         picker.addEventListener('input', () => { draft.color = picker.value; const input = container.querySelector<HTMLInputElement>('input[aria-label="Color"]'); if (input) input.value = picker.value; validate(); });
       },
       validate: draft => { if (!/^#[0-9a-f]{6}$/i.test(draft.color)) throw new Error('Enter a six-digit hex color.'); },
@@ -66,7 +66,7 @@ export class ZoteroDescriptorTagOperations {
       return await this.owner.session.run(async () => {
         attempted = true; this.owner.session.invalidate();
         const results = await writer.apply(review, signal, progress);
-        return { title: 'Zotero descriptor tag change results', summary: `${results.filter(result => result.status === 'changed').length} changed; ${results.filter(result => result.status !== 'changed' && result.status !== 'unchanged').length} failed, unconfirmed, or not attempted`,
+        return { title: 'Descriptor tag change results', summary: `${results.filter(result => result.status === 'changed').length} changed; ${results.filter(result => result.status !== 'changed' && result.status !== 'unchanged').length} failed, unconfirmed, or not attempted`,
           notice: 'Completed changes remain in Zotero. Check unconfirmed results before retrying. Assignments and colors are separate requests; stopped operations can leave colors pending.',
           columns: [{ label: 'Library', width: 20 }, { label: 'Item', width: 25 }, { label: 'Result', width: 55 }],
           rows: results.map(result => [result.library, result.item, `${result.status}: ${result.detail}`]) };
@@ -81,21 +81,21 @@ export class ZoteroDescriptorTagOperations {
     if (!changes.length) return;
     const writer = this.writer();
     await reviewOperation(this.owner.app, {
-      title: 'Preview Zotero descriptor tag changes', summary: `${changes.length} Zotero descriptor tags`,
-      description: 'Library-wide, including matching records in trash and outside workbench filters. Deleting Zotero descriptor tags removes assignments, not records.',
+      title: 'Preview descriptor tag changes', summary: `${changes.length} descriptor tags`,
+      description: 'Library-wide, including matching records in trash and outside workbench filters. Deleting descriptor tags removes assignments, not records.',
       confirmLabel: 'Apply', destructive: changes.some(change => change.kind === 'delete'),
       canApply: zoteroDescriptorTagColorsReady,
       renderPrepared: (container, review, changed) => renderZoteroDescriptorTagColors(container, review, changed),
       prepare: async (signal, progress) => {
         const review = await writer.review(changes, signal, progress);
-        return { value: review, summary: `${changes.length} Zotero descriptor tags · ${review.libraries.reduce((sum, library) => sum + library.items.length, 0)} records will change`,
+        return { value: review, summary: `${changes.length} descriptor tags · ${review.libraries.reduce((sum, library) => sum + library.items.length, 0)} records will change`,
           columns: [{ label: 'Library / item', width: 35 }, { label: 'Before', width: 32 }, { label: 'After', width: 33 }],
           rows: review.libraries.flatMap(plan => {
             const library = plan.library.name || libraryKey(plan.library, '').slice(0, -1);
             const rows: string[][] = plan.items.map(({ record, zoteroDescriptorTags: zoteroDescriptorTags }) => [`${library} / ${record.key}${record.data.deleted ? ' (trash)' : ''}`, JSON.stringify(record.data.tags ?? []), JSON.stringify(zoteroDescriptorTags)]);
             if (plan.colors) {
               const after = resolvedZoteroDescriptorTagColors(plan.colors.choices);
-              if (JSON.stringify(plan.colors.before) !== JSON.stringify(after)) rows.push([`${library} / Zotero descriptor tag colors`, JSON.stringify(plan.colors.before), JSON.stringify(after)]);
+              if (JSON.stringify(plan.colors.before) !== JSON.stringify(after)) rows.push([`${library} / descriptor tag colors`, JSON.stringify(plan.colors.before), JSON.stringify(after)]);
             }
             return rows;
           }) };

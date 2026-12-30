@@ -82,7 +82,7 @@ export async function verifyZoteroDescriptorTagReplacement({ page, context, plug
   expect(mutations).toHaveLength(0);
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(mutations).toHaveLength(0);
-  checks.push('The command defaults to matched Zotero descriptor tags, distinguishes matches from changes across all five filters and summary counts, previews captures and flags, pages without changing totals, rejects invalid input, recovers from a pathological regex timeout, and cancels without writes.');
+  checks.push('The command defaults to matched descriptor tags, distinguishes matches from changes across all five filters and summary counts, previews captures and flags, pages without changing totals, rejects invalid input, recovers from a pathological regex timeout, and cancels without writes.');
 
   // Every sidebar offers the same exact-name rename, and respects its library checkboxes.
   for (const kind of ['references', 'annotations', 'comments', 'attachments']) {
@@ -91,7 +91,7 @@ export async function verifyZoteroDescriptorTagReplacement({ page, context, plug
     await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
     const sidebar = view.getByRole('navigation', { name: 'Zotero scope filters' });
     await sidebar.getByRole('checkbox', { name: /Research group|Multihierarchical/ }).uncheck();
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('Topic/');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Topic/');
     await sidebar.locator('.zaf-zotero-descriptor-tag-name').getByText(literal, { exact: true }).click({ button: 'right' });
     await expect(page.getByText('Rename', { exact: true })).toBeVisible();
     if (kind === 'references') await page.screenshot({ path: join(artifacts, 'tag-rename-menu.png') });
@@ -126,10 +126,10 @@ export async function verifyZoteroDescriptorTagReplacement({ page, context, plug
     expect(records.find(record => record.key === 'GROUPREF').data.tags).toEqual([{ tag: literal }]);
     await page.screenshot({ path: join(artifacts, 'tag-replacement-results.png') });
     await modal.getByRole('button', { name: 'Close', exact: true }).click();
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('Renamed');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Renamed');
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(['Renamed tag']);
   }
-  checks.push('All four sidebar Zotero descriptor tag menus show the prefilled exact match as one matched, unchanged Zotero descriptor tag with empty flags. Applying from the unchanged view updates References, Child notes, Attachments, and Annotations only in the selected library, then refreshes the sidebar.');
+  checks.push('All four sidebar descriptor tag menus show the prefilled exact match as one matched, unchanged descriptor tag with empty flags. Applying from the unchanged view updates References, Child notes, Attachments, and Annotations only in the selected library, then refreshes the sidebar.');
 
   records.push(...Array.from({ length: 51 }, (_, i) => ({ key: `B${String(i).padStart(7, '0')}`, version: 1, library,
     data: { itemType: 'book', title: `Batch example ${i + 1}`, tags: [{ tag: 'Batch old' }], collections: [] } })));
@@ -157,14 +157,14 @@ export async function verifyZoteroDescriptorTagReplacement({ page, context, plug
   // Headless Electron does not emit the native focus event used by Obsidian's activeWindow.
   await popup.evaluate(() => window.dispatchEvent(new Event('focus')));
   const popupSidebar = popup.getByRole('navigation', { name: 'Zotero scope filters' });
-  await popupSidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('Renamed');
+  await popupSidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Renamed');
   await popupSidebar.locator('.zaf-zotero-descriptor-tag-name').getByText('Renamed tag', { exact: true }).click({ button: 'right' });
   await popup.getByText('Rename', { exact: true }).click();
   await expect(dialog(popup)).toBeVisible();
   await expect(dialog(popup).getByLabel('Find', { exact: true })).toHaveValue('^Renamed tag$');
   await dialog(popup).getByRole('button', { name: 'Cancel', exact: true }).click();
   await popup.close();
-  checks.push('The Zotero descriptor tag context menu opens the rename dialog in the workbench popout window.');
+  checks.push('The descriptor tag context menu opens the rename dialog in the workbench popout window.');
 
 
 }

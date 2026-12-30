@@ -3,8 +3,8 @@ import { referenceOwners } from '../reference-records';
 import { isObject, libraryKey, type Catalog } from '../types';
 import type { WorkbenchKind } from './configuration';
 
-export const ZOTERO_DESCRIPTOR_TAG_SOURCES = { references: 'Reference Zotero descriptor tags', annotations: 'Annotations', attachments: 'Attachments', notes: 'Notes' } as const;
-export const FILTER_SCOPES = { references: 'Reference Zotero descriptor tags', annotations: 'Annotations', attachments: 'Attachments', notes: 'Child notes' } as const;
+export const ZOTERO_DESCRIPTOR_TAG_SOURCES = { references: 'Reference descriptor tags', annotations: 'Annotations', attachments: 'Attachments', notes: 'Notes' } as const;
+export const FILTER_SCOPES = { references: 'Reference descriptor tags', annotations: 'Annotations', attachments: 'Attachments', notes: 'Child notes' } as const;
 export type ZoteroDescriptorTagSource = keyof typeof ZOTERO_DESCRIPTOR_TAG_SOURCES;
 export const ZOTERO_DESCRIPTOR_TAG_CONDITIONS = ['include', 'require', 'exclude'] as const;
 export type ZoteroDescriptorTagCondition = typeof ZOTERO_DESCRIPTOR_TAG_CONDITIONS[number];

@@ -37,7 +37,7 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   const order = kind => rows(kind).evaluateAll(elements => elements.map(element => element.dataset.zoteroItem.split(/[:-]/).at(-1)));
   const expectOrder = async (kind, keys) => { await select(kind); await expect.poll(() => order(kind)).toEqual(keys); };
   const sidebarSection = name => view.locator('.zaf-sidebar-subsection').filter({ has: page.locator(':scope > summary').getByText(name, { exact: true }) });
-  const scope = sidebarSection('Filter scope'), sources = sidebarSection('Zotero descriptor tag sources');
+  const scope = sidebarSection('Filter scope'), sources = sidebarSection('Descriptor tag sources');
   const toggleParent = expanded => view.locator('[data-zotero-item="user-12345:PARENT01"]').getByRole('button', { name: expanded ? 'Collapse children' : 'Expand children', exact: true }).click();
   const condition = async (name, value) => {
     const button = view.getByLabel(`Condition for ${name}`, { exact: true });
@@ -47,8 +47,8 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   };
   await expect(status).toContainText('2 references shown out of 2 references available');
   expect(await page.evaluate(() => window.__childrenLeaf.view.getDisplayText())).toBe('Zotero Atomic Fusion: References');
-  await expect(scope.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true })).toBeChecked();
-  await expect(sources.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true })).toBeChecked();
+  await expect(scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
+  await expect(sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
   await toggleParent(false);
   await expectOrder('annotations', ['ANNOT001', 'ANNOT002']);
   await expectOrder('attachments', ['SUPPL001', 'ATTACH01']);
@@ -102,18 +102,18 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
       await expect(rows(kind)).toHaveCount(1);
     }
     await select('annotations');
-    await sources.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true }).uncheck();
+    await sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).uncheck();
     await expect(view.locator('.zaf-zotero-descriptor-tag-name').getByText('islands', { exact: true })).toHaveCount(0);
     await expect(rows('annotations')).toHaveCount(1);
-    await sources.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true }).check();
+    await sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).check();
     await expect(view.locator('.zaf-zotero-descriptor-tag-name').getByText('islands', { exact: true })).toBeVisible();
     await condition(tag, 'neutral');
     await condition('islands', 'include');
     for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(2); }
     await condition(tag, 'include');
-    await scope.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true }).uncheck();
+    await scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).uncheck();
     for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(1); }
-    await scope.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true }).check();
+    await scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).check();
     await condition('islands', 'neutral');
     await condition(tag, 'neutral');
     await condition('theory', 'require');
@@ -123,14 +123,14 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
       await select(kind);
       await expect(rows(kind)).toHaveCount(0);
       await expect(tab(kind)).toHaveText(`${title(kind)} (0/2)`);
-      await expect(section(kind)).toContainText('match the sidebar Zotero descriptor tag filters (2 available)');
+      await expect(section(kind)).toContainText('match the sidebar descriptor tag filters (2 available)');
       await expect(section(kind).locator('.zaf-embedded-grid')).toHaveCount(0);
     }
     await page.screenshot({ path: join(artifacts, `record-tabs-filtered-empty-${syntax}.png`) });
     await view.getByLabel('Search Zotero', { exact: true }).fill(syntax === 'filters' ? 'title:evolution' : 'evolution');
     await expect(status).toContainText('1 filtered');
     await expect(tab('comments')).toHaveAttribute('aria-selected', 'true');
-    await expect(section('comments')).toContainText('sidebar Zotero descriptor tag filters');
+    await expect(section('comments')).toContainText('sidebar descriptor tag filters');
     await expect(section('comments')).not.toContainText('query filter');
     await view.getByLabel('Search Zotero', { exact: true }).fill('');
     await condition('theory', 'neutral');
@@ -155,7 +155,7 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   }
   await page.setViewportSize({ width: 2400, height: 1300 });
   await page.evaluate(() => { document.body.classList.remove('theme-light'); document.body.classList.add('theme-dark'); });
-  checks.push('Both search modes filter enabled child classes by individual native Zotero descriptor tags, inherit Reference Zotero descriptor tags only when enabled, preserve zero-result sections and counts, separate Zotero descriptor tag discovery from filtering, and retain sorts through filtering and refresh.');
+  checks.push('Both search modes filter enabled child classes by individual native descriptor tags, inherit Reference descriptor tags only when enabled, preserve zero-result sections and counts, separate descriptor tag discovery from filtering, and retain sorts through filtering and refresh.');
 
   const opened = context.waitForEvent('page'); await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   const popout = await opened;
@@ -173,8 +173,8 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   for (const [kind, label] of [['annotations', 'Annotations'], ['attachments', 'Attachments'], ['comments', 'Child notes']]) {
     await execute(`open-${kind}-workbench`);
     await expect(status).toContainText('filtered');
-    await expect(scope.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true })).toBeChecked();
-    await expect(sources.getByRole('checkbox', { name: 'Reference Zotero descriptor tags', exact: true })).toBeChecked();
+    await expect(scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
+    await expect(sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
     expect(await page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.getDisplayText())).toBe(`Zotero Atomic Fusion: ${label}`);
     const ready = () => expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
     const keys = () => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.targets().map(context => context.zt.itemKey));
@@ -216,5 +216,5 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   await condition('theory', 'include');
   await expect(status).toContainText('2 filtered');
   await page.screenshot({ path: join(artifacts, 'standalone-attachment-reference-tags.png') });
-  checks.push('An annotation Zotero descriptor tag qualifies a standalone attachment as a Reference, but does not qualify its attachment row when Attachments is enabled.');
+  checks.push('An annotation descriptor tag qualifies a standalone attachment as a Reference, but does not qualify its attachment row when Attachments is enabled.');
 }

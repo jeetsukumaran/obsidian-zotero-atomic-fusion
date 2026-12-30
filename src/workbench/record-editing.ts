@@ -47,7 +47,7 @@ export function recordEditPatch(record: ZoteroRecord, operation: RecordEditWrite
   const allowed = new Set(editableFields(record, operation.fieldsByType).map(field => field.name));
   for (const [name, value] of Object.entries(patch)) {
     if (name === 'tags') {
-      if (!Array.isArray(value) || value.some(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string' || !zoteroDescriptorTag.tag.trim())) throw new Error('Invalid Zotero descriptor tag list.');
+      if (!Array.isArray(value) || value.some(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string' || !zoteroDescriptorTag.tag.trim())) throw new Error('Invalid descriptor tag list.');
     } else if (!allowed.has(name) || typeof value !== 'string') throw new Error(`Field ${name} cannot be edited on this item.`);
     if (name === 'annotationColor' && !/^#[0-9a-f]{6}$/i.test(scalarText(value))) throw new Error('Annotation color must be a six-digit hex color, such as #ffd400.');
   }
@@ -106,7 +106,7 @@ export class ZoteroDescriptorTagEditorDraft {
   }
   assign(name: string): void {
     name = name.trim().normalize();
-    if (!name) throw new Error('Enter a Zotero descriptor tag name.');
+    if (!name) throw new Error('Enter a descriptor tag name.');
     this.vocabulary.add(name);
     for (const id of this.selected) {
       const zoteroDescriptorTags = this.zoteroDescriptorTags.get(id);
@@ -116,7 +116,7 @@ export class ZoteroDescriptorTagEditorDraft {
   unassign(name: string): void { for (const id of this.selected) this.zoteroDescriptorTags.set(id, (this.zoteroDescriptorTags.get(id) ?? []).filter(zoteroDescriptorTag => zoteroDescriptorTag.tag !== name)); }
   rename(before: string, after: string, scope: ZoteroDescriptorTagEditScope): void {
     after = after.trim().normalize();
-    if (!after) throw new Error('Enter a Zotero descriptor tag name.');
+    if (!after) throw new Error('Enter a descriptor tag name.');
     this.vocabulary.add(after);
     for (const item of this.items) {
       if (scope === 'selected' && !this.selected.has(item.zt.stableID)) continue;

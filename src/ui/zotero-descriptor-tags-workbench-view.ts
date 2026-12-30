@@ -91,7 +91,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     super(leaf); this.grouping = zoteroDescriptorTagViewExpression(owner.settings.zoteroDescriptorTagWorkbenchGrouping); this.conflation = zoteroDescriptorTagViewExpression(owner.settings.zoteroDescriptorTagWorkbenchConflation);
   }
   override getViewType(): string { return WORKBENCH_DEFINITIONS.zoteroDescriptorTags.view; }
-  override getDisplayText(): string { return `Zotero Atomic Fusion: Zotero descriptor tags${this.pool ? ' (subset)' : ''}`; }
+  override getDisplayText(): string { return `Zotero Atomic Fusion: Descriptor tags${this.pool ? ' (subset)' : ''}`; }
   override getIcon(): string { return 'tags'; }
   override getState(): Record<string, unknown> {
     return { text: this.text, searchSyntax: this.searchSyntax, grouping: this.grouping, conflation: this.conflation, target: this.target, assignment: this.assignment,
@@ -149,7 +149,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       this.renderSidebar(); this.schedule();
     };
     const controls = workbenchSearchControls(toolbar, this.contentEl, {
-      text: this.text, syntax: this.searchSyntax, placeholder: 'Search Zotero descriptor tags…', fields: () => ZOTERO_DESCRIPTOR_TAG_SEARCH_FIELDS,
+      text: this.text, syntax: this.searchSyntax, placeholder: 'Search descriptor tags…', fields: () => ZOTERO_DESCRIPTOR_TAG_SEARCH_FIELDS,
       textChanged: text => { this.text = text; }, syntaxChanged: syntax => { this.searchSyntax = syntax; },
       schedule: () => this.schedule(), apply: () => { window.clearTimeout(this.timer); void this.project(); this.save(); },
       clearFilters,
@@ -158,11 +158,11 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
         const dialog = this.searchDialog = new Modal(this.app); dialog.setTitle('Search settings'); dialog.modalEl.addClass('zaf-search-dialog', 'zaf-search-settings');
         dialog.contentEl.createEl('p', { text: 'Changes apply to this tab and are saved with it.' });
         new Setting(dialog.contentEl).setName('Search mode').addDropdown(dropdown => { dropdown.addOptions(SEARCH_SYNTAX).setValue(this.searchSyntax).onChange(value => { controls.setSyntax(value as SearchSyntax); this.schedule(); }); dropdown.selectEl.setAttribute('aria-label', 'Search mode'); });
-        new Setting(dialog.contentEl).setName('Zotero descriptor tag assignment types').setDesc('Include all assignments, only manual assignments, or only automatic assignments.').addDropdown(dropdown => {
+        new Setting(dialog.contentEl).setName('Descriptor tag assignment types').setDesc('Include all assignments, only manual assignments, or only automatic assignments.').addDropdown(dropdown => {
           dropdown.addOptions(ZOTERO_DESCRIPTOR_TAG_ASSIGNMENT_LABELS).setValue(this.assignment).onChange(value => {
             this.assignment = value as typeof this.assignment; assignment.setValue(value); this.schedule();
           });
-          dropdown.selectEl.setAttribute('aria-label', 'Zotero descriptor tag assignment types');
+          dropdown.selectEl.setAttribute('aria-label', 'Descriptor tag assignment types');
         });
         const actions = dialog.modalEl.createDiv({ cls: 'zaf-dialog-actions' });
         new ButtonComponent(actions).setButtonText('Clear filters').onClick(() => { clearFilters(); dialog.close(); });
@@ -171,13 +171,13 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       },
       afterMode: container => {
         assignment = new DropdownComponent(container).addOptions(ZOTERO_DESCRIPTOR_TAG_ASSIGNMENT_LABELS).setValue(this.assignment).onChange(value => { this.assignment = value as typeof this.assignment; this.schedule(); });
-        assignment.selectEl.setAttribute('aria-label', 'Zotero descriptor tag assignment types');
+        assignment.selectEl.setAttribute('aria-label', 'Descriptor tag assignment types');
       },
       afterSettings: container => {
         for (const [operation, key] of [['Group', 'grouping'], ['Conflate', 'conflation']] as const) {
           const button = new ButtonComponent(container).setButtonText(`${operation}…`).onClick(() => this.expression(key));
           button.buttonEl.toggleClass('is-active', zoteroDescriptorTagExpressionActive(this[key]));
-          button.buttonEl.setAttribute('aria-label', `${operation} Zotero descriptor tags`);
+          button.buttonEl.setAttribute('aria-label', `${operation} descriptor tags`);
         }
       },
       help: controls => {
@@ -199,7 +199,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       refresh: () => { void this.owner.session.refresh().catch(error => this.fail(error)); },
     });
     this.toolbarControls = actionControls;
-    const layout = workbenchLayout(this.contentEl, { filters: left, details: right }, 'Zotero descriptor tags', this.collapsedPanels, this.width,
+    const layout = workbenchLayout(this.contentEl, { filters: left, details: right }, 'Descriptor tags', this.collapsedPanels, this.width,
       () => this.owner.settings.maximumDefaultSidebarWidth, width => { this.width = width; this.save(); },
       () => this.save(), () => { if (this.ready && this.grid?.clientWidth && this.grid.clientHeight) this.table?.redraw(); });
     this.pane = layout.filters; this.grid = layout.grid; this.preview = layout.preview; this.resizer = layout.resizer;
@@ -221,7 +221,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   private schedule(): void { this.valid = false; this.generation++; this.expressionController?.abort(); window.clearTimeout(this.timer); this.timer = window.setTimeout(() => { void this.project(); }, 150); this.save(); }
   private async project(): Promise<void> {
     const snapshot = this.snapshot; if (!snapshot || this.closed) return;
-    const generation = ++this.generation; this.valid = false; this.status.setText('Preparing Zotero descriptor tags…');
+    const generation = ++this.generation; this.valid = false; this.status.setText('Preparing descriptor tags…');
     this.expressionController?.abort(); this.expressionController = new AbortController();
     const signal = this.expressionController.signal;
     try {
@@ -278,7 +278,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       initialSort: this.sort.filter(sort => columns.some(column => column.field === sort.column)),
       groupBy: zoteroDescriptorTagExpressionActive(this.grouping) ? 'group' : '', groupStartOpen: value => !this.collapsedGroups.has(String(value)), groupToggleElement: 'header',
       groupHeader: (value, count) => { const element = createEl('button'); element.type = 'button'; element.className = 'zaf-group-title'; element.textContent = `${value} (${count} ${count === 1 ? 'row' : 'rows'})`; return element.outerHTML; },
-      rowFormatter: row => { if (this.table === table && !this.closed) this.format(row); }, placeholder: 'No matching Zotero descriptor tags',
+      rowFormatter: row => { if (this.table === table && !this.closed) this.format(row); }, placeholder: 'No matching descriptor tags',
     }); this.table = table;
     table.on('tableBuilt', () => { if (this.table !== table || this.closed) { table.destroy(); return; } this.ready = true; table.selectRow([...this.selected].filter(id => this.rows.some(row => row.id === id))); this.updateStatus(); });
     table.on('dataSorted', sorters => { if (this.ready) { this.sort = sorters.map(sort => ({ column: sort.field, dir: sort.dir })); this.save(); } });
@@ -303,7 +303,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     const existing = this.details.get(zoteroDescriptorTag.id);
     if (existing) { row.getElement().append(existing.element); return; }
     const filters = [this.scopeState.collection ? 'collection filter' : '',
-      Object.keys(this.scopeState.zoteroDescriptorTagConditions).length ? 'sidebar Zotero descriptor tag filters' : ''].filter(Boolean).join(' and ');
+      Object.keys(this.scopeState.zoteroDescriptorTagConditions).length ? 'sidebar descriptor tag filters' : ''].filter(Boolean).join(' and ');
     this.details.set(zoteroDescriptorTag.id, new ZoteroDescriptorTagDetails(row, zoteroDescriptorTag, this.owner, this.snapshot!, this.embedded, filters, () => this.save(),
       (context, data, images) => this.recordPreview(context, data, images)));
   }
@@ -315,11 +315,11 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     if (!this.status) return;
     if (this.owner.session.refreshing) { this.status.setText('Refreshing Zotero…'); return; }
     if (this.owner.session.busy) { this.status.setText('A Zotero workbench operation is running…'); return; }
-    if (this.owner.session.needsRefresh) { this.status.setText('Refresh required before using Zotero descriptor tag actions.'); return; }
+    if (this.owner.session.needsRefresh) { this.status.setText('Refresh required before using descriptor tag actions.'); return; }
     if (!this.valid) return;
     const rows = this.rows;
     const actionCount = this.available() ? rows.reduce((count, row) => count + Number(this.target === 'all-filtered' || (this.target === 'mouse-selected' ? this.selected.has(row.id) : this.flags.flagged(row.id) === (this.target === 'flagged'))), 0) : 0;
-    this.status.setText(`${rows.length} Zotero descriptor tag ${rows.length === 1 ? 'row' : 'rows'} · ${zoteroDescriptorTagMembers(rows).length} Zotero descriptor tags · ${this.selected.size} mouse-selected · Actions: ${actionCount} ${TARGET_LABELS[this.target].toLowerCase()}${this.pool ? ' · bounded Zotero descriptor tag subset' : ''}`);
+    this.status.setText(`${rows.length} descriptor tag ${rows.length === 1 ? 'row' : 'rows'} · ${zoteroDescriptorTagMembers(rows).length} descriptor tags · ${this.selected.size} mouse-selected · Actions: ${actionCount} ${TARGET_LABELS[this.target].toLowerCase()}${this.pool ? ' · bounded descriptor tag subset' : ''}`);
   }
   private fail(error: unknown): void { this.valid = false; this.status?.setText(errorMessage(error)); }
   private expression(key: 'grouping' | 'conflation'): void {
@@ -330,7 +330,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
         signal, regex: (names, input) => runZoteroDescriptorTagWorker({ operation: 'labels', names, expression: input }, signal),
       });
       signal.throwIfAborted();
-      if (this.closed || this.snapshot !== snapshot) throw new Error('Zotero descriptor tags changed while applying. Reopen the expression editor.');
+      if (this.closed || this.snapshot !== snapshot) throw new Error('Descriptor tags changed while applying. Reopen the expression editor.');
       this[key] = expression; this.collapsedGroups.clear(); this.shell(); this.renderSidebar(); this.schedule();
     });
   }
@@ -348,7 +348,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   }
   private resetPreview(): void {
     this.previewZoteroDescriptorTagID = undefined; this.renderer.clear(); this.preview.empty();
-    this.preview.createEl('p', { text: 'Click a Zotero descriptor tag to preview it. Double-click or use its chevron to show directly assigned records.' });
+    this.preview.createEl('p', { text: 'Click a descriptor tag to preview it. Double-click or use its chevron to show directly assigned records.' });
   }
   private zoteroDescriptorTagPreview(row: ZoteroDescriptorTagRow): void {
     this.previewZoteroDescriptorTagID = row.id; this.renderer.clear(); this.preview.empty();
@@ -366,19 +366,19 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     const rows = this.targets(target), zoteroDescriptorTags = zoteroDescriptorTagMembers(rows), snapshot = this.snapshot;
     const available = () => this.available() && snapshot === this.snapshot;
     const menu = new Menu(), add = workbenchMenuActions(this.owner, !!zoteroDescriptorTags.length, available);
-    menu.addItem(item => item.setTitle(`${rows.length} rows · ${zoteroDescriptorTags.length} Zotero descriptor tags · ${TARGET_LABELS[target]}`).setIsLabel(true));
+    menu.addItem(item => item.setTitle(`${rows.length} rows · ${zoteroDescriptorTags.length} descriptor tags · ${TARGET_LABELS[target]}`).setIsLabel(true));
     for (const [label, flag] of [['Flag', true], ['Unflag', false]] as const) add(menu, label, () => { this.flags.flag(rows.map(row => row.id), flag); this.schedule(); });
     menu.addSeparator();
     add(menu, 'Create Descriptor notes', () => this.owner.metadataNoteActions.zoteroDescriptorTags(zoteroDescriptorTags, snapshot!));
-    add(menu, 'Copy Zotero descriptor tag names', () => { clipboard.writeText([...new Set(zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.name))].join('\n')); });
-    add(menu, 'Rename Zotero descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags));
-    add(menu, 'Find and replace Zotero descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags, true));
+    add(menu, 'Copy descriptor tag names', () => { clipboard.writeText([...new Set(zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.name))].join('\n')); });
+    add(menu, 'Rename descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags));
+    add(menu, 'Find and replace descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags, true));
     add(menu, 'Set color…', () => this.owner.zoteroDescriptorTagOperations.setColor(zoteroDescriptorTags));
     add(menu, 'Clear color…', () => this.owner.zoteroDescriptorTagOperations.clearColor(zoteroDescriptorTags));
-    add(menu, 'Delete Zotero descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.delete(zoteroDescriptorTags));
+    add(menu, 'Delete descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.delete(zoteroDescriptorTags));
     menu.addSeparator();
     workbenchSubmenu(menu, 'Open Zotero workbench for', !!zoteroDescriptorTags.length && available(), child => {
-      add(child, 'Selected Zotero descriptor tags', () => this.owner.openWorkbench({ pool: zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.id) }, 'tab', 'zoteroDescriptorTags'));
+      add(child, 'Selected descriptor tags', () => this.owner.openWorkbench({ pool: zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.id) }, 'tab', 'zoteroDescriptorTags'));
       for (const kind of Object.keys(RECORD_WORKBENCH_DEFINITIONS) as WorkbenchKind[]) {
         const ids = new Set(zoteroDescriptorTagRecordIDs(rows, kind));
         const pool = kind === 'annotations' ? snapshot?.catalog.annotations.filter(context => ids.has(libraryKey(context.raw.annotation.library, context.raw.annotation.key))).map(contextID) ?? [] : [...ids];
@@ -418,6 +418,6 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       ...Object.fromEntries(Object.entries(row.counts).map(([kind, count]) => [`zoteroDescriptorTag.counts.${kind}`, String(count)])),
       ...Object.fromEntries(names.map((name, index) => [name, columnText(row.columns[index]!)])) }));
     const table: ExportTable = { rows: data, availableFields: Object.keys(data[0] ?? {}), displayedFields: names };
-    exportTable(this.app, 'Zotero descriptor tags', format, table, operation => this.owner.session.run(operation));
+    exportTable(this.app, 'Descriptor tags', format, table, operation => this.owner.session.run(operation));
   }
 }

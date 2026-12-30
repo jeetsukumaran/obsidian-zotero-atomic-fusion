@@ -12,7 +12,7 @@ export type PreviewNoteKind = 'annotation' | 'citation' | 'comment' | 'descripto
 export interface NotePreviewSelection { id: string; label: string; }
 
 const kinds: PreviewNoteKind[] = ['annotation', 'citation', 'comment', 'descriptor', 'collection'];
-const labels: Record<PreviewNoteKind, string> = { annotation: 'Annotations', citation: 'References', comment: 'Child notes', descriptor: 'Zotero descriptor tags', collection: 'Collections' };
+const labels: Record<PreviewNoteKind, string> = { annotation: 'Annotations', citation: 'References', comment: 'Child notes', descriptor: 'Descriptor tags', collection: 'Collections' };
 
 /** One read-only library snapshot and input per note kind, shared by settings field previews. */
 export class NotePreviewSession {
@@ -98,7 +98,7 @@ export class NotePreviewSession {
   metadataNode(kind: 'descriptor' | 'collection'): MetadataNode | undefined {
     if (this.isCustom(kind)) {
       const custom = this.custom.get(kind)!;
-      if (!custom.text.trim()) throw new Error(`Enter a custom ${kind === 'descriptor' ? 'Zotero descriptor tag name' : 'collection path'} to preview.`);
+      if (!custom.text.trim()) throw new Error(`Enter a custom ${kind === 'descriptor' ? 'descriptor tag name' : 'collection path'} to preview.`);
       return custom.node;
     }
     return this.metadata[kind === 'descriptor' ? 'descriptors' : 'collections'].find(node => node.id === this.selected.get(kind));

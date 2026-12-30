@@ -20,10 +20,12 @@ class PreviewInputPicker extends FuzzySuggestModal<NotePreviewSelection> {
 export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): SettingDefinitionRender {
   const customKind = kind === 'descriptor' || kind === 'collection' ? kind : undefined;
   return { name: 'Preview input', desc: customKind
-    ? `Choose a library record or enter custom ${kind === 'descriptor' ? 'Zotero descriptor tag text' : 'collection text (use / between parent names)'}. Previews do not write notes.`
+    ? `Choose a library record or enter custom ${kind === 'descriptor' ? 'descriptor tag text' : 'collection text (use / between parent names)'}. Previews do not write notes.`
     : 'Choose a library record to preview the settings below. Previews do not write notes.', render: setting => {
     setting.settingEl.addClass('zaf-preview-input');
-    const status = setting.infoEl.createDiv({ cls: 'zaf-preview-status', attr: { role: 'status' } });
+    const summary = setting.infoEl.createDiv({ cls: 'zaf-preview-input-summary' });
+    const label = summary.createDiv({ cls: 'zaf-preview-input-label', text: 'Active input' });
+    const status = summary.createDiv({ cls: 'zaf-preview-status', attr: { role: 'status' } });
     let active = true, update = (): void => {};
     let custom: TextComponent | undefined, customButton: ButtonComponent | undefined, picker: PreviewInputPicker | undefined;
     setting.addButton(input => {
@@ -39,10 +41,14 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
         if (!active) return;
         const choices = ctx.previews.options(kind), selected = ctx.previews.selection(kind);
         const isCustom = ctx.previews.isCustom(kind);
+        const hasSelection = !isCustom && ctx.previews.status !== 'error' && ctx.previews.status !== 'loading' && !!selected;
+        summary.toggleClass('is-selected', hasSelection);
+        label.hidden = !hasSelection;
         input.setDisabled(ctx.previews.status === 'loading' || !choices.length);
         customButton?.buttonEl.setAttribute('aria-pressed', String(isCustom));
         if (custom) {
           custom.inputEl.hidden = !isCustom;
+          custom.inputEl.toggleClass('is-selected', isCustom);
           if (custom.getValue() !== ctx.previews.customText(kind)) custom.setValue(ctx.previews.customText(kind));
         }
         status.setText(isCustom ? 'Custom preview only. Library metadata and members are unavailable.' : ctx.previews.status === 'error' ? ctx.previews.error : ctx.previews.status === 'loading' ? 'Loading library…'
@@ -59,8 +65,8 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
     if (customKind) setting.addText(input => {
       custom = input;
       input.inputEl.addClass('zaf-preview-custom-text');
-      input.inputEl.setAttribute('aria-label', kind === 'descriptor' ? 'Custom Zotero descriptor tag text' : 'Custom collection path');
-      input.setPlaceholder(kind === 'descriptor' ? 'Enter a Zotero descriptor tag name' : 'Research/Projects')
+      input.inputEl.setAttribute('aria-label', kind === 'descriptor' ? 'Custom descriptor tag text' : 'Custom collection path');
+      input.setPlaceholder(kind === 'descriptor' ? 'Enter a descriptor tag name' : 'Research/Projects')
         .onChange(value => ctx.previews.setCustomText(customKind, value));
     });
     setting.addButton(button => button.setButtonText('Reload library').onClick(() => {
@@ -69,7 +75,7 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
     const unsubscribe = ctx.previews.subscribe(update);
     update();
     void ctx.previews.ensure(kind).then(update).catch(() => { if (active) update(); });
-    return () => { active = false; unsubscribe(); picker?.close(); status.remove(); setting.settingEl.removeClass('zaf-preview-input'); };
+    return () => { active = false; unsubscribe(); picker?.close(); summary.remove(); setting.settingEl.removeClass('zaf-preview-input'); };
   } };
 }
 

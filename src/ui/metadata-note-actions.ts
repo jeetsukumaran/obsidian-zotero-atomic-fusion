@@ -51,7 +51,7 @@ export class MetadataNoteActions {
     const roots: NoteRoot[] = contexts.flatMap<NoteRoot>(context => 'annotation' in context ? [{ kind: 'annotation' as const, context }]
       : 'comment' in context ? [{ kind: 'comment' as const, context }]
       : 'attachment' in context ? [] : [{ kind: 'citation' as const, context }]);
-    this.open(`Create and link ${kind === 'descriptor' ? 'keyword Zotero descriptor tag' : 'collection'} notes`, roots, snapshot, kind);
+    this.open(`Create and link ${kind === 'descriptor' ? 'keyword descriptor tag' : 'collection'} notes`, roots, snapshot, kind);
   }
 
   private open(title: string, roots: NoteRoot[], snapshot: WorkbenchSnapshot, destination?: 'descriptor' | 'collection'): void {
@@ -102,7 +102,7 @@ export class MetadataNoteActions {
 
 class MetadataNodePicker extends FuzzySuggestModal<MetadataNode> {
   constructor(app: App, private readonly nodes: MetadataNode[], private readonly choose: (node: MetadataNode) => void) {
-    super(app); this.setPlaceholder('Choose a Zotero descriptor tag or collection…');
+    super(app); this.setPlaceholder('Choose a descriptor tag or collection…');
   }
   override getItems(): MetadataNode[] { return this.nodes; }
   override getItemText(node: MetadataNode): string { return `${(isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : '') || node.name} · ${node.library.name ?? node.libraryIdentity}`; }

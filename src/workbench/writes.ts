@@ -96,7 +96,7 @@ class ItemWriter<C extends { zt: { libraryType: 'user' | 'group'; libraryID: num
       Object.assign(patch!, rename.patch);
     }
     const field = operation.kind === 'edit-records' ? Object.keys(patch!).join(', ') : operation.kind === 'set-attachment-title' ? operation.renameFile && record.data.linkMode !== 'linked_url' ? 'title and file' : 'title'
-      : operation.kind === 'set-title' || operation.kind === 'sentence-case' ? 'title' : 'Zotero descriptor tags';
+      : operation.kind === 'set-title' || operation.kind === 'sentence-case' ? 'title' : 'descriptor tags';
     return { item, patch, rename, field };
   }
 

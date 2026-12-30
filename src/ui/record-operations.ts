@@ -31,14 +31,14 @@ export class RecordOperations {
 
   async editZoteroDescriptorTags(targets: NoteLinkContext[], snapshot: WorkbenchSnapshot, label: string): Promise<void> {
     const data = new RecordEditorData(this.owner.writeClient(snapshot.settings.endpoint));
-    const loaded = await loadWithProgress(this.owner.app, 'Loading Zotero descriptor tags', (signal, progress) => this.owner.session.run(async () => {
+    const loaded = await loadWithProgress(this.owner.app, 'Loading descriptor tags', (signal, progress) => this.owner.session.run(async () => {
       this.assertSnapshot(snapshot);
       return data.open(editableItems(targets), true, signal, progress);
     }));
     if (!loaded) return;
     const draft = new ZoteroDescriptorTagEditorDraft([...loaded.selected], loaded.selected.map(item => item.zt.stableID), loaded.names);
     new ZoteroDescriptorTagEditorDialog(this.owner, draft, label,
-      patches => this.review(snapshot, draft.items, patches, 'Review Zotero descriptor tag changes', label),
+      patches => this.review(snapshot, draft.items, patches, 'Review descriptor tag changes', label),
       (name, signal, progress) => this.owner.session.run(async () => {
         this.assertSnapshot(snapshot);
         return data.zoteroDescriptorTagItems(loaded.selected, name, signal, progress);

@@ -21,7 +21,7 @@ export class TemplateFieldsView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass('zaf-template-fields');
     this.contentEl.createEl('h2', { text: 'Template variables' });
-    this.contentEl.createEl('p', { text: 'Use {{ reference.title }} or another variable in a LiquidJS template. Creator and Zotero descriptor tag views provide .raw, .list, and .string. Choose List for a property that uses .list. Use .string or a join filter in text templates; loop over .raw to access fields on each entry. Variables restricted to export or index templates are identified below. Missing values render empty.' });
+    this.contentEl.createEl('p', { text: 'Use {{ reference.title }} or another variable in a LiquidJS template. Creator and descriptor tag views provide .raw, .list, and .string. Choose List for a property that uses .list. Use .string or a join filter in text templates; loop over .raw to access fields on each entry. Variables restricted to export or index templates are identified below. Missing values render empty.' });
     const toolbar = this.contentEl.createDiv({ cls: 'zaf-template-fields-toolbar' });
     const search = new SearchComponent(toolbar).setPlaceholder('Filter variables or descriptions…').setValue(this.query).onChange(value => { this.query = value.toLocaleLowerCase(); this.render(); });
     search.inputEl.setAttribute('aria-label', 'Filter template variables');

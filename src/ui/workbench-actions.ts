@@ -58,7 +58,7 @@ export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: 
   else { citation(); if (kind === 'attachments') { annotations(); comments(); } else { comments(); annotations(); } }
   const metadataOrigins = kind === 'attachments' ? [...associated.references, ...associated.comments, ...associated.annotations] : targets;
   menu.addSeparator();
-  if (kind === 'attachments') add(menu, 'Create notes for attachment Zotero descriptor tags', () => owner.metadataNoteActions.attachmentZoteroDescriptorTags(associated.attachments, snapshot!));
+  if (kind === 'attachments') add(menu, 'Create notes for attachment descriptor tags', () => owner.metadataNoteActions.attachmentZoteroDescriptorTags(associated.attachments, snapshot!));
   else add(menu, 'Create and link descriptor notes', () => owner.metadataNoteActions.link('descriptor', metadataOrigins, snapshot!));
   add(menu, 'Create and link collection notes', () => owner.metadataNoteActions.link('collection', metadataOrigins, snapshot!));
   return associated;
@@ -88,6 +88,6 @@ export function zoteroEditActions(menu: Menu, owner: AtomicFusionPlugin, targets
   label: string, available: () => boolean): void {
   const add = workbenchMenuActions(owner, !!snapshot && targets.length > 0, available);
   add(menu, 'Edit fields…', () => owner.recordOperations.editFields(targets, snapshot!, label));
-  add(menu, 'Edit Zotero descriptor tags…', () => owner.recordOperations.editZoteroDescriptorTags(targets, snapshot!, label));
+  add(menu, 'Edit descriptor tags…', () => owner.recordOperations.editZoteroDescriptorTags(targets, snapshot!, label));
   menu.addSeparator();
 }

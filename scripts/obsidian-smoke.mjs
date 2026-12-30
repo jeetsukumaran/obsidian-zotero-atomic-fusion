@@ -174,7 +174,8 @@ const server = createServer(async (request, response) => {
   else if (url.pathname.endsWith('/items')) {
     response.setHeader('Last-Modified-Version', String(writeVersion));
     if (url.searchParams.get('format') === 'versions') { response.end('{}'); return; }
-    let matches = records.filter(record => record.library.type === (url.pathname.includes('/groups/') ? 'group' : 'user') && (url.pathname.split('/')[3] === '0' || record.library.id === Number(url.pathname.split('/')[3])));
+    let matches = records.filter(record => process.env.OBSIDIAN_SCOPE_ONLY === '1'
+      || record.library.type === (url.pathname.includes('/groups/') ? 'group' : 'user') && (url.pathname.split('/')[3] === '0' || record.library.id === Number(url.pathname.split('/')[3])));
     if (url.searchParams.has('q')) {
       const query = url.searchParams.get('q');
       searches.push({ query, mode: url.searchParams.get('qmode') });
@@ -252,6 +253,12 @@ try {
   const execute = command => page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
   expect(commands.sort()).toEqual(['open-zotero-descriptor-tags-workbench', 'open-annotations-workbench', 'open-references-workbench', 'open-comments-workbench', 'open-attachments-workbench', 'browse-template-fields', 'create-citation-note', 'create-comment-note', 'create-annotation-note', 'create-descriptor-note', 'create-collection-note', 'find-and-replace-zotero-descriptor-tags', ...['enable', 'disable', 'toggle'].map(action => `${action}-all-filters`)].map(command => `${pluginID}:${command}`).sort());
+  const descriptorCommandNames = await page.evaluate(id => ['open-zotero-descriptor-tags-workbench', 'create-descriptor-note', 'find-and-replace-zotero-descriptor-tags']
+    .map(command => window.app.commands.commands[`${id}:${command}`].name), pluginID);
+  expect(descriptorCommandNames).toEqual([
+    'Zotero Atomic Fusion: Descriptor tags: Open workbench', 'Zotero Atomic Fusion: Descriptor tags: Create descriptor note',
+    'Zotero Atomic Fusion: Descriptor tags: Find and replace in Zotero',
+  ]);
   checks.push('The command palette registers the requested workbenches, note actions, global filters, and template variables.');
   if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
     const { verifyCitationPaths } = await import('./citation-paths-smoke.mjs');
@@ -434,7 +441,7 @@ try {
   const workbench = page.locator('.zaf-workbench:visible').last();
   const status = workbench.locator('.zaf-workbench-status');
   const summary = workbench.locator('.zaf-workbench-summary');
-  const zoteroLabels = ['Edit fields…', 'Edit Zotero descriptor tags…', 'Open annotations in Zotero', 'Open references in Zotero', 'Delete annotations in Zotero…'];
+  const zoteroLabels = ['Edit fields…', 'Edit descriptor tags…', 'Open annotations in Zotero', 'Open references in Zotero', 'Delete annotations in Zotero…'];
   const openZoteroMenu = async () => {
     await page.locator('.menu-item').filter({ has: page.getByText('Zotero', { exact: true }) }).hover();
     await expect(page.locator('.menu-item').filter({ has: page.getByText(zoteroLabels[0], { exact: true }) })).toBeVisible();
@@ -913,7 +920,7 @@ try {
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
   expect(await page.evaluate(() => window.app.vault.getFiles().length)).toBe(0);
   await expect(status).toContainText('0 flagged');
-  for (const label of ['Export annotations to file…', 'Edit Zotero descriptor tags…']) {
+  for (const label of ['Export annotations to file…', 'Edit descriptor tags…']) {
     await rowAction(label); await expect(modal).toContainText(/mouse-selected/i);
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
@@ -1006,8 +1013,8 @@ try {
   await rowAction('Generate annotation notes to clipboard');
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT002');
   expect(await page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
-  for (const label of ['Generate atomic annotation notes', 'Export annotations to file…', 'Edit Zotero descriptor tags…']) {
-    await rowAction(label); await expect(modal).toContainText(label === 'Edit Zotero descriptor tags…' ? /2 selected items · mouse-selected/i : /2 annotations · mouse-selected/i);
+  for (const label of ['Generate atomic annotation notes', 'Export annotations to file…', 'Edit descriptor tags…']) {
+    await rowAction(label); await expect(modal).toContainText(label === 'Edit descriptor tags…' ? /2 selected items · mouse-selected/i : /2 annotations · mouse-selected/i);
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
   await rowAction('Delete annotations in Zotero…');
@@ -1286,14 +1293,14 @@ try {
   await searchSettings(workbench, dialog => dialog.getByLabel('Search target', { exact: true }).selectOption('annotations'));
   await workbench.getByLabel('Search Zotero', { exact: true }).fill('dispersal');
   await expect(status).toContainText('1 filtered');
-  await action('Edit Zotero descriptor tags…');
+  await action('Edit descriptor tags…');
   await expect(modal.getByRole('button', { name: 'Review changes', exact: true })).toBeDisabled();
-  await modal.getByLabel('New Zotero descriptor tag name', { exact: true }).fill('workbench-test');
+  await modal.getByLabel('New descriptor tag name', { exact: true }).fill('workbench-test');
   await modal.getByRole('button', { name: 'Create and assign', exact: true }).click();
   await modal.getByLabel('Filter existing tags', { exact: true }).fill('theory');
   await expect(modal).toContainText('1 item with staged changes');
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
-  await expect(modal).toContainText('Review Zotero descriptor tag changes');
+  await expect(modal).toContainText('Review descriptor tag changes');
   await expect(page.locator('.modal:visible')).toHaveCount(1);
   await expect(modal).toContainText('theory, workbench-test');
   await page.screenshot({ path: join(artifacts, 'tag-change-review.png') });
@@ -1304,10 +1311,10 @@ try {
   await expect(status).toContainText('1 filtered');
   expect(mutations.map(write => write.key)).toEqual(['ANNOT001']);
   expect(records.find(record => record.key === 'ANNOT001').data.tags).toEqual([{ tag: 'theory' }, { tag: 'workbench-test' }]);
-  await action('Edit Zotero descriptor tags…');
+  await action('Edit descriptor tags…');
   await expect(modal.getByRole('button', { name: 'Review changes', exact: true })).toBeDisabled();
   await modal.getByLabel('Filter assigned tags', { exact: true }).fill('wbt');
-  await modal.getByRole('list', { name: 'Assigned Zotero descriptor tag list', exact: true }).getByRole('button', { name: 'workbench-test', exact: true }).dblclick();
+  await modal.getByRole('list', { name: 'Assigned descriptor tag list', exact: true }).getByRole('button', { name: 'workbench-test', exact: true }).dblclick();
   await page.screenshot({ path: join(artifacts, 'delete-tags.png') });
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
   await modal.getByRole('button', { name: 'Apply changes', exact: true }).click();
@@ -1333,7 +1340,7 @@ try {
   await popout.evaluate(() => require('@electron/remote').getCurrentWindow().close());
   await expect.poll(() => popout.isClosed()).toBe(true);
   expect(await readFile(join(vault, annotationNotePath), 'utf8')).toBe(first);
-  checks.push('Reviewed Zotero descriptor tag/untag/delete affect only the captured filtered selection, preserve other Zotero descriptor tags and parent records, refresh tabs, and leave generated notes intact.');
+  checks.push('Reviewed descriptor tag/untag/delete affect only the captured filtered selection, preserve other descriptor tags and parent records, refresh tabs, and leave generated notes intact.');
 
   // Exercise database reads in the actual host with the HTTP service unavailable.
   const port = server.address().port;

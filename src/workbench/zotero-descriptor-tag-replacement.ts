@@ -43,7 +43,7 @@ export function previewZoteroDescriptorTagReplacement(names: string[], input: Zo
     const replaced = matched ? before.replace(regex, input.replacement) : before;
     // Match Zotero.Tags.cleanData for new names so the preview shows the stored value.
     const after = replaced === before ? before : replaced.trim().normalize();
-    if (!after) throw new Error(`Replacement makes tag “${before}” empty. Enter a nonempty Zotero descriptor tag name.`);
+    if (!after) throw new Error(`Replacement makes tag “${before}” empty. Enter a nonempty descriptor tag name.`);
     return { before, after, matched };
   });
 }
@@ -56,7 +56,7 @@ export function replaceRecordZoteroDescriptorTags(record: ZoteroRecord, replacem
   for (const original of zoteroDescriptorTags) {
     if (!isObject(original) || typeof original.tag !== 'string') { result.push(original); continue; }
     const after = mapping.get(original.tag) ?? original.tag;
-    if (!after.trim()) throw new Error('A replacement Zotero descriptor tag cannot be empty.');
+    if (!after.trim()) throw new Error('A replacement descriptor tag cannot be empty.');
     const zoteroDescriptorTag = { ...original, tag: after } as Fields;
     const existing = merged.get(after);
     if (existing) {

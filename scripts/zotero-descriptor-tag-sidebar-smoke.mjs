@@ -29,9 +29,9 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
     await open(kind);
     await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
     const sidebar = sidebarFor(page), view = page.locator('.zaf-workbench:visible').last();
-    await expect(sidebar.getByRole('grid', { name: 'Zotero descriptor tag filters', exact: true })).toHaveAttribute('aria-multiselectable', 'true');
+    await expect(sidebar.getByRole('grid', { name: 'Descriptor tag filters', exact: true })).toHaveAttribute('aria-multiselectable', 'true');
     await sidebar.getByRole('checkbox', { name: /Multihierarchical/ }).uncheck();
-    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('Batch/');
+    await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Batch/');
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(tags);
     await nameCell(sidebar, tags[0]).click();
     await nameCell(sidebar, tags[2]).click({ modifiers: ['Shift'] });
@@ -70,7 +70,7 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
     await nameCell(sidebar, tags[1]).click({ modifiers: ['Control'] });
     await choose(sidebar, tags[0], 'Rename');
     const preview = page.locator('.zaf-zotero-descriptor-tag-replacement-modal');
-    await expect(preview.locator('.zaf-zotero-descriptor-tag-replacement-scope')).toContainText('Only the selected Zotero descriptor tag names');
+    await expect(preview.locator('.zaf-zotero-descriptor-tag-replacement-scope')).toContainText('Only the selected descriptor tag names');
     await expect(preview.locator('.zaf-review-summary')).toContainText('2 of 2 tags matched; 0 unmatched. 0 of 2 tags will be changed');
     await expect(preview.locator('tbody tr td:first-child')).toHaveText(tags.slice(0, 2));
     await expect(preview.getByRole('button', { name: 'Apply' })).toBeDisabled();
@@ -100,7 +100,7 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
   await open('references');
   await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
   const sidebar = sidebarFor(page);
-  await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
+  await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('');
   await expect(nameCell(sidebar, '__proto__')).toBeVisible();
   await nameCell(sidebar, '__proto__').click();
   await expect(selected(sidebar)).toHaveText(['__proto__']);
@@ -124,15 +124,15 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
   await expect(selected(sidebar)).toHaveCount(0);
   await nameCell(sidebar, 'Batch/C').click();
   await nameCell(sidebar, 'Unselected').click({ modifiers: ['Control'] });
-  await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/^Batch/');
+  await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('/^Batch/');
   await expect(selected(sidebar)).toHaveText(['Batch/C']);
   await choose(sidebar, 'Batch/C', 'Include');
-  await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('Unselected');
+  await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Unselected');
   await expect(selected(sidebar)).toHaveText(['Batch/C']); // Active conditions stay visible.
   await choose(sidebar, 'Unselected', 'Require');
   await expect(selected(sidebar)).toHaveText(['Unselected']);
-  await sidebar.getByRole('button', { name: 'Clear Zotero descriptor tag conditions' }).click();
-  checks.push('Keyboard selection and context menus, exact literal Zotero descriptor tag names, independent selection/condition counts, and removal of hidden selections work in Obsidian.');
+  await sidebar.getByRole('button', { name: 'Clear descriptor tag conditions' }).click();
+  checks.push('Keyboard selection and context menus, exact literal descriptor tag names, independent selection/condition counts, and removal of hidden selections work in Obsidian.');
 
   await open('references', 'window');
   await expect.poll(() => context.pages().find(candidate => candidate !== page)).not.toBeUndefined();
@@ -141,7 +141,7 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
   await popup.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
   const popupSidebar = sidebarFor(popup);
-  await popupSidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('Renamed/');
+  await popupSidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Renamed/');
   await expect(popupSidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveCount(2);
   await nameCell(popupSidebar, 'Renamed/Batch/A').click();
   await nameCell(popupSidebar, 'Renamed/Batch/B').click({ modifiers: ['Shift'] });
@@ -151,5 +151,5 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
   await popup.screenshot({ path: join(artifacts, 'tag-selected-rename-popout.png') });
   await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
   await popup.close();
-  checks.push('Popout windows keep bulk context menus and selected-Zotero descriptor tag rename dialogs in their owning window.');
+  checks.push('Popout windows keep bulk context menus and selected-descriptor tag rename dialogs in their owning window.');
 }

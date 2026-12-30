@@ -11,10 +11,10 @@ import type { WorkbenchKind } from '../workbench/configuration';
 const ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE = 100;
 const CONDITION_STATES = ['neutral', ...ZOTERO_DESCRIPTOR_TAG_CONDITIONS] as const;
 const CONDITION_LABELS = {
-  neutral: 'Unconstrained: this Zotero descriptor tag does not filter rows',
-  include: 'Include (+): at least one + Zotero descriptor tag must match',
-  require: 'Require (=): every = Zotero descriptor tag must match',
-  exclude: 'Exclude (−): a matching Zotero descriptor tag removes the Reference family',
+  neutral: 'Unconstrained: this descriptor tag does not filter rows',
+  include: 'Include (+): at least one + descriptor tag must match',
+  require: 'Require (=): every = descriptor tag must match',
+  exclude: 'Exclude (−): a matching descriptor tag removes the Reference family',
 };
 
 /** Shared sidebar for all workbench kinds; persisted state belongs to the containing view. */
@@ -96,37 +96,37 @@ export class WorkbenchSidebar {
     }
     this.collectionStatus = collections.createDiv({ cls: 'zaf-sidebar-hint', attr: { role: 'status', 'aria-live': 'polite' } });
     this.collectionTree = collections.createDiv({ cls: 'zaf-collection-tree' }); void this.renderCollections();
-    const zoteroDescriptorTags = this.section(this.container, 'Zotero descriptor tags', 'zotero-descriptor-tags');
-    const sources = this.section(zoteroDescriptorTags, 'Zotero descriptor tag sources', 'zotero-descriptor-tag-sources', true);
-    sources.title = 'Choose which record types supply Zotero descriptor tag names. Reference Zotero descriptor tags includes each item’s parent Reference. Notes includes standalone Zotero notes.';
+    const zoteroDescriptorTags = this.section(this.container, 'Descriptor tags', 'zotero-descriptor-tags');
+    const sources = this.section(zoteroDescriptorTags, 'Descriptor tag sources', 'zotero-descriptor-tag-sources', true);
+    sources.title = 'Choose which record types supply descriptor tag names. Reference descriptor tags includes each item’s parent Reference. Notes includes standalone Zotero notes.';
     for (const [key, title] of Object.entries(ZOTERO_DESCRIPTOR_TAG_SOURCES) as [ZoteroDescriptorTagSource, string][]) this.checkbox(sources, title, this.state.zoteroDescriptorTagSources.includes(key), checked => {
       this.state.zoteroDescriptorTagSources = this.state.zoteroDescriptorTagSources.filter(item => item !== key);
       if (checked) this.state.zoteroDescriptorTagSources.push(key);
       this.changed(false); void this.renderZoteroDescriptorTags();
     });
     const scope = this.section(zoteroDescriptorTags, 'Filter scope', 'filter-scope', true);
-    scope.title = 'Match selected record types within each Reference family. In all workbenches and expanded child tables, enabled item classes must also match their own Zotero descriptor tags, plus Reference Zotero descriptor tags when selected. Disabled item classes show all rows in matching families. Excluded Zotero descriptor tags remove the family.';
+    scope.title = 'Match selected record types within each Reference family. In all workbenches and expanded child tables, enabled item classes must also match their own descriptor tags, plus Reference descriptor tags when selected. Disabled item classes show all rows in matching families. Excluded descriptor tags remove the family.';
     for (const [key, title] of Object.entries(FILTER_SCOPES) as [ZoteroDescriptorTagSource, string][]) this.checkbox(scope, title, this.state.filterScope.includes(key), checked => {
       this.state.filterScope = this.state.filterScope.filter(item => item !== key);
       if (checked) this.state.filterScope.push(key);
       this.changed(true);
     });
-    const filters = this.section(zoteroDescriptorTags, 'Zotero descriptor tag filters', 'zotero-descriptor-tag-filters', true);
-    const search = new TextComponent(filters).setPlaceholder('Find Zotero descriptor tag or /regex/…').setValue(this.state.zoteroDescriptorTagSearch).onChange(value => {
+    const filters = this.section(zoteroDescriptorTags, 'Descriptor tag filters', 'zotero-descriptor-tag-filters', true);
+    const search = new TextComponent(filters).setPlaceholder('Find descriptor tag or /regex/…').setValue(this.state.zoteroDescriptorTagSearch).onChange(value => {
       this.state.zoteroDescriptorTagSearch = value; this.changed(false); this.zoteroDescriptorTagLimit = ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE;
       window.clearTimeout(this.searchTimer); this.generation++; this.search.dispose();
-      this.zoteroDescriptorTagList.empty(); this.zoteroDescriptorTagPagination.empty(); this.zoteroDescriptorTagStatus.setText('Searching Zotero descriptor tags…');
+      this.zoteroDescriptorTagList.empty(); this.zoteroDescriptorTagPagination.empty(); this.zoteroDescriptorTagStatus.setText('Searching descriptor tags…');
       this.searchTimer = window.setTimeout(() => { void this.renderZoteroDescriptorTags(); }, 150);
     });
-    search.inputEl.setAttribute('aria-label', 'Find Zotero descriptor tags'); search.inputEl.addClass('zaf-sidebar-search');
-    search.inputEl.title = 'Fuzzy text search, or /pattern/i. This searches Zotero descriptor tag names; choose + (any), = (required), or − (exclude) to filter rows.';
+    search.inputEl.setAttribute('aria-label', 'Find descriptor tags'); search.inputEl.addClass('zaf-sidebar-search');
+    search.inputEl.title = 'Fuzzy text search, or /pattern/i. This searches descriptor tag names; choose + (any), = (required), or − (exclude) to filter rows.';
     const actions = filters.createDiv({ cls: 'zaf-zotero-descriptor-tag-actions' });
     this.activeCount = actions.createSpan();
-    new ButtonComponent(actions).setButtonText('Clear').setTooltip('Clear Zotero descriptor tag conditions').onClick(() => {
+    new ButtonComponent(actions).setButtonText('Clear').setTooltip('Clear descriptor tag conditions').onClick(() => {
       this.state.zoteroDescriptorTagConditions = Object.create(null) as Record<string, ZoteroDescriptorTagCondition>; this.changed(true); void this.renderZoteroDescriptorTags();
-    }).buttonEl.setAttribute('aria-label', 'Clear Zotero descriptor tag conditions');
-    this.zoteroDescriptorTagList = filters.createDiv({ cls: 'zaf-sidebar-zotero-descriptor-tag-list', attr: { role: 'grid', 'aria-label': 'Zotero descriptor tag filters', 'aria-multiselectable': 'true' } });
-    this.zoteroDescriptorTagList.title = 'Click a Zotero descriptor tag name to select it. Ctrl/Cmd-click toggles selection; Shift-click selects a range. Right-click to set conditions or rename selected Zotero descriptor tags.';
+    }).buttonEl.setAttribute('aria-label', 'Clear descriptor tag conditions');
+    this.zoteroDescriptorTagList = filters.createDiv({ cls: 'zaf-sidebar-zotero-descriptor-tag-list', attr: { role: 'grid', 'aria-label': 'Descriptor tag filters', 'aria-multiselectable': 'true' } });
+    this.zoteroDescriptorTagList.title = 'Click a descriptor tag name to select it. Ctrl/Cmd-click toggles selection; Shift-click selects a range. Right-click to set conditions or rename selected descriptor tags.';
     this.zoteroDescriptorTagPagination = filters.createDiv();
     this.zoteroDescriptorTagStatus = filters.createDiv({ cls: 'zaf-sidebar-hint', attr: { role: 'status', 'aria-live': 'polite' } });
     void this.renderZoteroDescriptorTags();
@@ -266,7 +266,7 @@ export class WorkbenchSidebar {
         row.toggleClass('is-unavailable', !available.has(name));
       }
       this.updateZoteroDescriptorTagSelection();
-      this.zoteroDescriptorTagStatus.setText(`${matches.length} matching Zotero descriptor tags${active.length ? ' · active filters stay visible' : ''}`);
+      this.zoteroDescriptorTagStatus.setText(`${matches.length} matching descriptor tags${active.length ? ' · active filters stay visible' : ''}`);
       if (visible.length > this.visibleZoteroDescriptorTags.length) new ButtonComponent(this.zoteroDescriptorTagPagination).setButtonText(`Show more (${visible.length - this.visibleZoteroDescriptorTags.length})`).onClick(() => {
         this.zoteroDescriptorTagLimit += ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE; void this.renderZoteroDescriptorTags();
       });

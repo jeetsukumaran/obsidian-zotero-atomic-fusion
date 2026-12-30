@@ -38,8 +38,8 @@ it('persists independent library, collection, browser, filter, and disclosure ch
   expect(sidebarState().libraries).toBeUndefined();
   expect(sidebarState().filterScope).toEqual(['references', 'annotations', 'attachments', 'notes']);
   expect(sidebarState().zoteroDescriptorTagSources).toEqual(['references', 'annotations', 'attachments', 'notes']);
-  expect(ZOTERO_DESCRIPTOR_TAG_SOURCES.references).toBe('Reference Zotero descriptor tags');
-  expect(FILTER_SCOPES.references).toBe('Reference Zotero descriptor tags');
+  expect(ZOTERO_DESCRIPTOR_TAG_SOURCES.references).toBe('Reference descriptor tags');
+  expect(FILTER_SCOPES.references).toBe('Reference descriptor tags');
   expect(sidebarState({ libraries: ['user-1:', 7, 'user-1:'], zoteroDescriptorTagSources: ['unknown'], filterScope: ['annotations', 'bad'], zoteroDescriptorTagConditions: { tag: 'bad' } }))
     .toMatchObject({ libraries: ['user-1:'], zoteroDescriptorTagSources: [], filterScope: ['annotations'], zoteroDescriptorTagConditions: {} });
 });

@@ -120,7 +120,7 @@ export class AnnotationActionDialog extends Modal {
         new Setting(container).setName('Page size').addDropdown(dropdown => dropdown.addOptions({ A4: 'A4', Letter: 'Letter' }).setValue(formatting.pageSize).onChange(value => { formatting.pageSize = value as typeof formatting.pageSize; }));
         new Setting(container).setName('Landscape').addToggle(toggle => toggle.setValue(formatting.landscape).onChange(value => { formatting.landscape = value; }));
       }
-      for (const [key, label] of [['includeReference', 'Include reference details'], ['includeComments', 'Include comments'], ['includeZoteroDescriptorTags', 'Include Zotero descriptor tags'], ['includeImages', 'Include images']] as const) {
+      for (const [key, label] of [['includeReference', 'Include reference details'], ['includeComments', 'Include comments'], ['includeZoteroDescriptorTags', 'Include descriptor tags'], ['includeImages', 'Include images']] as const) {
         new Setting(container).setName(label).addToggle(toggle => { toggle.setValue(formatting[key]).onChange(value => { formatting[key] = value; }); toggle.toggleEl.setAttribute('aria-label', label); });
       }
     };

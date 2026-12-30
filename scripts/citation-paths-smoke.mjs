@@ -42,19 +42,28 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
   };
   await navigate('Citation notes');
+  const checkResult = row('Generation check').locator('[aria-label="Generation check result"]');
+  await expect(checkResult).toBeHidden();
+  await expect(row('Preview input').locator('.zaf-preview-input-label')).toHaveText('Active input');
+  await expect(row('Preview input').locator('.zaf-preview-input-summary')).toHaveClass(/is-selected/);
   await row('Generation check').getByRole('button', { name: 'Check selected input' }).click();
+  await expect(checkResult).toBeVisible();
   await expect(row('Generation check')).toContainText('Annotation note ANNOT001');
   await expect(row('Generation check')).toContainText('Rendered path: "lovelace2024/ANNOT001/"');
   await ui.screenshot({ path: join(artifacts, 'citation-settings-path-check.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
-  await page.evaluate(({ id, filename }) => { window.app.plugins.plugins[id].settings.filenameTemplate = filename; }, { id: pluginID, filename });
+  await page.evaluate(({ id, filename }) => {
+    const plugin = window.app.plugins.plugins[id];
+    plugin.settings.filenameTemplate = filename; plugin.settingsTab.context.previews.invalidate();
+  }, { id: pluginID, filename });
+  await expect(checkResult).toBeHidden();
   await row('Generation check').getByRole('button', { name: 'Check selected input' }).click();
   await expect(row('Generation check')).toContainText('Destination check passed');
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
   await ui.screenshot({ path: join(artifacts, 'citation-settings-destinations.png') });
   await page.evaluate(id => { window.app.plugins.plugins[id].settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/'; }, pluginID);
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
-  checks.push('Settings checks selected related paths without writes and recovers after the filename template is corrected.');
+  checks.push('The selected input is highlighted; generation results appear only after a check and clear after settings change. Checks do not write notes.');
 
   for (const opening of [false, true]) {
     await action(opening ? 'Open citation notes' : 'Generate citation notes');

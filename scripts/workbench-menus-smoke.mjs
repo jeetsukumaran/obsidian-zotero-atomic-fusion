@@ -56,7 +56,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     await expect(menu(kind === 'references' ? 'Associated Annotations' : 'Associated References')).toBeVisible();
     await menu('Zotero').hover();
     await expect(menu('Edit fields…')).toBeVisible();
-    expect((await page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).slice(0, 2)).toEqual(['Edit fields…', 'Edit Zotero descriptor tags…']);
+    expect((await page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).slice(0, 2)).toEqual(['Edit fields…', 'Edit descriptor tags…']);
     await menu('Edit fields…').click();
     await expect(modal()).toContainText('Edit Zotero fields');
     await expect(modal().getByLabel(field, { exact: true })).toBeVisible();
@@ -74,12 +74,12 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     await expect(modal()).toContainText('1 reference');
     await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
     const beforeZoteroDescriptorTags = editorReads.length;
-    await rowAction(key, 'Zotero', 'Edit Zotero descriptor tags…');
+    await rowAction(key, 'Zotero', 'Edit descriptor tags…');
     await expect(modal().locator('.zaf-zotero-descriptor-tag-editor-columns')).toBeVisible();
     expect(editorReads.slice(beforeZoteroDescriptorTags).filter(value => { const url = new URL(value); return url.pathname.endsWith('/items') && !url.searchParams.has('itemKey'); })).toEqual([]);
     await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
   }
-  checks.push('All four row menus group note operations and start Zotero with the same field/Zotero descriptor tag editors; associated note actions capture the expected records.');
+  checks.push('All four row menus group note operations and start Zotero with the same field/descriptor tag editors; associated note actions capture the expected records.');
 
   workbench = await open('zoteroDescriptorTags');
   await workbench.getByLabel('Action target', { exact: true }).selectOption('all-filtered');
@@ -94,17 +94,17 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     await page.screenshot({ path: join(artifacts, `tags-${group.toLowerCase().replaceAll(' ', '-')}.png`) });
   }
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  checks.push('Zotero descriptor tags exposes the same supported note actions for its assigned records and owning References.');
+  checks.push('Descriptor tags exposes the same supported note actions for its assigned records and owning References.');
   workbench = await open('annotations');
 
   const releaseZoteroDescriptorTags = holdZoteroDescriptorTags();
-  await rowAction('ANNOT001', 'Zotero', 'Edit Zotero descriptor tags…');
-  await expect(modal()).toContainText('Loading Zotero descriptor tag names');
+  await rowAction('ANNOT001', 'Zotero', 'Edit descriptor tags…');
+  await expect(modal()).toContainText('Loading descriptor tag names');
   await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.waitForFunction(() => window.__menuLeaf.view.rowActionsAvailable(), { timeout: 2000 });
   releaseZoteroDescriptorTags();
   await expect(page.locator('.zaf-zotero-descriptor-tag-editor-modal:visible')).toHaveCount(0);
-  checks.push('Zotero descriptor tag loading reads only selected items and Zotero descriptor tag names; cancellation releases the workbench before a delayed response returns.');
+  checks.push('Descriptor tag loading reads only selected items and descriptor tag names; cancellation releases the workbench before a delayed response returns.');
 
   await rowAction('ANNOT001', 'Zotero', 'Edit fields…');
   await modal().getByLabel('Annotation color', { exact: true }).fill('red');
@@ -122,16 +122,16 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   expect(records.find(record => record.key === 'ANNOT001').data.annotationComment).toBe('Edited through shared fields');
   checks.push('Field editing reviews and writes only the selected native annotation field, then refreshes the workbench.');
 
-  await rowAction('ANNOT001', 'Zotero', 'Edit Zotero descriptor tags…');
+  await rowAction('ANNOT001', 'Zotero', 'Edit descriptor tags…');
   let editor = page.locator('.zaf-zotero-descriptor-tag-editor-modal:visible');
-  const existing = () => editor.getByRole('list', { name: 'Existing Zotero descriptor tag list', exact: true });
-  const assigned = () => editor.getByRole('list', { name: 'Assigned Zotero descriptor tag list', exact: true });
+  const existing = () => editor.getByRole('list', { name: 'Existing descriptor tag list', exact: true });
+  const assigned = () => editor.getByRole('list', { name: 'Assigned descriptor tag list', exact: true });
   await expect(existing().getByRole('button', { name: 'theory', exact: true })).toHaveAttribute('aria-disabled', 'true');
   await existing().getByRole('button', { name: 'islands', exact: true }).dblclick();
   await expect(assigned().getByRole('button', { name: 'islands', exact: true })).toBeVisible();
   await assigned().getByRole('button', { name: 'theory', exact: true }).dblclick();
   await expect(existing().getByRole('button', { name: 'theory', exact: true })).toHaveAttribute('aria-disabled', 'false');
-  await editor.getByLabel('New Zotero descriptor tag name', { exact: true }).fill('new-tag');
+  await editor.getByLabel('New descriptor tag name', { exact: true }).fill('new-tag');
   await editor.getByRole('button', { name: 'Create and assign', exact: true }).click();
   await editor.getByLabel('Hide fully assigned tags', { exact: true }).check();
   await expect(existing().getByRole('button', { name: 'new-tag', exact: true })).toHaveCount(0);
@@ -139,7 +139,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   await assigned().getByRole('button', { name: 'shared', exact: true }).click({ button: 'right' });
   await menu('Rename tag…').click();
   await expect(modal().getByRole('button', { name: 'Apply across all (3)', exact: true })).toBeDisabled();
-  await modal().getByLabel('Zotero descriptor tag name', { exact: true }).fill('renamed-selection');
+  await modal().getByLabel('Descriptor tag name', { exact: true }).fill('renamed-selection');
   await expect(modal().getByRole('button', { name: 'Apply across all (3)', exact: true })).toBeEnabled();
   await modal().getByRole('button', { name: 'Apply to 1 selected', exact: true }).click();
   await editor.getByLabel('Filter assigned tags', { exact: true }).fill('');
@@ -167,9 +167,9 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   await page.waitForFunction(() => window.__menuLeaf.view.rowActionsAvailable());
   expect(records.find(record => record.key === 'ANNOT001').data.tags.map(tag => tag.tag).sort()).toEqual(['islands', 'new-tag', 'renamed-selection']);
   expect(records.find(record => record.key === 'PARENT01').data.tags.some(tag => tag.tag === 'shared')).toBe(true);
-  checks.push('The two-column Zotero descriptor tag editor supports assignment, unassignment, creation, fuzzy filtering, sorting, and counted selection-only rename in one reviewed operation.');
+  checks.push('The two-column descriptor tag editor supports assignment, unassignment, creation, fuzzy filtering, sorting, and counted selection-only rename in one reviewed operation.');
 
-  await rowAction('ANNOT001', 'Zotero', 'Edit Zotero descriptor tags…');
+  await rowAction('ANNOT001', 'Zotero', 'Edit descriptor tags…');
   editor = page.locator('.zaf-zotero-descriptor-tag-editor-modal:visible');
   await expect(editor.getByLabel('Hide fully assigned tags', { exact: true })).toBeChecked();
   await existing().getByRole('button', { name: 'shared', exact: true }).click({ button: 'right' });
@@ -194,7 +194,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   await workbench.locator('.tabulator-row[data-zotero-item$="PARENT01"]').getByRole('button', { name: 'Expand children', exact: true }).click();
   const child = workbench.locator('.zaf-reference-comments .tabulator-row').first();
   await child.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
-  await expect(menu('Comment notes')).toBeVisible(); await menu('Zotero').hover(); await expect(menu('Edit Zotero descriptor tags…')).toBeVisible();
+  await expect(menu('Comment notes')).toBeVisible(); await menu('Zotero').hover(); await expect(menu('Edit descriptor tags…')).toBeVisible();
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   checks.push('Toolbar actions and embedded child workbenches use the same grouped menus.');
 }

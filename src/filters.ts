@@ -1,7 +1,7 @@
 import { errorMessage, type FilterTarget, type FilterRule, type GlobalFilters, type FilterMode, type TargetFilters } from './types';
 
 export const FILTER_TARGETS: Record<FilterTarget, string> = {
-  references: 'Reference', comments: 'Child notes', annotations: 'Annotations', zoteroDescriptorTags: 'Zotero descriptor tags', collections: 'Collections',
+  references: 'Reference', comments: 'Child notes', annotations: 'Annotations', zoteroDescriptorTags: 'Descriptor tags', collections: 'Collections',
 };
 export const FILTER_MODES: Record<FilterMode, string> = { inclusions: 'Inclusion filters', exclusions: 'Exclusion filters' };
 export const TEXT_PREDICATES = {
@@ -24,7 +24,7 @@ type Matcher = (values: string[]) => boolean;
 
 export function compileFilterRule(rule: FilterRule, kind: FilterTarget): Matcher {
   if (!/^[A-Za-z][\w]*(?:\.[A-Za-z][\w]*)*$/.test(rule.field)) throw new Error('Enter a field name, such as title, zoteroDescriptorTags.zoteroDescriptorTag, or annotationColor.');
-  if (kind === 'zoteroDescriptorTags' && !['zoteroDescriptorTag', 'type'].includes(rule.field)) throw new Error('Zotero descriptor tag filters use the zoteroDescriptorTag or type field.');
+  if (kind === 'zoteroDescriptorTags' && !['zoteroDescriptorTag', 'type'].includes(rule.field)) throw new Error('Descriptor tag filters use the zoteroDescriptorTag or type field.');
   if (kind === 'collections' && !['name', 'fullPathName', 'key'].includes(rule.field)) throw new Error('Collection filters use the name, fullPathName, or key field.');
   if (rule.field === 'annotationColor') {
     if (kind !== 'annotations' || !Object.hasOwn(COLOR_PREDICATES, rule.predicate) || !Array.isArray(rule.value)

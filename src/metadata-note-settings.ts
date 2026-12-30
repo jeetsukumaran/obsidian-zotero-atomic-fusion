@@ -5,7 +5,7 @@ import { isObject, type NotePropertyRule, type TargetFilters, type TemplateSourc
 export type MetadataNoteKind = 'descriptor' | 'collection';
 
 export const METADATA_NOTE_FILTER_FIELDS: Record<MetadataNoteKind, Record<string, string>> = {
-  descriptor: { zoteroDescriptorTag: 'Zotero descriptor tag name' },
+  descriptor: { zoteroDescriptorTag: 'Descriptor tag name' },
   collection: { name: 'Collection name', fullPathName: 'Full collection path', key: 'Collection key' },
 };
 

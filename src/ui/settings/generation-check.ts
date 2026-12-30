@@ -7,20 +7,20 @@ import type { PreviewNoteKind } from './note-preview';
 export function generationCheck(ctx: SettingsContext, kind: PreviewNoteKind): SettingDefinitionRender {
   return { name: 'Generation check', desc: 'Check the selected input and its enabled related notes using saved settings. Checks destinations, links, and metadata-note content without writing notes. Other records, note bodies, assets, and write permissions may still fail during generation.', render: setting => {
     const output = setting.infoEl.createEl('pre', { cls: 'zaf-preview-result', attr: { 'aria-label': 'Generation check result', 'aria-live': 'polite' } });
+    output.hidden = true;
     let active = true, revision = 0;
     let controller: AbortController | undefined;
     let updateButton = (): void => {};
     const reset = (): void => {
       revision++; controller?.abort(); updateButton();
-      output.setText(ctx.previews.isCustom(kind) ? 'Choose a library record to check related notes. Custom text has no library members.'
-        : 'Select Check selected input to test record-dependent settings.');
+      output.empty(); output.hidden = true;
     };
     setting.addButton(button => {
       updateButton = () => { button.setDisabled(ctx.previews.isCustom(kind)); };
       button.setButtonText('Check selected input').onClick(() => {
         controller?.abort(); controller = new AbortController();
         const signal = controller.signal, current = ++revision;
-        output.setText('Checking selected input and related notes…');
+        output.hidden = false; output.setText('Checking selected input and related notes…');
         void (async () => {
           try {
             const plan = await noteOperationPreview(ctx.owner, structuredClone(ctx.owner.settings), kind, ctx.previews, signal);

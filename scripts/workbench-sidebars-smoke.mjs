@@ -53,7 +53,7 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     await pick(root, kind); await verifyCard(root, kind);
     const previewText = await root.locator('.zaf-workbench-preview').textContent();
     await root.getByRole('separator', { name: 'Resize filters pane' }).press('ArrowRight');
-    await root.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('ecology');
+    await root.getByLabel('Find descriptor tags', { exact: true }).fill('ecology');
     const state = await page.evaluate(() => window.__sidebarView.getState());
     const tableBefore = await page.evaluate(() => {
       const table = window.__sidebarView.table;
@@ -77,7 +77,7 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     await root.getByRole('button', { name: 'Toggle right sidebar', exact: true }).press('Space');
     await expect(root.locator('.zaf-workbench-preview')).toHaveText(previewText);
     await root.getByRole('button', { name: 'Toggle left sidebar', exact: true }).click();
-    await expect(root.getByLabel('Find Zotero descriptor tags', { exact: true })).toHaveValue('ecology');
+    await expect(root.getByLabel('Find descriptor tags', { exact: true })).toHaveValue('ecology');
     expect(await page.evaluate(() => {
       const state = window.__sidebarView.getState(); return state.collectionWidth ?? state.width;
     })).toBe(state.collectionWidth ?? state.width);
@@ -151,7 +151,7 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     await section.locator('.tabulator-cell[tabulator-field="c0"]').first().click();
     await verifyCard(root, kind);
   }
-  checks.push('All four record types expanded inside Zotero descriptor tags use the shared card, including Annotation notes and Reference IDs.');
+  checks.push('All four record types expanded inside descriptor tags use the shared card, including Annotation notes and Reference IDs.');
   root = await open('attachments');
   await root.locator('.zaf-workbench-grid .tabulator-row').filter({ hasText: 'Standalone file' }).locator('.tabulator-cell[tabulator-field="c0"]').click();
   await expect(root.locator('.zaf-preview-reference')).toContainText('user-12345:SOLOFILE');

@@ -12,7 +12,7 @@ import { editZoteroDescriptorTagExpression } from '../zotero-descriptor-tag-expr
 import { columnHeaderFields, validateColumnHeader } from './column-header';
 
 function sidebarSettings(): SettingDefinition {
-  return { name: 'Maximum default sidebar width', desc: 'All workbenches fit the sidebar to Zotero descriptor tag names up to this width in pixels (180–600). Manual resizing is remembered. Double-click the divider to resume automatic sizing. Refresh open workbenches after changing this setting.',
+  return { name: 'Maximum default sidebar width', desc: 'All workbenches fit the sidebar to descriptor tag names up to this width in pixels (180–600). Manual resizing is remembered. Double-click the divider to resume automatic sizing. Refresh open workbenches after changing this setting.',
     control: { type: 'number', key: 'maximumDefaultSidebarWidth', min: 180, max: 600, step: 10,
       validate: value => Number.isInteger(value) && value >= 180 && value <= 600 ? undefined : 'Enter a whole number from 180 to 600.' } };
 }
@@ -107,7 +107,7 @@ function searchSettings(kind: WorkbenchTableKind): SettingDefinitionGroup {
     { name: 'Default reference fields', control: { type: 'dropdown', key: `${prefix}ReferenceMode`, options: REFERENCE_MODES } },
     { name: 'Default search engine', desc: 'Controls reference matching. Running Zotero requires Zotero to be open. Everything requires this engine. Snapshot searches do not include indexed attachment text.', control: { type: 'dropdown', key: `${prefix}SearchEngine`, options: SEARCH_ENGINES } },
     toggle('Include displayed columns in custom search', `${prefix}SearchColumns`, 'Used only with the Custom fields target. Other search targets are independent of display columns.'),
-    toggle('Include Liquid reference variables in custom search', `${prefix}SearchReference`, 'Used only with the Custom fields target, including compiled fields and retained Zotero descriptor tags.'),
+    toggle('Include Liquid reference variables in custom search', `${prefix}SearchReference`, 'Used only with the Custom fields target, including compiled fields and retained descriptor tags.'),
   ] };
 }
 
@@ -135,7 +135,7 @@ function tableOrganizationSettings(ctx: SettingsContext, kind: WorkbenchViewKind
     name: 'Default grouping', desc: 'New tabs use this grouping; existing tabs retain their own.',
     control: { type: 'dropdown', key: `${WORKBENCH_PREFIXES[kind]}DefaultGroup`, options: { none: 'None', reference: 'By reference' } },
   });
-  if (kind === 'zoteroDescriptorTags') items.push({ name: 'Membership and counts', desc: 'Counts use direct assignments in the current scope. A standalone attachment can appear in both References and Attachments. Rename and delete affect all records in each selected Zotero descriptor tag’s library, including trash.' });
+  if (kind === 'zoteroDescriptorTags') items.push({ name: 'Membership and counts', desc: 'Counts use direct assignments in the current scope. A standalone attachment can appear in both References and Attachments. Rename and delete affect all records in each selected descriptor tag’s library, including trash.' });
   return { type: 'group', heading: 'Table organization', items };
 }
 
