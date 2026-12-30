@@ -1,11 +1,19 @@
 import type { NoteTextExpression } from './metadata-note-settings';
 
 export interface NoteReplacementInput {
-  text: string;
+  texts: string[];
   expression: NoteTextExpression;
 }
 
-/** Run in a cancellable worker; a nonmatch retains the original text. */
-export function replaceNoteText({ text, expression }: NoteReplacementInput): string {
-  return text.replace(new RegExp(expression.pattern, expression.flags), expression.replacement);
+export interface NoteReplacementResult { matched: boolean; value: string; }
+
+/** Evaluate the whole batch in a cancellable worker, retaining match information. */
+export function replaceNoteText({ texts, expression }: NoteReplacementInput): NoteReplacementResult[] {
+  const regex = new RegExp(expression.pattern, expression.flags);
+  return texts.map(text => {
+    regex.lastIndex = 0;
+    const matched = regex.test(text);
+    regex.lastIndex = 0;
+    return { matched, value: matched ? text.replace(regex, expression.replacement) : text };
+  });
 }

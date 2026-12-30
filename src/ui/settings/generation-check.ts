@@ -26,7 +26,7 @@ export function generationCheck(ctx: SettingsContext, kind: PreviewNoteKind): Se
             const plan = await noteOperationPreview(ctx.owner, structuredClone(ctx.owner.settings), kind, ctx.previews, signal);
             if (active && current === revision) output.setText(plan.roots.length
               ? `Destination check passed for ${ctx.previews.selection(kind)?.label ?? 'selected input'}. ${plan.preview.roots} primary and ${plan.preview.destinations} related destinations. No notes were written.`
-              : 'The selected input is excluded by the note definition. No notes were written.');
+              : 'The selected input is excluded or skipped by the note definition. No notes were written.');
           } catch (error) { if (active && current === revision) output.setText(`Destination check failed: ${errorMessage(error)}`); }
         })();
       });

@@ -3,7 +3,7 @@ import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
 import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
 import { evaluateNoteReplacement } from './note-expression-evaluator';
-import { compileMetadataNoteFilters, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
+import { compileMetadataNoteFilters, METADATA_NOTE_EXPRESSION_FIELDS, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
 import { parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
@@ -161,6 +161,15 @@ export class MetadataNotes {
     const filterFields: Record<string, string> = node.kind === 'descriptor' ? { zoteroDescriptorTag: node.name }
       : { name: node.name, fullPathName: stringValue(collection?.fullPathName), key: node.key ?? '' };
     if (!compileMetadataNoteFilters(settings.filters, node.kind)(filterFields)) return undefined;
+    const regexInput = node.kind === 'descriptor' ? node.name : stringValue(collection?.fullPathName);
+    const skipResults = new Map<MetadataNoteExpressionField, string>();
+    for (const field of Object.keys(METADATA_NOTE_EXPRESSION_FIELDS) as MetadataNoteExpressionField[]) {
+      const expression = settings[`${field}Expression`];
+      if (expression.mode !== 'regex' || expression.nonMatch !== 'skip') continue;
+      const result = await evaluateNoteReplacement(regexInput, expression, signal);
+      if (!result.matched) return undefined;
+      skipResults.set(field, result.value);
+    }
     const metadataField = node.kind === 'descriptor' ? 'zoteroDescriptorTag' : 'collection';
     const rawFields = node.scope[metadataField];
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
@@ -168,9 +177,14 @@ export class MetadataNotes {
     const scope = (read: (name: string) => Promise<string>) => ({ ...input, [noteField]: {
       title: () => read('title'), vaultNotePath: () => read('path'),
     } });
-    const renderField = (field: MetadataNoteExpressionField, read: (name: string) => Promise<string>): Promise<string> => {
+    const renderField = async (field: MetadataNoteExpressionField, read: (name: string) => Promise<string>): Promise<string> => {
       const expression = settings[`${field}Expression`];
-      if (expression.mode === 'regex') return evaluateNoteReplacement(node.kind === 'descriptor' ? node.name : stringValue(collection?.fullPathName), expression, signal);
+      if (expression.mode === 'regex') {
+        if (skipResults.has(field)) return skipResults.get(field)!;
+        const result = await evaluateNoteReplacement(regexInput, expression, signal);
+        if (!result.matched && expression.nonMatch === 'error') throw new Error(`${METADATA_NOTE_EXPRESSION_FIELDS[field]} regular expression did not match ${JSON.stringify(regexInput)}.`);
+        return result.value;
+      }
       return field === 'baseDirectory' ? this.templates.renderText(settings.baseDirectory, scope(read))
         : this.templates.renderTextSource(settings[`${field}Source`], settings[`${field}Template`], settings[`${field}TemplatePath`], scope(read));
     };

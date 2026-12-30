@@ -274,6 +274,15 @@ Only matched text is replaced: any unmatched prefix or suffix remains unchanged.
 Anchor with `^` and `$` when replacing the whole input. Replacement output is
 literal text, so Liquid expressions in that output are not evaluated.
 
+Choose what happens when the expression does not match: report an error (the
+default), skip that note, or use the original text. Skipping also omits its
+links when the note would otherwise be created as a related note. **Check
+library** evaluates the current unsaved expression against every loaded
+descriptor tag or collection, showing the original text, replacement result,
+outcome, note-filter eligibility, and library. Sort columns or filter outcomes
+and eligibility to inspect the results; replacement results are shown before
+filename sanitization and other path processing.
+
 For the Zotero descriptor tag `~Subject > Network science :textbook`, choose Regular expression
 for all three fields and use the pattern
 `^\s*~\s*(?<category>[^>]+?)\s*>\s*(?<name>[^:]+?)\s*(?::.*)?$` with these replacements:

@@ -14,6 +14,7 @@ import { bindPreview, previewInput } from './preview-fields';
 import { propertyPreview } from './property-editor';
 import { propertyTable } from './property-table';
 import { noteRelationshipDefaultsGroup } from './note-relationships';
+import { noteRegexLibrary } from './note-regex-library';
 
 type MetadataKind = 'descriptor' | 'collection';
 
@@ -38,7 +39,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       const vault = new ObsidianStore(ctx.owner.app), settings = { ...ctx.owner.settings, [key]: draft };
       lastPlan = new MetadataNotes(vault, new Templates(vault, settings), settings)
         .plan(node, undefined, undefined, { content: false }).then(result => {
-          if (!result) throw new Error('This input is excluded by the filters.');
+          if (!result) throw new Error('This input is excluded by the filters or skipped by a regular expression.');
           return result;
         }).finally(() => { if (lastPlan === pending) lastPlan = undefined; });
       const pending = lastPlan;
@@ -81,16 +82,21 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
             const editor = container.createDiv();
             const output = bindPreview(ctx, container, () => result(field, draft), 'Predicted result', kind);
             container.createEl('p', { cls: 'setting-item-description', text: 'Uses the input selected on the settings page, including custom text.' });
-            const change = (): void => { validate(); output.refresh(); };
+            let library: ReturnType<typeof noteRegexLibrary> | undefined;
+            const change = (): void => { library?.invalidate(); validate(); output.refresh(); };
             const mode = editor.createDiv(), fields = editor.createDiv();
             const renderFields = (): void => {
-              fields.empty();
+              library?.dispose(); library = undefined; fields.empty();
               if (field !== 'body' && draft[`${field}Expression`].mode === 'regex') {
                 const expression = draft[`${field}Expression`];
                 fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'descriptor' ? 'zoteroDescriptorTag.name (the raw descriptor tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
                 textField(fields, 'Regex pattern', expression.pattern, value => { expression.pattern = value; change(); }, 'JavaScript regular expression without / delimiters. Use ^ and $ to match the entire input.', 3);
                 textField(fields, 'Replacement', expression.replacement, value => { expression.replacement = value; change(); }, 'Use $1, $2, $<name>, $& or $$ for a literal $. Empty replacement removes the match.', 3);
                 textField(fields, 'Regex flags', expression.flags, value => { expression.flags = value; change(); }, 'For example, i ignores case; g replaces every match.');
+                selectField(fields, 'When there is no match', expression.nonMatch, { error: 'Non-match is an error', skip: 'Skip the note', unchanged: 'Use the original text' }, value => {
+                  expression.nonMatch = value as typeof expression.nonMatch; change();
+                });
+                library = noteRegexLibrary(fields, ctx, kind, expression, draft);
               } else if (field === 'baseDirectory') {
                 textField(fields, 'Template text', draft.baseDirectory, value => { draft.baseDirectory = value; change(); }, 'Vault-relative folder or LiquidJS template. Blank uses the vault root.', 4);
               } else {
@@ -109,7 +115,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
             });
             renderFields();
             if (field === 'filename') toggleField(editor, 'Auto-sanitize result', draft.filenameAutoSanitize, value => { draft.filenameAutoSanitize = value; change(); }).setDesc('Clean filename characters after rendering. Slashes remain folder separators; .md is added automatically.');
-            return output.dispose;
+            return () => { library?.dispose(); output.dispose(); };
           },
           validate: draft => validateMetadataNoteSettings(draft, kind), save: draft => save({ ...read(), ...fieldSettings(draft, field) }),
         }).open();

@@ -104,6 +104,10 @@ export class NotePreviewSession {
     return this.metadata[kind === 'descriptor' ? 'descriptors' : 'collections'].find(node => node.id === this.selected.get(kind));
   }
 
+  metadataNodes(kind: 'descriptor' | 'collection'): readonly MetadataNode[] {
+    return this.metadata[kind === 'descriptor' ? 'descriptors' : 'collections'];
+  }
+
   templateExample(): TemplatePreviewExample {
     const annotation = this.catalog?.annotations.find(context => context.zt.stableID === this.selected.get('annotation'));
     return { annotation, reference: this.catalog?.references.find(context => referenceIdentity(context) === this.selected.get('citation')),
@@ -129,7 +133,7 @@ export class NotePreviewSession {
     if (kind === 'descriptor' || kind === 'collection') {
       const notes = new MetadataNotes(vault, new Templates(vault, settings), settings);
       const plan = await notes.plan(this.metadataNode(kind)!, undefined, undefined, { content: false });
-      if (!plan) throw new Error('The selected input is excluded by the filters.');
+      if (!plan) throw new Error('The selected input is excluded by the filters or skipped by a regular expression.');
       return plan.scope;
     }
     return previewNoteScope(kind, settings, vault, this.templateExample());

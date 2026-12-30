@@ -298,6 +298,10 @@
 .zaf-preview-input-summary.is-selected { margin-top: 8px; padding: 7px 10px; border: 1px solid var(--background-modifier-border); border-left: 3px solid var(--interactive-accent); border-radius: var(--radius-s); background: var(--background-secondary); }
 .zaf-preview-input-summary.is-selected .zaf-preview-status { color: var(--text-normal); font-weight: var(--font-medium); }
 .zaf-preview-status { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+.zaf-regex-library { margin-top: 12px; }
+.zaf-regex-library-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; }
+.zaf-regex-library-table { max-height: 360px; overflow: auto; }
+.zaf-regex-library-table th button { white-space: nowrap; }
 .zaf-preview-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; padding: 8px 10px; margin: 6px 0 0; background: var(--background-secondary); border-radius: var(--radius-s); font-size: var(--font-ui-small); user-select: text; }
 .zaf-preview-result:empty, .zaf-preview-status:empty { display: none; }
 .zaf-property-template { color: var(--text-muted); font-size: var(--font-ui-small); }

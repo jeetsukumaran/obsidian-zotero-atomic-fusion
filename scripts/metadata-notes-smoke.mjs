@@ -522,6 +522,31 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
       await editor().getByLabel('Regex flags', { exact: true }).fill('');
       await expect(editor().getByLabel('Predicted result', { exact: true })).toHaveText(expected);
+      if (field === 'baseDirectory') {
+        const policy = editor().getByLabel('When there is no match', { exact: true });
+        await expect(policy).toHaveValue('error');
+        await editor().getByRole('button', { name: 'Check library', exact: true }).click();
+        const table = editor().getByRole('table', { name: 'Library regex check' });
+        await expect(table).toBeVisible();
+        await expect(editor().getByText(/library records checked/)).toBeVisible();
+        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Transformed' });
+        await expect(table.locator('tbody')).toContainText(selected);
+        await table.getByRole('button', { name: 'After', exact: true }).click();
+        await expect(table.getByRole('columnheader', { name: 'After' })).toHaveAttribute('aria-sort', 'ascending');
+        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Non-match: error' });
+        await expect(table.locator('tbody')).toContainText('Non-match: error');
+        await ui.screenshot({ path: join(artifacts, `${kind}-regex-library-check.png`) });
+        await policy.selectOption('skip');
+        await expect(table).toHaveCount(0);
+        await editor().getByRole('button', { name: 'Check library', exact: true }).click();
+        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Non-match: skipped' });
+        await expect(table.locator('tbody')).toContainText('Non-match: skipped');
+        await policy.selectOption('unchanged');
+        await editor().getByRole('button', { name: 'Check library', exact: true }).click();
+        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Non-match: unchanged' });
+        await expect(table.locator('tbody')).toContainText('Non-match: unchanged');
+        await policy.selectOption('error');
+      }
       await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
       expect((await saved())[key]).toEqual(prior);
       await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
@@ -539,7 +564,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       }
       await save();
       await expect(row(name).getByLabel(`${name} result`, { exact: true })).toHaveText(expected);
-      expect((await saved())[key][`${field}Expression`]).toEqual({ mode: 'regex', pattern, replacement, flags: '' });
+      expect((await saved())[key][`${field}Expression`]).toEqual({ mode: 'regex', pattern, replacement, flags: '', nonMatch: 'error' });
       for (const other of ['baseDirectory', 'filename', 'title'].filter(other => other !== field)) {
         expect((await saved())[key][`${other}Expression`]).toEqual(prior[`${other}Expression`]);
       }

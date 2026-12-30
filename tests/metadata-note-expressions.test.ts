@@ -3,14 +3,15 @@ import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { buildMetadataNodes, MetadataNotes } from '../src/metadata-notes';
 import { loadMetadataNoteSettings, type MetadataNoteKind, type MetadataNoteExpressionField, type NoteTextExpression } from '../src/metadata-note-settings';
-import { evaluateNoteReplacement } from '../src/note-expression-evaluator';
+import { evaluateNoteReplacement as evaluateReplacement, evaluateNoteReplacements } from '../src/note-expression-evaluator';
 import { NoteOperations } from '../src/note-operations';
 import { parseNote } from '../src/note';
 import { Templates } from '../src/templates';
 import { fixture, MemoryVault } from './fixtures';
 
 const fields: MetadataNoteExpressionField[] = ['baseDirectory', 'filename', 'title'];
-const regex = (pattern: string, replacement: string, flags = ''): NoteTextExpression => ({ mode: 'regex', pattern, replacement, flags });
+const regex = (pattern: string, replacement: string, flags = ''): NoteTextExpression => ({ mode: 'regex', pattern, replacement, flags, nonMatch: 'unchanged' });
+const evaluateNoteReplacement = async (text: string, expression: NoteTextExpression, signal?: AbortSignal): Promise<string> => (await evaluateReplacement(text, expression, signal)).value;
 function setup(kind: MetadataNoteKind) {
   const settings = defaultSettings(), data = fixture(settings), vault = new MemoryVault();
   settings.noteRelationships = settings.noteRelationships.map(row => ({ ...row, forwardLink: false, createDestination: false, backlink: false }));
@@ -97,6 +98,39 @@ describe.each(['descriptor', 'collection'] as const)('%s note field expressions'
     await expect(state.notes.plan(state.node)).rejects.toThrow('Note titles must contain text');
   });
 
+  it.each(fields)('applies %s non-match policies before writing', async field => {
+    const state = setup(kind), expression = state.options[`${field}Expression`];
+    if (kind === 'descriptor') state.node.name = 'Plain name';
+    for (const other of fields) if (other !== field) state.options[`${other}Expression`].mode = 'template';
+    expression.pattern = '^never matches$';
+    expression.nonMatch = 'error';
+    const failed = await new NoteOperations(state.vault, state.settings, state.catalog).execute([{ kind, id: state.node.id }]);
+    expect(failed.errors.join('\n')).toContain('regular expression did not match');
+    expect(state.vault.writes).toBe(0);
+    expression.nonMatch = 'skip';
+    const skipped = await new NoteOperations(state.vault, state.settings, state.catalog).execute([{ kind, id: state.node.id }]);
+    expect(skipped).toMatchObject({ skipped: 1, notes: [], errors: [] });
+    expect(state.vault.writes).toBe(0);
+    expression.nonMatch = 'unchanged';
+    const plan = await state.notes.plan(state.node);
+    const input = kind === 'descriptor' ? state.node.name : 'Ecology/Island biogeography';
+    expect(field === 'title' ? plan!.title : field === 'baseDirectory' ? plan!.baseDirectory : plan!.path).toContain(input);
+  });
+
+  it('skips unrelated destinations and their links without blocking the owning citation', async () => {
+    const state = setup(kind);
+    state.options.filenameExpression = { ...regex('^never matches$', '$&'), nonMatch: 'skip' };
+    state.settings.noteRelationships = state.settings.noteRelationships.map(row => ({ ...row,
+      forwardLink: row.origin === 'citation' && row.destination === kind,
+      createDestination: row.origin === 'citation' && row.destination === kind,
+      backlink: row.origin === 'citation' && row.destination === kind }));
+    const result = await new NoteOperations(state.vault, state.settings, state.catalog)
+      .execute([{ kind: 'citation', context: state.catalog.references[0]! }]);
+    expect(result.errors).toEqual([]);
+    expect(result.notes.map(note => note.kind)).toEqual(['citation']);
+    expect(parseNote(await state.vault.read(result.notes[0]!.path)).document.toJS()).not.toHaveProperty(`reference-${kind}-notes`);
+  });
+
   it.each(['baseDirectory', 'filename'] as const)('rejects traversal from %s replacements before any operation writes', async field => {
     const state = setup(kind);
     state.options[`${field}Expression`].replacement = '../outside';
@@ -146,6 +180,15 @@ describe('shared note replacement evaluation', () => {
     expect(await evaluateNoteReplacement('ISLANDS', regex('islands', 'Topics', 'i'))).toBe('Topics');
   });
 
+  it('distinguishes a match with unchanged output from a non-match', async () => {
+    const expression = regex('a', '$&', 'g');
+    await expect(evaluateReplacement('a a', expression)).resolves.toEqual({ matched: true, value: 'a a' });
+    await expect(evaluateReplacement('bbb', expression)).resolves.toEqual({ matched: false, value: 'bbb' });
+    await expect(evaluateNoteReplacements(['a', 'b', 'a'], expression)).resolves.toEqual([
+      { matched: true, value: 'a' }, { matched: false, value: 'b' }, { matched: true, value: 'a' },
+    ]);
+  });
+
   it('preserves cancellation and independent defaults', async () => {
     const controller = new AbortController(); controller.abort();
     await expect(evaluateNoteReplacement('islands', regex('.*', '$&'), controller.signal)).rejects.toThrow('cancelled');
@@ -153,7 +196,7 @@ describe('shared note replacement evaluation', () => {
     expect(defaults.descriptorNotes.baseDirectoryExpression).not.toBe(defaults.descriptorNotes.filenameExpression);
     expect(defaults.descriptorNotes.titleExpression).not.toBe(defaults.collectionNotes.titleExpression);
     const loaded = loadSettings({});
-    for (const field of fields) expect(loaded.descriptorNotes[`${field}Expression`].mode).toBe('template');
+    for (const field of fields) expect(loaded.descriptorNotes[`${field}Expression`]).toMatchObject({ mode: 'template', nonMatch: 'error' });
     expect(() => loadMetadataNoteSettings({ titleExpression: { mode: 'regex', pattern: 'x', flags: '', replacement: 4 } }, 'descriptor')).toThrow('replacement');
   });
 });

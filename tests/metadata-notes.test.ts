@@ -35,7 +35,7 @@ describe('first-class metadata notes', () => {
   it.each(['descriptor', 'collection'] as const)('identifies a failing related %s filename expression during citation generation', async kind => {
     const state = setup();
     const options = state.settings[kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'];
-    options.filenameExpression = { mode: 'regex', pattern: '.*', replacement: 'invalid/', flags: '' };
+    options.filenameExpression = { mode: 'regex', pattern: '.*', replacement: 'invalid/', flags: '', nonMatch: 'error' };
     state.settings.noteRelationships = defaultNoteRelationships().map(row => ({ ...row,
       forwardLink: false, backlink: false, createDestination: row.origin === 'citation' && row.destination === kind }));
     const result = await new NoteOperations(state.vault, state.settings, state.catalog)
