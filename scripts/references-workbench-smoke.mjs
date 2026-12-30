@@ -142,7 +142,7 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
   await page.evaluate(() => window.app.workspace.getMostRecentLeaf().detach()); await activate();
 
   const popoutOpened = context.waitForEvent('page');
-  await execute('open-references-workbench-window');
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   const popout = await popoutOpened;
   await popout.setViewportSize({ width: 900, height: 760 });
   await expect(popout.locator('.zaf-workbench-status')).toContainText('2 filtered');

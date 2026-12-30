@@ -1,7 +1,7 @@
 import { errorMessage, type FilterTarget, type FilterRule, type GlobalFilters, type FilterMode, type TargetFilters } from './types';
 
 export const FILTER_TARGETS: Record<FilterTarget, string> = {
-  references: 'Reference', comments: 'Child notes', annotations: 'Annotations', tags: 'Tags',
+  references: 'Reference', comments: 'Child notes', annotations: 'Annotations', tags: 'Tags', collections: 'Collections',
 };
 export const FILTER_MODES: Record<FilterMode, string> = { inclusions: 'Inclusion filters', exclusions: 'Exclusion filters' };
 export const TEXT_PREDICATES = {
@@ -12,7 +12,7 @@ export const COLOR_PREDICATES = { 'is-any-of': 'Is any of', 'is-none-of': 'Is no
 
 export function defaultGlobalFilters(): GlobalFilters {
   const target = (): TargetFilters => ({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
-  return { enabled: true, references: target(), comments: target(), annotations: target(), tags: target() };
+  return { enabled: true, references: target(), comments: target(), annotations: target(), tags: target(), collections: target() };
 }
 
 export function hasActiveGlobalFilters(settings: GlobalFilters): boolean {
@@ -22,7 +22,7 @@ export function hasActiveGlobalFilters(settings: GlobalFilters): boolean {
 
 type Matcher = (values: string[]) => boolean;
 
-export function compileFilterRule(rule: FilterRule, kind: FilterTarget | 'collections'): Matcher {
+export function compileFilterRule(rule: FilterRule, kind: FilterTarget): Matcher {
   if (!/^[A-Za-z][\w]*(?:\.[A-Za-z][\w]*)*$/.test(rule.field)) throw new Error('Enter a field name, such as title, tags.tag, or annotationColor.');
   if (kind === 'tags' && !['tag', 'type'].includes(rule.field)) throw new Error('Tag filters use the tag or type field.');
   if (kind === 'collections' && !['name', 'fullPathName', 'key'].includes(rule.field)) throw new Error('Collection filters use the name, fullPathName, or key field.');

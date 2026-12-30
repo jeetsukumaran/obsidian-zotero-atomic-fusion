@@ -6,6 +6,7 @@ import { MetadataNoteActions } from './ui/metadata-note-actions';
 import { RecordOperations } from './ui/record-operations';
 import { confirmBulkOpen } from './ui/bulk-open';
 import { filterCommands } from './filter-commands';
+import { chooseNoteRecord } from './ui/note-command-picker';
 import { validateGlobalFilters } from './filters';
 import type { GlobalFilters } from './types';
 import { NoteOperationCancelled } from './note-errors';
@@ -120,18 +121,21 @@ export default class AtomicFusionPlugin extends Plugin {
     this.addSettingTab(this.settingsTab);
     for (const kind of Object.keys(WORKBENCH_DEFINITIONS) as WorkbenchViewKind[]) {
       this.registerView(WORKBENCH_DEFINITIONS[kind].view, leaf => kind === 'tags' ? new TagsWorkbenchView(leaf, this) : new WorkbenchView(leaf, this, kind));
-      for (const location of ['tab', 'window'] as const) this.addCommand({ id: `open-${kind}-workbench${location === 'window' ? '-window' : ''}`, name: `Open Zotero ${WORKBENCH_DEFINITIONS[kind].title.toLowerCase()} workbench${location === 'window' ? ' in new window' : ''}`, callback: () => { void this.openWorkbench({}, location, kind).catch(error => this.report('Open workbench', [errorMessage(error)])); } });
+      const label = kind === 'tags' ? 'Tag labels' : WORKBENCH_DEFINITIONS[kind].title;
+      this.addCommand({ id: `open-${kind}-workbench`, name: `${label}: Open workbench`, callback: () => { void this.openWorkbench({}, 'tab', kind).catch(error => this.report('Open workbench', [errorMessage(error)])); } });
     }
-    this.addCommand({ id: 'refresh-workbenches', name: 'Refresh all Zotero workbenches', callback: () => { void this.session.refresh().catch(error => this.report('Refresh workbenches', [errorMessage(error)])); } });
+    for (const [kind, label] of [['citation', 'References: Create citation note'], ['comment', 'Child notes: Create commentary note'], ['annotation', 'Annotations: Create annotation note']] as const) {
+      this.addCommand({ id: `create-${kind}-note`, name: label, callback: () => { void chooseNoteRecord(this, kind).catch(error => this.report('Create note', [errorMessage(error)])); } });
+    }
     for (const command of filterCommands(() => this.settings.globalFilters, settings => this.setGlobalFilters(settings))) {
       this.addCommand({ ...command, callback: () => { void command.callback().catch(error => this.report('Global filters', [errorMessage(error)])); } });
     }
-    for (const kind of ['tag', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: `Create ${kind === 'tag' ? 'Tag' : 'Collection'} note`, callback: () => {
+    for (const kind of ['tag', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: kind === 'tag' ? 'Tag labels: Create tag note' : 'Collections: Create collection note', callback: () => {
       void this.metadataNoteActions.choose(kind).catch(error => this.report('Create metadata note', [errorMessage(error)]));
     } });
-    this.addCommand({ id: 'find-and-replace-zotero-tags', name: 'Find and replace Zotero tags', callback: () => this.tagOperations.open() });
+    this.addCommand({ id: 'find-and-replace-zotero-tags', name: 'Tag labels: Find and replace in Zotero', callback: () => this.tagOperations.open() });
     this.registerView(TEMPLATE_FIELDS_VIEW, leaf => new TemplateFieldsView(leaf, () => this.templateContexts()));
-    this.addCommand({ id: 'browse-template-fields', name: 'Template variables', callback: () => { void this.openTemplateFields(); } });
+    this.addCommand({ id: 'browse-template-fields', name: 'Templates: See variables', callback: () => { void this.openTemplateFields(); } });
     this.app.workspace.onLayoutReady(() => { if (this.active) void this.refreshLocation(); });
   }
 

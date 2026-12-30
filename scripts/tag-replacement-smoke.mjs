@@ -149,7 +149,7 @@ export async function verifyTagReplacement({ page, context, pluginID, artifacts,
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   checks.push('One ordinary grant covers a whole batch; HTTP 429 displays a Retry-After countdown and recovers. A 51-item operation sends 50, displays its 25-second pacing delay, and Stop leaves the last item untouched.');
 
-  await execute('open-references-workbench-window');
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   await expect.poll(() => context.pages().find(candidate => candidate !== page)).not.toBeUndefined();
   const popup = context.pages().find(candidate => candidate !== page);
   await popup.setViewportSize({ width: 1400, height: 1000 });

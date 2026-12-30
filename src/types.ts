@@ -179,7 +179,7 @@ export interface WorkbenchColumn extends WorkbenchField {
   wrap?: boolean;
 }
 
-export type FilterTarget = 'references' | 'comments' | 'annotations' | 'tags';
+export type FilterTarget = 'references' | 'comments' | 'annotations' | 'tags' | 'collections';
 export interface FilterRule {
   field: string;
   predicate: 'contains' | 'not-contains' | 'equals' | 'not-equals' | 'starts-with' | 'ends-with' | 'is-empty' | 'is-not-empty' | 'is-any-of' | 'is-none-of';

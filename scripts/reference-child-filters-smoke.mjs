@@ -157,7 +157,7 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   await page.evaluate(() => { document.body.classList.remove('theme-light'); document.body.classList.add('theme-dark'); });
   checks.push('Both search modes filter enabled child classes by individual native tags, inherit Reference tags only when enabled, preserve zero-result sections and counts, separate tag discovery from filtering, and retain sorts through filtering and refresh.');
 
-  const opened = context.waitForEvent('page'); await execute('open-references-workbench-window');
+  const opened = context.waitForEvent('page'); await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   const popout = await opened;
   await popout.setViewportSize({ width: 1600, height: 1200 });
   await popout.locator('[data-zotero-item="user-12345:PARENT01"]').getByRole('button', { name: 'Expand children', exact: true }).click();
@@ -203,7 +203,7 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
       ...structuredClone(records.find(item => item.key === 'ANNOT001').data), key: 'SOLOANN1', parentItem: 'SOLOFILE',
     } },
   );
-  await execute('refresh-workbenches');
+  await page.evaluate(id => window.app.plugins.plugins[id].session.refresh(), pluginID);
   await expect.poll(() => page.evaluate(() => window.app.plugins.plugins['zotero-atomic-fusion'].session.refreshing)).toBe(false);
   await execute('open-attachments-workbench');
   await condition('theory', 'include');

@@ -81,7 +81,7 @@ export async function verifyRichContent({ page, pluginID, artifacts, checks, rec
   checks.push('Review dialogs render the annotation and comment without changing Zotero.');
 
   const opened = page.context().waitForEvent('page');
-  await page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-annotations-workbench-window`), pluginID);
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'annotations'), pluginID);
   const popout = await opened;
   await popout.setViewportSize({ width: 1700, height: 1100 });
   await expect(popout.locator('.zaf-workbench-status')).toContainText('2 filtered');

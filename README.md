@@ -150,7 +150,7 @@ Install through Obsidian's [community plugins](https://obsidian.md/help/communit
 
 Database snapshots exclude trashed items and their descendants, including attachments, annotations, and child notes beneath a trashed Reference. These excluded records do not produce missing-parent warnings; genuinely broken live hierarchies still do.
 
-The main settings page shows the current method, library scope, HTTP address, and separate **Read** and **Write** statuses under **Connection**. **Connect / refresh** checks both connections independently and refreshes the shared library snapshot used by workbenches and template previews. Opening another workbench or settings page, or editing a template, reuses that snapshot. An explicit refresh or a change to connection settings or global filters loads it again.
+The main settings page shows the current method, library scope, HTTP address, and separate **Read** and **Write** statuses under **Connection**. **Connect / refresh** checks both connections independently and refreshes the shared library snapshot used by workbenches and template previews. Opening another workbench or settings page, or editing a template, reuses that snapshot. An explicit refresh or a change to connection settings or global filters loads it again. Global collection filters match collection names, full paths, or keys and remove excluded collection metadata and memberships without removing References. When a parent collection is filtered out, retained descendants appear under the nearest retained ancestor.
 
 A live notification shows progress during the first library load and subsequent refreshes. It reports HTTP items, collections, and citation keys; database verification and reading stages; and workbench row preparation. The notification closes when loading finishes or fails. **Connection → Show snapshot progress** is enabled by default; turn it off to hide the notification. Cached workbenches and previews do not reload the catalog or start a new notification. Connection status remains visible in settings regardless of this toggle.
 
@@ -159,7 +159,7 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 ### Quick start
 
 1. In Zotero, highlight a few passages around a concept and give those annotations a shared tag.
-2. In Obsidian, run **Zotero Atomic Fusion: Open Zotero references workbench** from the command palette. Choose a collection or search for a paper; expand a Reference to inspect related records.
+2. In Obsidian, run **Zotero Atomic Fusion: References: Open workbench** from the command palette. Choose a collection or search for a paper; expand a Reference to inspect related records.
 3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Tag sources** and **Filter scope**, then mark your tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.

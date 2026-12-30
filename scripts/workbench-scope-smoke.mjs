@@ -129,13 +129,13 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
   await page.screenshot({ path: join(artifacts, 'scope-narrow.png') });
   const manualWidth = await sidebar.evaluate(element => element.getBoundingClientRect().width);
   records.find(item => item.key === 'ANNOT001').data.tags.push({ tag: 'Refreshed tag with a very long name that must wrap when the sidebar is narrowed manually' });
-  await execute('refresh-workbenches');
+  await page.evaluate(id => window.app.plugins.plugins[id].session.refresh(), pluginID);
   await expect(view.locator('.zaf-workbench-status')).toContainText('2 filtered');
   await expect(page.locator('.zaf-workbench .zaf-tag-name').filter({ hasText: /^Refreshed tag with a very long name/ })).toHaveCount(4);
   await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().width)).toBe(manualWidth);
-  checks.push('Collection depth increments are uniform; sidebar fits its minimum width in a narrow view; command-palette refresh updates shared data.');
+  checks.push('Collection depth increments are uniform; sidebar fits its minimum width in a narrow view; refresh updates shared data.');
 
-  const opened = context.waitForEvent('page'); await execute('open-annotations-workbench-window');
+  const opened = context.waitForEvent('page'); await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'annotations'), pluginID);
   const popout = await opened; const detached = popout.locator('.zaf-workbench');
   await popout.setViewportSize({ width: 1050, height: 1050 });
   await expect(detached.locator('.zaf-workbench-status')).toContainText('3 filtered');

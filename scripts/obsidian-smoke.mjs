@@ -246,13 +246,13 @@ try {
   await writeFile(join(artifacts, 'runtime.json'), JSON.stringify(runtime, null, 2));
   const trustButton = page.getByText('Trust author and enable plugins', { exact: true });
   await trustButton.click({ timeout: 15000 });
-  await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 30, pluginID);
+  await page.waitForFunction(id => !!window.app.plugins.plugins[id] && Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)).length === 15, pluginID);
   await page.waitForTimeout(500);
   for (const candidate of context.pages()) if (candidate !== page) await candidate.close();
   const execute = command => page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
-  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-tags-workbench-window', 'open-annotations-workbench', 'open-annotations-workbench-window', 'open-references-workbench', 'open-references-workbench-window', 'open-comments-workbench', 'open-comments-workbench-window', 'open-attachments-workbench', 'open-attachments-workbench-window', 'browse-template-fields', 'refresh-workbenches', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['all', 'references', 'comments', 'annotations', 'tags'].flatMap(kind => ['enable', 'disable', 'toggle'].map(action => `${action}-${kind}-filters`))].map(command => `${pluginID}:${command}`).sort());
-  checks.push('References, Child notes, Attachments, Annotations, and Tags workbench commands, their new-window variants, and Template variables are registered.');
+  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-annotations-workbench', 'open-references-workbench', 'open-comments-workbench', 'open-attachments-workbench', 'browse-template-fields', 'create-citation-note', 'create-comment-note', 'create-annotation-note', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['enable', 'disable', 'toggle'].map(action => `${action}-all-filters`)].map(command => `${pluginID}:${command}`).sort());
+  checks.push('The command palette registers the requested workbenches, note actions, global filters, and template variables.');
   if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
     const { verifyCitationPaths } = await import('./citation-paths-smoke.mjs');
     await verifyCitationPaths({ page, context, pluginID, vault, artifacts, checks });
@@ -493,7 +493,7 @@ try {
   await expect(status).toContainText('2 filtered');
   checks.push('Reference search uses literal metadata by default, labels opt-in spelling additions, lists references without annotations, delegates full-text searches to the local Zotero API, and discards superseded responses.');
   const workbenchWindowOpened = context.waitForEvent('page');
-  await execute('open-annotations-workbench-window');
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'annotations'), pluginID);
   const workbenchWindow = await workbenchWindowOpened;
   workbenchWindow.on('pageerror', error => errors.push(error.stack || error.message));
   await workbenchWindow.setViewportSize({ width: 1400, height: 850 });
@@ -508,7 +508,7 @@ try {
   await expect(status).toContainText('2 filtered');
   await workbenchWindow.screenshot({ path: join(artifacts, 'workbench-new-window.png') });
   const secondWorkbenchWindowOpened = context.waitForEvent('page');
-  await execute('open-annotations-workbench-window');
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'annotations'), pluginID);
   const secondWorkbenchWindow = await secondWorkbenchWindowOpened;
   secondWorkbenchWindow.on('pageerror', error => errors.push(error.stack || error.message));
   await expect(secondWorkbenchWindow.locator('.zaf-workbench-status')).toContainText('2 filtered');

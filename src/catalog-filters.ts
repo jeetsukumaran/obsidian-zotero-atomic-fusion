@@ -14,6 +14,43 @@ function valuesAt(value: unknown, path: string[]): string[] {
   return isObject(value) && Object.hasOwn(value, path[0]!) ? valuesAt(value[path[0]!], path.slice(1)) : [];
 }
 
+export function filterCollections(collections: ZoteroRecord[], settings: GlobalFilters): ZoteroRecord[] {
+  if (!settings.enabled) return collections;
+  const compile = (set: FilterSet) => set.enabled ? set.rules.map(rule => ({ field: rule.field, match: compileFilterRule(rule, 'collections') })) : [];
+  const inclusions = compile(settings.collections.inclusions), exclusions = compile(settings.collections.exclusions);
+  if (!inclusions.length && !exclusions.length) return collections;
+  const byID = new Map(collections.map(collection => [libraryKey(collection.library, collection.key), collection]));
+  const path = (collection: ZoteroRecord): string => {
+    const names: string[] = [], visited = new Set<string>();
+    let current: ZoteroRecord | undefined = collection;
+    while (current) {
+      const id = libraryKey(current.library, current.key);
+      if (visited.has(id)) throw new Error(`Collection ${collection.key}: cyclic parent hierarchy.`);
+      visited.add(id); names.unshift(scalarText(current.data.name));
+      const parent = current.data.parentCollection;
+      if (!parent) break;
+      current = byID.get(libraryKey(current.library, scalarText(parent)));
+      if (!current) throw new Error(`Collection ${collection.key}: parent collection ${scalarText(parent)} is unavailable.`);
+    }
+    return names.join('/');
+  };
+  const filtered = collections.filter(collection => {
+    const fields = { name: collection.data.name, key: collection.key, fullPathName: path(collection) };
+    const matches = (rule: { field: string; match: (values: string[]) => boolean }) => rule.match(valuesAt(fields, [rule.field]));
+    return (!inclusions.length || inclusions.some(matches)) && !exclusions.some(matches);
+  });
+  const visible = new Set(filtered.map(collection => libraryKey(collection.library, collection.key)));
+  return filtered.map(collection => {
+    let parent = collection.data.parentCollection;
+    while (parent && !visible.has(libraryKey(collection.library, scalarText(parent)))) {
+      parent = byID.get(libraryKey(collection.library, scalarText(parent)))?.data.parentCollection;
+    }
+    const data: ZoteroRecord['data'] = { ...collection.data, parentCollection: parent || false };
+    delete data.fullPathName;
+    return { ...collection, data };
+  });
+}
+
 /** The catalog ingestion boundary. Every public view, including raw records, uses this result. */
 export function filterRecords(records: ZoteroRecord[], settings: GlobalFilters): ZoteroRecord[] {
   if (!hasActiveGlobalFilters(settings)) return records;

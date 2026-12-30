@@ -102,7 +102,7 @@ export async function verifyQueryFilters({ page, pluginID, artifacts, checks }) 
   expect(await view.evaluate(element => element.querySelector('.zaf-workbench-search-group').scrollWidth <= element.clientWidth)).toBe(true);
   await view.evaluate(element => { element.style.width = ''; });
   const newWindow = page.context().waitForEvent('page');
-  await open('open-references-workbench-window');
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   const popout = await newWindow;
   await popout.setViewportSize({ width: 900, height: 760 });
   await popout.bringToFront();

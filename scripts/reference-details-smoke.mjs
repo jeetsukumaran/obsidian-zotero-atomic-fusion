@@ -90,7 +90,7 @@ export async function verifyReferenceDetails({ page, context, pluginID, artifact
   checks.push('Full-width child tables share configured columns; annotation flags, selection, clipboard actions, and previews are independent of Reference actions. Expansion survives filtering, both refresh modes, state restoration, and keyboard activation.');
 
   const opened = context.waitForEvent('page');
-  await page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-references-workbench-window`), pluginID);
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   const popout = await opened;
   await popout.setViewportSize({ width: 1600, height: 1000 });
   await popout.locator('.tabulator-row[data-zotero-item="user-12345:PARENT01"]').getByRole('button', { name: 'Expand children', exact: true }).click();

@@ -144,7 +144,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   checks.push('Embedded Child notes and Attachments use the same full projections and actions, with flags independent of annotations and Reference rows.');
 
   const opened = context.waitForEvent('page');
-  await page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-comments-workbench-window`), pluginID);
+  await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'comments'), pluginID);
   const popout = await opened; await expect(popout.locator('.zaf-workbench .tabulator-row')).toHaveCount(2);
   await popout.screenshot({ path: join(artifacts, 'comments-popout.png') });
   await page.evaluate(() => {

@@ -120,7 +120,7 @@ export async function verifyAnnotationImages({ page, context, pluginID, data, ar
   await expect(thumbnail).toHaveAttribute('role', 'button');
   checks.push('Displayed images survive source removal. Missing/corrupt images offer no actions; refresh restores actions even when image importing is disabled.');
 
-  const [popout] = await Promise.all([context.waitForEvent('page'), page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-annotations-workbench-window`), pluginID)]);
+  const [popout] = await Promise.all([context.waitForEvent('page'), page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'annotations'), pluginID)]);
   await popout.setViewportSize({ width: 1400, height: 1000 });
   await expect(popout.locator('.zaf-workbench-status')).toContainText('2 filtered');
   await popout.locator('.zaf-image-thumbnail').scrollIntoViewIfNeeded();

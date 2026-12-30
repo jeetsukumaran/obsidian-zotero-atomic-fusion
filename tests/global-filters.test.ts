@@ -46,6 +46,27 @@ describe('catalog global filters', () => {
     expect(catalog().references.map(context => context.zt.referenceKey)).toEqual(['PARENT01']);
   });
 
+  it('filters collection metadata and memberships while retaining References and visible descendants', () => {
+    const { settings, records, collections, catalog } = sample();
+    const original = structuredClone({ records, collections });
+    collections.push({ key: 'CHILDCL1', version: 1, library: collections[0]!.library, data: { name: 'Child', parentCollection: 'COLLECT2' } });
+    records[0]!.data.collections = ['COLLECT2', 'CHILDCL1'];
+    settings.globalFilters.collections.exclusions.rules = [{ field: 'key', predicate: 'equals', value: 'COLLECT2' }];
+    const result = catalog();
+    expect(result.collections.map(item => item.key)).not.toContain('COLLECT2');
+    expect(result.collections.find(item => item.key === 'CHILDCL1')!.data.parentCollection).not.toBe('COLLECT2');
+    expect(result.references[0]!.collections.map(item => item.key)).toEqual(['CHILDCL1']);
+    expect(result.references[0]!.raw.reference.data.collections).toEqual(['CHILDCL1']);
+    expect(result.references[0]!.collections[0]!.fullPathName).toBe('Ecology/Child');
+    expect(records[0]!.data.collections).toEqual(['COLLECT2', 'CHILDCL1']);
+    expect(original.collections).toHaveLength(collections.length - 1);
+    settings.globalFilters.collections.inclusions.rules = [{ field: 'fullPathName', predicate: 'ends-with', value: 'Child' }];
+    expect(catalog().collections.map(item => item.key)).toEqual(['CHILDCL1']);
+    settings.globalFilters.enabled = false;
+    expect(catalog().collections).toHaveLength(collections.length);
+    expect(catalog().references[0]!.raw.reference.data.collections).toEqual(['COLLECT2', 'CHILDCL1']);
+  });
+
   it('applies child-note and annotation inclusions only to their own item types', () => {
     const { settings, catalog } = sample();
     settings.globalFilters.comments.inclusions.rules = [{ field: 'note', predicate: 'contains', value: '/public/i' }];
@@ -218,11 +239,10 @@ describe('filter conditions', () => {
     let settings = defaultSettings().globalFilters;
     settings.tags.exclusions.rules = [{ field: 'tag', predicate: 'contains', value: 'secret' }];
     const commands = filterCommands(() => settings, async value => { settings = value; });
-    for (const kind of ['all', 'references', 'comments', 'annotations', 'tags'] as const) {
-      for (const action of ['disable', 'enable', 'toggle'] as const) {
-        await commands.find(command => command.id === `${action}-${kind}-filters`)!.callback();
-        for (const set of kind === 'all' ? [settings] : Object.values(settings[kind])) expect(set.enabled).toBe(action === 'enable');
-      }
+    expect(commands.map(command => command.name)).toEqual(['Filters: Enable', 'Filters: Disable', 'Filters: Toggle']);
+    for (const action of ['disable', 'enable', 'toggle'] as const) {
+      await commands.find(command => command.id === `${action}-all-filters`)!.callback();
+      expect(settings.enabled).toBe(action === 'enable');
     }
     expect(settings.tags.exclusions.rules).toHaveLength(1);
     expect(loadSettings(JSON.parse(JSON.stringify({ globalFilters: settings }))).globalFilters).toEqual(settings);

@@ -3,7 +3,7 @@ import { isObject, libraryKey, stringValue, type AnnotationContext, type Catalog
 import { isReference, referenceOwners } from './reference-records';
 import { parseReferenceDate } from './reference-date';
 import { referenceCitationKey, referenceCitations } from './reference-citations';
-import { filterRecords } from './catalog-filters';
+import { filterCollections, filterRecords } from './catalog-filters';
 import { localDateFields } from './date-time';
 import { combinedHighlightImageComment } from './annotation-content';
 
@@ -20,9 +20,17 @@ function compileText(...parts: string[]): string {
   return parts.map(part => part.trim()).filter(Boolean).join('\n');
 }
 
-export function buildCatalog(sourceItems: ZoteroRecord[], collections: ZoteroRecord[], settings: Settings): Catalog {
+export function buildCatalog(sourceItems: ZoteroRecord[], sourceCollections: ZoteroRecord[], settings: Settings): Catalog {
   const fallbackLibrary = { type: settings.libraryType, id: Number(settings.libraryID) };
-  const items = filterRecords(sourceItems.map(item => item.library ? item : { ...item, library: fallbackLibrary }), settings.globalFilters);
+  const collections = filterCollections(sourceCollections.map(collection => collection.library ? collection : { ...collection, library: fallbackLibrary }), settings.globalFilters);
+  const visibleCollections = new Set(collections.map(collection => libraryKey(collection.library, collection.key)));
+  const collectionFilters = settings.globalFilters.collections;
+  const filterMemberships = settings.globalFilters.enabled && Object.values(collectionFilters).some(set => set.enabled && set.rules.length > 0);
+  const items = filterRecords(sourceItems.map(item => item.library ? item : { ...item, library: fallbackLibrary }), settings.globalFilters).map(item => {
+    if (!filterMemberships || !Array.isArray(item.data.collections)) return item;
+    const memberships = item.data.collections.filter(key => visibleCollections.has(libraryKey(item.library, scalarText(key))));
+    return memberships.length === item.data.collections.length ? item : { ...item, data: { ...item.data, collections: memberships } };
+  });
   const byKey = new Map(items.map(item => [libraryKey(item.library ?? fallbackLibrary, item.key), item]));
   const owners = referenceOwners(items);
   const collectionByKey = new Map(collections.map(collection => [libraryKey(collection.library ?? fallbackLibrary, collection.key), collection]));

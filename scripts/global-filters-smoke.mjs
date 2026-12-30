@@ -9,6 +9,26 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
     await page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
     await ready();
   };
+  const expectedNames = {
+    'open-references-workbench': 'References: Open workbench', 'create-citation-note': 'References: Create citation note',
+    'open-comments-workbench': 'Child notes: Open workbench', 'create-comment-note': 'Child notes: Create commentary note',
+    'open-attachments-workbench': 'Attachments: Open workbench', 'open-annotations-workbench': 'Annotations: Open workbench',
+    'create-annotation-note': 'Annotations: Create annotation note', 'open-tags-workbench': 'Tag labels: Open workbench',
+    'create-tag-note': 'Tag labels: Create tag note', 'find-and-replace-zotero-tags': 'Tag labels: Find and replace in Zotero',
+    'create-collection-note': 'Collections: Create collection note', 'enable-all-filters': 'Filters: Enable',
+    'disable-all-filters': 'Filters: Disable', 'toggle-all-filters': 'Filters: Toggle', 'browse-template-fields': 'Templates: See variables',
+  };
+  const names = await page.evaluate(id => Object.fromEntries(Object.values(window.app.commands.commands)
+    .filter(command => command.id.startsWith(`${id}:`)).map(command => [command.id.slice(id.length + 1), command.name.replace(/^Zotero Atomic Fusion: /, '')])), pluginID);
+  expect(names).toEqual(expectedNames);
+  for (const [command, title] of [['create-citation-note', 'Generate citation notes'], ['create-comment-note', 'Generate Comment notes'], ['create-annotation-note', 'Generate atomic annotation notes']]) {
+    await execute(command);
+    const picker = page.locator('.prompt:visible');
+    await expect(picker.locator('.suggestion-item').first()).toBeVisible();
+    await picker.locator('.suggestion-item').first().click();
+    await expect(page.locator('.modal:visible').getByText(title, { exact: true }).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
   await execute('open-annotations-workbench');
   const state = () => page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id], catalog = plugin.session.snapshot.catalog;
@@ -38,7 +58,7 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
     if (field) await editor.getByLabel('Field', { exact: true }).selectOption(field);
     await editor.getByLabel('Value', { exact: true }).fill(value); await save();
   };
-  for (const [kind, name] of Object.entries({ references: 'Reference', comments: 'Child notes', annotations: 'Annotations', tags: 'Tags' })) {
+  for (const [kind, name] of Object.entries({ references: 'Reference', comments: 'Child notes', annotations: 'Annotations', tags: 'Tags', collections: 'Collections' })) {
     await expect(group(kind).getByText(name, { exact: true })).toBeVisible();
     for (const mode of ['Inclusion', 'Exclusion']) await expect(group(kind).getByRole('checkbox', { name: `${name} ${mode.toLowerCase()} filters enabled`, exact: true })).toBeChecked();
   }
@@ -79,6 +99,11 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
   expect((await state()).items).toContain('CHILD001');
   await textRule('comments', 'exclusions', '/private/i');
   expect((await state()).items).not.toContain('CHILD001');
+  await textRule('collections', 'exclusions', 'Island biogeography', 'name');
+  await group('collections').scrollIntoViewIfNeeded();
+  await settingsPage.screenshot({ path: join(artifacts, 'global-filters-collections.png') });
+  expect((await state()).items).toContain('PARENT01');
+  expect((await state()).filters.collections.exclusions.rules).toHaveLength(1);
   await textRule('references', 'inclusions', '/island/i');
   expect((await state()).items).not.toContain('NOANNOT1');
   await textRule('references', 'exclusions', '/island/i');
@@ -86,26 +111,18 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
   await settingsPage.setViewportSize({ width: 1200, height: 1400 });
   await settingsPage.screenshot({ path: join(artifacts, 'global-filters-settings.png') });
   await settingsPage.setViewportSize({ width: 780, height: 900 });
-  for (const kind of ['references', 'comments', 'annotations', 'tags']) {
+  for (const kind of ['references', 'comments', 'annotations', 'tags', 'collections']) {
     expect(await group(kind).evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   }
   await settingsPage.screenshot({ path: join(artifacts, 'global-filters-settings-narrow.png') });
-  await execute('disable-references-filters');
-  expect((await state()).items).toContain('PARENT01');
-  expect((await state()).items).not.toContain('CHILD001');
   await execute('disable-all-filters');
   expect((await state()).items).toEqual(original.items);
   expect((await state()).tags).toContain('theory');
   await execute('enable-all-filters');
-  expect((await state()).filters.references.inclusions.enabled).toBe(false);
-  expect((await state()).filters.references.exclusions.enabled).toBe(false);
-  await execute('disable-annotations-filters');
-  expect((await state()).annotations).toEqual(original.annotations);
-  expect((await state()).tags).not.toContain('theory');
-  await execute('toggle-tags-filters');
-  expect((await state()).tags).toContain('theory');
-  await execute('disable-comments-filters');
-  expect((await state()).items).toContain('CHILD001');
+  expect((await state()).filters.references.inclusions.enabled).toBe(true);
+  expect((await state()).items).toEqual([]);
+  await execute('toggle-all-filters');
+  expect((await state()).items).toEqual(original.items);
   const saved = JSON.parse(await readFile(join(vault, `.obsidian/plugins/${pluginID}/data.json`), 'utf8'));
   expect(saved.globalFilters).toEqual((await state()).filters);
   await page.evaluate(() => window.app.setting.close());
@@ -120,9 +137,11 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
   expect(failedRefresh).toEqual({ saved: true, cleared: true, blocked: true });
   await expect(page.locator('.zaf-workbench .tabulator-row')).toHaveCount(0);
   await expect(page.locator('.zaf-workbench-status')).toContainText('Refresh required');
-  await execute('refresh-workbenches');
+  await page.evaluate(id => window.app.plugins.plugins[id].session.refresh(), pluginID);
+  await ready();
   expect((await state()).items).toEqual(original.items);
-  checks.push('Policies contains Global filters followed by functioning Error handling; four target sections each have compact inclusion/exclusion controls.');
+  checks.push('Command names match the requested list and each record note command opens its picker and generation dialog.');
+  checks.push('Policies contains Global filters followed by functioning Error handling; five target sections each have compact inclusion/exclusion controls.');
   checks.push('Both sets validate rules and refresh source records; any inclusion admits, exclusions win, independent checkboxes work, and annotation colors support multiple selection.');
-  checks.push('Global and per-target commands persist the shared policy and reject stale actions; failed refresh clears old rows and recovers on retry.');
+  checks.push('Global commands persist the shared policy and reject stale actions; failed refresh clears old rows and recovers on retry.');
 }
