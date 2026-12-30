@@ -304,6 +304,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       expect((await saved()).tagNotes.filters.exclusions.enabled).toBe(false);
     } else await expect(exclusionsEnabled).toBeChecked();
     await add('inclusions');
+    await expect(editor().getByLabel('Filter rule result', { exact: true })).toHaveCount(0);
     await editor().getByLabel('Field', { exact: true }).selectOption(field);
     await editor().getByLabel('Value', { exact: true }).fill('/[/');
     await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
@@ -327,9 +328,11 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       await expect(editor().locator('.zaf-error')).toContainText('Invalid filter regex');
       await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     } else await add('exclusions');
+    await expect(editor().getByLabel('Filter rule result', { exact: true })).toHaveCount(0);
     await editor().getByLabel('Field', { exact: true }).selectOption(excludeField);
     await editor().getByLabel('Predicate', { exact: true }).selectOption(excludePredicate);
     await editor().getByLabel('Value', { exact: true }).fill(exclude);
+    await ui.screenshot({ path: join(artifacts, `${key}-exclusion-filter-editor.png`), animations: 'disabled' });
     await save();
     if (key === 'tagNotes') await exclusionsEnabled.check();
     await expect.poll(async () => (await saved())[key].filters.exclusions.enabled).toBe(true);
@@ -339,13 +342,14 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await enabled.check();
     await expect.poll(async () => (await saved())[key].filters.inclusions.enabled).toBe(true);
     expect((await saved())[key].filters.exclusions.rules).toEqual([{ field: excludeField, predicate: excludePredicate, value: exclude }]);
+    await expect(ui.locator('.zaf-inclusions-rule, .zaf-exclusions-rule').getByLabel('Filter rule result', { exact: true })).toHaveCount(0);
     await selectPreview(ui, key === 'tagNotes' ? '~Concept > islands : supports' : 'Ecology/Island biogeography');
     await expect(ui.locator('.notice:visible')).toHaveCount(0, { timeout: 10000 });
     await ui.mouse.move(5, 5);
     await expect(ui.locator('.tooltip:visible')).toHaveCount(0);
     await ui.screenshot({ path: join(artifacts, `${key}-filters.png`), animations: 'disabled' });
   }
-  checks.push('Both Filters groups edit shared text/regex predicates, reject invalid rules and enabling an invalid saved set, preserve disabled state after failed saves, and persist repaired enabled sets.');
+  checks.push('Tag and Collection filter dialogs and saved rules omit single-record results; both filter groups validate and persist text/regex rules and enabled states.');
 
   await home(); await row('Relationship link property names').click();
   const rows = (await saved()).noteRelationships;

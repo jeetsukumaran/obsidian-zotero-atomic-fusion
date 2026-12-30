@@ -6,7 +6,7 @@ import { renderNote } from '../../note';
 import { ObsidianStore } from '../../obsidian-store';
 import { PropertyProcessing } from '../../property-processing';
 import { Templates } from '../../templates';
-import { isObject, stringValue, type TemplateSource } from '../../types';
+import type { TemplateSource } from '../../types';
 import { preview, run, type SettingsContext } from './context';
 import { SettingsEditor, selectField, textField, toggleField } from './editor';
 import { filterRules } from './filter-rules';
@@ -123,16 +123,8 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     { type: 'group', heading: 'Filters', items: [
       ...filterRules(ctx, {
         label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'tag' ? 'tag' : 'fullPathName', allowCustomFields: false,
-        previewKind: kind,
         read: () => read().filters, write: filters => save({ ...read(), filters }),
         validateRule: rule => { compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind); },
-        previewRule: async rule => {
-          const node = ctx.previews.metadataNode(kind);
-          if (!node) throw new Error(`No ${kind} selected from the library.`);
-          const fields = { tag: node.name, name: node.name, key: node.key ?? '', fullPathName: isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : '' };
-          const matches = compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind)(fields);
-          return `${fields[rule.field as keyof typeof fields]}\n${matches ? 'Matches this filter.' : 'Does not match this filter.'}`;
-        },
       }),
     ] },
     { type: 'group', heading: 'Destination', items: [
