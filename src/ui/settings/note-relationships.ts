@@ -1,7 +1,7 @@
 import { SettingGroup, type SettingDefinitionGroup, type SettingDefinitionPage } from 'obsidian';
 import { defaultNoteRelationships, relationshipID, type NoteRelationship } from '../../note-relationships';
 import type { NoteKind } from '../../types';
-import { NOTE_KIND_LABELS, noteRelationshipMatrix } from '../note-relationship-controls';
+import { NOTE_KIND_LABELS, noteRelationshipMatrix, noteRelationshipSelection, setRelationshipChoices } from '../note-relationship-controls';
 import { noteRelationshipPreview } from '../note-relationship-preview';
 import { preview, run, type SettingsContext } from './context';
 import { SettingsEditor, textField } from './editor';
@@ -12,7 +12,18 @@ export function noteRelationshipDefaultsGroup(ctx: SettingsContext, origin: Note
     { name: 'Creation defaults', desc: `Initial choices for new creation operations. Property names and display text are configured in Metadata → Relationship link property names.${origin === 'compilation' ? ' Only records included in a compilation supply its links.' : ''}`, render: setting => {
       setting.settingEl.addClass('zaf-note-relationship-setting');
       const container = setting.controlEl.createDiv();
-      noteRelationshipMatrix(container, ctx.owner.settings.noteRelationships.filter(row => row.origin === origin), (relation, key, value) => {
+      const rows = ctx.owner.settings.noteRelationships.filter(row => row.origin === origin).map(row => ({ ...row }));
+      const header = container.createDiv({ cls: 'zaf-note-relationship-header' });
+      noteRelationshipSelection(header, value => {
+        for (const relation of rows) setRelationshipChoices(relation, value);
+        matrix.refresh();
+        run(ctx, () => ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row => {
+          if (row.origin !== origin) return row;
+          const updated = { ...row }; setRelationshipChoices(updated, value); return updated;
+        }) }));
+      });
+      const matrix = noteRelationshipMatrix(container, rows, (relation, key, value) => {
+        relation[key] = value;
         run(ctx, () => ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row =>
           relationshipID(row) === relationshipID(relation) ? { ...row, [key]: value } : row) }));
       });

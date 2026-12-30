@@ -282,12 +282,13 @@ literal text, so Liquid expressions in that output are not evaluated.
 
 Choose what happens when the expression does not match: report an error (the
 default), skip that note, or use the original text. Skipping also omits its
-links when the note would otherwise be created as a related note. **Check
-library** evaluates the current unsaved expression against every loaded
-descriptor tag or collection, showing the original text, replacement result,
-outcome, note-filter eligibility, and library. Sort columns or filter outcomes
-and eligibility to inspect the results; replacement results are shown before
-filename sanitization and other path processing.
+links when the note would otherwise be created as a related note. **Validate
+library** opens a dry run for every available descriptor tag or collection,
+using the current settings and the unsaved changes in the open editor. The
+Valid, Skipped, and Errors tabs show record counts and sortable destination
+folders, filepaths, titles, and details. Skipped and failed records include a
+best-effort hypothetical destination, using the original text for non-matches
+where possible. Validation does not write notes.
 
 For the Zotero descriptor tag `~Subject > Network science :textbook`, choose Regular expression
 for all three fields and use the pattern
@@ -337,15 +338,16 @@ direct creation, and related-note creation.
 Open a note type's settings and find **Links and related notes** to set its
 creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes and
 Compilations each have independent defaults. The table lists the related note
-types with three checkboxes per row, all enabled by default:
+types with three checkboxes per row, all disabled by default:
 
 - **Forward link** creates or updates the destination link on the origin.
 - **Create missing** creates the destination note when absent.
 - **Backlink** creates or updates the origin link on an existing destination.
 
-Creation dialogs show the same table immediately, with every row visible.
-Use **All** or **None** beside the heading to select or clear every checkbox in
-the displayed rows, then adjust individual choices as needed.
+Settings and creation dialogs show the same table, with every row visible.
+Use **All** or **None** to select or clear every checkbox in the displayed rows,
+then adjust individual choices as needed. Settings choices are saved for that
+note type; existing saved choices remain in effect.
 Their choices apply only to that operation and do not change the saved defaults.
 Turning off destination creation can leave a
 forward link unresolved. A backlink does not create its destination by itself.

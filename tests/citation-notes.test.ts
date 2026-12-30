@@ -4,7 +4,7 @@ import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { parseNote } from '../src/note';
 import { CitationNoteExporter, citationNoteTargets } from '../src/citation-notes';
-import { fixture, MemoryVault } from './fixtures';
+import { enableRelationships, fixture, MemoryVault } from './fixtures';
 import { Templates } from '../src/templates';
 
 const properties = (text: string): Record<string, unknown> => parse(text.split('---\n')[1]!);
@@ -22,6 +22,7 @@ function setup() {
 describe('citation notes', () => {
   it.each([false, true])('creates related annotations when a math heading is clipped at a backslash (createOnly=%s)', async createOnly => {
     const settings = defaultSettings(), vault = new MemoryVault();
+    enableRelationships(settings, [['citation', 'annotation']]);
     settings.importImages = false;
     const { records, collections } = fixture(settings);
     // The 120-character heading ends at the first character of a LaTeX command.
@@ -40,6 +41,7 @@ describe('citation notes', () => {
 
   it('identifies the related annotation, mapping, and rendered path when a custom filename is invalid', async () => {
     const settings = defaultSettings(), vault = new MemoryVault();
+    enableRelationships(settings, [['citation', 'annotation']]);
     settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';
     const { catalog } = fixture(settings);
     const result = await new CitationNoteExporter(vault, settings).export(catalog.references, { catalog });

@@ -361,7 +361,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await home(); await row('Relationship link property names').click();
   const rows = (await saved()).noteRelationships;
   expect(rows).toHaveLength(23);
-  for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([true, true, true]);
+  for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([false, false, false]);
   await relation('Annotation', 'Descriptor').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('reference-descriptor-notes');
   await editor().getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
@@ -384,7 +384,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('All 23 relationships default to three enabled controls; central editors configure property names and display text while creation defaults belong to note-type settings.');
+  checks.push('All 23 relationships default to three disabled controls; central editors configure property names and display text while creation defaults belong to note-type settings.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   records.find(record => record.key === 'ANNOT001').data.tags.push({ tag: '~Concept > excluded-topic : omits' }, { tag: '~Other > outside-inclusions : omits' });
@@ -404,8 +404,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Descriptor notes', 'Collection notes']);
   for (const destination of ['Citation', 'Descriptor', 'Collection']) {
     const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Create destination if missing`, exact: true });
-    await expect(control).toBeChecked();
-    if (destination !== 'Descriptor') await control.uncheck();
+    await expect(control).not.toBeChecked();
+  }
+  for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+    await relationships.getByRole('checkbox', { name: `Annotation notes → Descriptor notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'annotation-direct-relationships.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
@@ -422,7 +424,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(item => item.zt.itemKey === 'ANNOT001').raw.annotation.data.tags.map(tag => tag.tag), pluginID))
     .toContain('~Concept > excluded-topic : omits');
   expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-annotations']).toContain('[[Annotations/ANNOT001|~Concept > islands : supports]]');
-  expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation').createDestination).toBe(true);
+  expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation').createDestination).toBe(false);
   checks.push('Per-operation overrides create Annotation and admitted Descriptor notes only; excluded and non-included raw descriptor tags remain in the catalog but create no note or link. zoteroDescriptorTag.name labels backlinks and defaults remain unchanged.');
 
   await page.evaluate(id => {
@@ -431,7 +433,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   }, pluginID);
   const zoteroDescriptorTagDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(zoteroDescriptorTagDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-  await expect(zoteroDescriptorTagDialog.getByRole('checkbox', { name: 'Descriptor notes → Citation notes: Create destination if missing', exact: true })).toBeChecked();
+  for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+    await zoteroDescriptorTagDialog.getByRole('checkbox', { name: `Descriptor notes → Citation notes: ${action}`, exact: true }).check();
+  }
   await zoteroDescriptorTagDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
   await expect(zoteroDescriptorTagDialog).toHaveCount(0);
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
@@ -462,7 +466,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const attachmentDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(attachmentDialog).toContainText('1 selected notes');
   await expect(attachmentDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-  await expect(attachmentDialog.getByRole('checkbox', { name: 'Descriptor notes → Citation notes: Create destination if missing', exact: true })).toBeChecked();
+  for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+    await attachmentDialog.getByRole('checkbox', { name: `Descriptor notes → Citation notes: ${action}`, exact: true }).check();
+  }
   await attachmentDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
   await expect(attachmentDialog).toHaveCount(0);
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
@@ -522,29 +528,37 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       await expect(editor().getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
       await editor().getByLabel('Regex flags', { exact: true }).fill('');
       await expect(editor().getByLabel('Predicted result', { exact: true })).toHaveText(expected);
+      const validateButton = editor().getByRole('button', { name: 'Validate library', exact: true });
+      await expect(validateButton).toBeVisible();
       if (field === 'baseDirectory') {
         const policy = editor().getByLabel('When there is no match', { exact: true });
         await expect(policy).toHaveValue('error');
-        await editor().getByRole('button', { name: 'Check library', exact: true }).click();
-        const table = editor().getByRole('table', { name: 'Library regex check' });
-        await expect(table).toBeVisible();
-        await expect(editor().getByText(/library records checked/)).toBeVisible();
-        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Transformed' });
+        const dialog = ui.locator('.zaf-library-validation-modal:visible');
+        const openValidation = async () => {
+          await validateButton.click();
+          await expect(dialog.getByText(/records validated/)).toBeVisible({ timeout: 60000 });
+        };
+        await openValidation();
+        const table = dialog.getByRole('table', { name: 'Library validation results' });
         await expect(table.locator('tbody')).toContainText(selected);
-        await table.getByRole('button', { name: 'After', exact: true }).click();
-        await expect(table.getByRole('columnheader', { name: 'After' })).toHaveAttribute('aria-sort', 'ascending');
-        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Non-match: error' });
-        await expect(table.locator('tbody')).toContainText('Non-match: error');
-        await ui.screenshot({ path: join(artifacts, `${kind}-regex-library-check.png`) });
+        await expect(table.locator('tbody')).toContainText(`Regex/${category}`);
+        await table.getByRole('button', { name: 'Filepath', exact: true }).click();
+        await expect(table.getByRole('columnheader', { name: 'Filepath' })).toHaveAttribute('aria-sort', 'ascending');
+        await dialog.getByRole('tab', { name: /^Errors \(/ }).click();
+        await expect(table.locator('tbody')).toContainText('regular expression did not match');
+        await expect(table.locator('tbody')).toContainText('Hypothetical destination');
+        await ui.screenshot({ path: join(artifacts, `${kind}-regex-library-validation.png`) });
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click();
         await policy.selectOption('skip');
-        await expect(table).toHaveCount(0);
-        await editor().getByRole('button', { name: 'Check library', exact: true }).click();
-        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Non-match: skipped' });
-        await expect(table.locator('tbody')).toContainText('Non-match: skipped');
+        await openValidation();
+        await dialog.getByRole('tab', { name: /^Skipped \(/ }).click();
+        await expect(table.locator('tbody')).toContainText('note skipped');
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click();
         await policy.selectOption('unchanged');
-        await editor().getByRole('button', { name: 'Check library', exact: true }).click();
-        await editor().getByLabel('Filter library check outcomes').selectOption({ label: 'Non-match: unchanged' });
-        await expect(table.locator('tbody')).toContainText('Non-match: unchanged');
+        await openValidation();
+        await expect(dialog.getByRole('tab', { name: /^Valid \(/ })).toBeVisible();
+        await expect(dialog.getByRole('tab', { name: /^Errors \(0\// })).toBeVisible();
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click();
         await policy.selectOption('error');
       }
       await editor().getByRole('button', { name: 'Cancel', exact: true }).click();

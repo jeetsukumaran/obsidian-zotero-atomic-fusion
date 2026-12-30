@@ -14,7 +14,7 @@ import { bindPreview, previewInput } from './preview-fields';
 import { propertyPreview } from './property-editor';
 import { propertyTable } from './property-table';
 import { noteRelationshipDefaultsGroup } from './note-relationships';
-import { noteRegexLibrary } from './note-regex-library';
+import { LibraryValidationDialog } from './note-regex-library';
 
 type MetadataKind = 'descriptor' | 'collection';
 
@@ -78,15 +78,16 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       setting.addButton(button => button.setButtonText('Edit').onClick(() => {
         new SettingsEditor(ctx.owner.app, `${label} note ${name.toLowerCase()}`, read(), {
           defaults: () => ({ ...read(), ...fieldSettings(defaultMetadataNoteSettings(kind), field) }),
+          action: { label: 'Validate library', visible: draft => field !== 'body' && draft[`${field}Expression`].mode === 'regex',
+            run: draft => new LibraryValidationDialog(ctx, kind, structuredClone({ ...ctx.owner.settings, [key]: { ...read(), ...fieldSettings(draft, field) } })).open() },
           render: (container, draft, validate) => {
             const editor = container.createDiv();
             const output = bindPreview(ctx, container, () => result(field, draft), 'Predicted result', kind);
             container.createEl('p', { cls: 'setting-item-description', text: 'Uses the input selected on the settings page, including custom text.' });
-            let library: ReturnType<typeof noteRegexLibrary> | undefined;
-            const change = (): void => { library?.invalidate(); validate(); output.refresh(); };
+            const change = (): void => { validate(); output.refresh(); };
             const mode = editor.createDiv(), fields = editor.createDiv();
             const renderFields = (): void => {
-              library?.dispose(); library = undefined; fields.empty();
+              fields.empty();
               if (field !== 'body' && draft[`${field}Expression`].mode === 'regex') {
                 const expression = draft[`${field}Expression`];
                 fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'descriptor' ? 'zoteroDescriptorTag.name (the raw descriptor tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
@@ -96,7 +97,6 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
                 selectField(fields, 'When there is no match', expression.nonMatch, { error: 'Non-match is an error', skip: 'Skip the note', unchanged: 'Use the original text' }, value => {
                   expression.nonMatch = value as typeof expression.nonMatch; change();
                 });
-                library = noteRegexLibrary(fields, ctx, kind, expression, draft);
               } else if (field === 'baseDirectory') {
                 textField(fields, 'Template text', draft.baseDirectory, value => { draft.baseDirectory = value; change(); }, 'Vault-relative folder or LiquidJS template. Blank uses the vault root.', 4);
               } else {
@@ -115,7 +115,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
             });
             renderFields();
             if (field === 'filename') toggleField(editor, 'Auto-sanitize result', draft.filenameAutoSanitize, value => { draft.filenameAutoSanitize = value; change(); }).setDesc('Clean filename characters after rendering. Slashes remain folder separators; .md is added automatically.');
-            return () => { library?.dispose(); output.dispose(); };
+            return () => { output.dispose(); };
           },
           validate: draft => validateMetadataNoteSettings(draft, kind), save: draft => save({ ...read(), ...fieldSettings(draft, field) }),
         }).open();

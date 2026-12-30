@@ -2,7 +2,7 @@ import { createAssetLoader, type AssetLoader } from './assets';
 import { backlinkLink, noteOrigin, BACKLINK_PROPERTIES } from './backlinks';
 import { AnnotationExporter, type ExportResult } from './exporter';
 import { CommentExporter } from './comment-exporter';
-import { buildMetadataNodes, MetadataNotes, type MetadataNode, type MetadataNotePlan, type MetadataNoteWrite } from './metadata-notes';
+import { buildMetadataNodes, MetadataNotes, type MetadataNode, type MetadataNotePlan, type MetadataNoteReplacement, type MetadataNoteWrite } from './metadata-notes';
 import { appendBacklinks, parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { referenceContext } from './note-destinations';
 import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
@@ -37,6 +37,7 @@ export interface NoteOperationDependencies {
   loadAssets?: AssetLoader;
   source?: ZoteroSource;
   decidePropertyError?: PropertyErrorDecision;
+  metadataReplacement?: MetadataNoteReplacement;
 }
 
 export interface OperationNote extends NoteDestination {
@@ -109,7 +110,7 @@ export class NoteOperations {
   constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
     private readonly dependencies: NoteOperationDependencies = {}) {
     this.templates = new Templates(vault, settings);
-    this.metadata = new MetadataNotes(vault, this.templates, settings);
+    this.metadata = new MetadataNotes(vault, this.templates, settings, dependencies.metadataReplacement);
     const index = buildMetadataNodes(catalog, settings);
     this.metadataNodes = [...index.descriptors, ...index.collections];
     this.references = catalog.references;
@@ -236,7 +237,7 @@ export class NoteOperations {
   }
 
   async plan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
-    this.metadata = new MetadataNotes(this.vault, this.templates, this.settings);
+    this.metadata = new MetadataNotes(this.vault, this.templates, this.settings, this.dependencies.metadataReplacement);
     const plan: NoteOperationPlan = { notes: [], roots: [], relationships: [], metadataWrites: [], errors: [], warnings: [], skipped: 0, cancelled: false, options: { ...options },
       preview: { annotation: 0, comment: 0, citation: 0, descriptor: 0, collection: 0, compilation: 0, roots: 0, destinations: 0 } };
     const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, plan.warnings, this.dependencies.decidePropertyError);

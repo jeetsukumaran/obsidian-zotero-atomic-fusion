@@ -8,7 +8,7 @@ import { noteOperationPreview } from '../src/ui/note-operation-preview';
 import { noteRelationshipPreview } from '../src/ui/note-relationship-preview';
 import { NotePreviewSession } from '../src/ui/settings/note-preview';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
-import { MemoryVault } from './fixtures';
+import { enableRelationships, MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
 
 vi.mock('obsidian', () => ({ Modal: class {}, ButtonComponent: class {}, Setting: class {} }));
@@ -97,6 +97,7 @@ describe('live library note preview session', () => {
 
   it('checks related destinations through the generation planner and rereads corrected settings without writes', async () => {
     const state = setup();
+    enableRelationships(state.settings, [['citation', 'annotation']]);
     state.settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';
     await expect(noteOperationPreview(state.owner, state.settings, 'citation', state.previews)).rejects.toThrow('Annotation note ANNOT001');
     await expect(noteOperationPreview(state.owner, state.settings, 'citation', state.previews)).rejects.toThrow('Rendered path: "lovelace2024/ANNOT001/"');

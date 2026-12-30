@@ -198,7 +198,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(settingsPage.getByText('Content', { exact: true })).toBeVisible();
     await expect(settingsPage.getByText('Properties', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(settingsPage.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-    await expect(settingsPage.getByRole('checkbox', { name: 'Annotation notes → Descriptor notes: Create destination if missing', exact: true })).toBeChecked();
+    await expect(settingsPage.getByRole('checkbox', { name: 'Annotation notes → Descriptor notes: Create destination if missing', exact: true })).not.toBeChecked();
     for (const name of ['Tags and collections', 'Backlinks']) await expect(row(name)).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-annotation-notes.png') });
     await navigate('Relationship link property names');

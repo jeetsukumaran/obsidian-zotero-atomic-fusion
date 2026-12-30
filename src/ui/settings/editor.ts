@@ -15,6 +15,7 @@ export class SettingsEditor<T extends object> extends Modal {
     clear?: (signal: AbortSignal) => Promise<void>;
     saveLabel?: string;
     cancellable?: boolean;
+    action?: { label: string; visible: (draft: T) => boolean; run: (draft: T) => void };
   }) {
     super(app); this.setTitle(title); this.draft = structuredClone(value);
   }
@@ -25,7 +26,11 @@ export class SettingsEditor<T extends object> extends Modal {
     const error = this.contentEl.createDiv({ cls: 'zaf-error', attr: { role: 'status' } });
     const actions = this.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
     let saving = false;
+    const extra = this.options.action ? new ButtonComponent(actions).setButtonText(this.options.action.label)
+      .onClick(() => this.options.action?.run(this.draft)) : undefined;
+    extra?.buttonEl.addClass('zaf-settings-editor-extra-action');
     const validate = (): boolean => {
+      if (extra) extra.buttonEl.hidden = !this.options.action!.visible(this.draft);
       try { this.options.validate?.(this.draft); error.empty(); save.setDisabled(saving); return true; }
       catch (cause) { error.setText(errorMessage(cause)); save.setDisabled(true); return false; }
     };
@@ -38,11 +43,11 @@ export class SettingsEditor<T extends object> extends Modal {
       if (saving || check && !validate()) return;
       saving = true; save.setDisabled(true); cancel.setDisabled(!this.options.cancellable);
       if (this.options.cancellable) cancel.setButtonText('Stop');
-      reset?.setDisabled(true); clear?.setDisabled(true);
+      reset?.setDisabled(true); clear?.setDisabled(true); extra?.setDisabled(true);
       try { await action(); this.close(); }
       catch (cause) {
         error.setText(`Could not ${(this.options.saveLabel ?? 'Save').toLowerCase()}: ${errorMessage(cause)}`);
-        saving = false; save.setDisabled(false); cancel.setDisabled(false); cancel.setButtonText('Cancel'); reset?.setDisabled(false); clear?.setDisabled(false);
+        saving = false; save.setDisabled(false); cancel.setDisabled(false); cancel.setButtonText('Cancel'); reset?.setDisabled(false); clear?.setDisabled(false); extra?.setDisabled(false);
       }
     };
     const save = new ButtonComponent(actions).setButtonText(this.options.saveLabel ?? 'Save').setCta().onClick(() => apply(() => this.options.save(structuredClone(this.draft), this.controller.signal)));

@@ -12,7 +12,7 @@ import { searchWorkbench } from '../src/workbench/query';
 import { projectReferences } from '../src/workbench/reference-search';
 import { ReferenceWriter } from '../src/workbench/writes';
 import type { ZoteroRecord } from '../src/types';
-import { fixture, MemoryVault } from './fixtures';
+import { enableRelationships, fixture, MemoryVault } from './fixtures';
 
 function standaloneFixture() {
   const settings = defaultSettings();
@@ -104,6 +104,7 @@ describe('top-level references', () => {
 describe('citation notes for every reference', () => {
   it('creates one linked citation note for annotations on a standalone attachment', async () => {
     const { settings, records, collections } = standaloneFixture();
+    enableRelationships(settings, [['annotation', 'citation']]);
     const catalog = buildCatalog(records, collections, settings), vault = new MemoryVault();
     const exporter = new AnnotationExporter(vault, settings, async () => []);
     const result = await exporter.export(catalog.annotations, { catalog });

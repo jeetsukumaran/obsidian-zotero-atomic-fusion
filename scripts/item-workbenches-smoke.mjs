@@ -60,6 +60,9 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Comment notes').hover(); await menu('Generate comment notes').click();
   await expect(modal).toContainText('2 child notes selected');
+  for (const destination of ['Citation', 'Descriptor']) for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+    await modal.getByRole('checkbox', { name: `Comment notes → ${destination} notes: ${action}`, exact: true }).check();
+  }
   await page.screenshot({ path: join(artifacts, 'comment-note-generation.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
@@ -82,7 +85,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const aggregate = await readFile(join(vault, 'Sources/Compilations/Zotero export.md'), 'utf8');
   expect(aggregate).toContain('First **research** question'); expect(aggregate).toContain('Second hypothesis');
-  checks.push('Comment generation creates its direct Citation, descriptor tag, and Collection notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
+  checks.push('Comment generation creates its selected Citation and Descriptor notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
 
   workbench = await open('annotations');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();

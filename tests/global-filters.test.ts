@@ -13,7 +13,7 @@ import { AnnotationWriter, ReferenceWriter } from '../src/workbench/writes';
 import { Templates } from '../src/templates';
 import { AnnotationExporter } from '../src/exporter';
 import { templateFields } from '../src/template-fields';
-import { fixture, MemoryVault } from './fixtures';
+import { enableRelationships, fixture, MemoryVault } from './fixtures';
 import { writeAPI } from './write-api-fixture';
 
 function sample() {
@@ -196,6 +196,7 @@ describe('catalog global filters', () => {
 
   it('keeps exclusions effective across ordinary properties, Descriptor notes, links, and exports', async () => {
     const { settings, catalog } = sample();
+    enableRelationships(settings, [['annotation', 'descriptor']]);
     settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' }];
     settings.properties.push({ name: 'raw-tags', type: 'list', template: '{{ raw.annotation.data.tags | map: "tag" }}' });
     const vault = new MemoryVault();

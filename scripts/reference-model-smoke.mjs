@@ -70,7 +70,9 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
   await expect(relationships).toBeVisible();
   await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Descriptor notes', 'Collection notes']);
-  await expect(relationships.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Create destination if missing', exact: true })).toBeChecked();
+  for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+    await relationships.getByRole('checkbox', { name: `Annotation notes → Citation notes: ${action}`, exact: true }).check();
+  }
   await page.screenshot({ path: join(artifacts, 'standalone-citation-relationship.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
@@ -78,5 +80,5 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   const properties = async path => parse((await readFile(join(vault, path), 'utf8')).split('---')[1]);
   expect((await properties(annotationPath))['reference-citation-note']).toEqual([`[[${attachmentPath.slice(0, -3)}]]`]);
   expect((await properties(attachmentPath))['reference-annotations']).toEqual([`[[${annotationPath.slice(0, -3)}]]`]);
-  checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation-note and reference-annotations links at the new default destinations.');
+  checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation-note and reference-annotations links when the relationship is enabled.');
 }

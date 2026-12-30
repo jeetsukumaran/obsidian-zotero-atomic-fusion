@@ -29,13 +29,25 @@ function setup() {
 }
 
 describe('one-hop note operations', () => {
-  it('defines the complete directed table with independent enabled defaults and no reverse Compilation creation', () => {
+  it('defines the complete directed table with independent disabled defaults and no reverse Compilation creation', () => {
     const rows = defaultNoteRelationships();
     expect(rows).toHaveLength(23);
-    expect(rows.every(row => row.forwardLink && row.createDestination && row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
+    expect(rows.every(row => !row.forwardLink && !row.createDestination && !row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
     expect(rows.some(row => String(row.destination) === 'compilation')).toBe(false);
     expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
     expect(rows.find(row => row.origin === 'descriptor' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
+  });
+
+  it('creates only the requested note with default relationship settings', async () => {
+    const { vault, operation, root } = setup();
+    const result = await operation().execute([root]);
+    expect(result.errors).toEqual([]);
+    expect(result.notes.map(note => note.kind)).toEqual(['annotation']);
+    expect(vault.markdownFiles()).toHaveLength(1);
+    const fields = properties(vault, result.notes[0]!.path);
+    expect(fields).not.toHaveProperty('reference-citation-note');
+    expect(fields).not.toHaveProperty('reference-descriptor-notes');
+    expect(fields).not.toHaveProperty('reference-collection-notes');
   });
 
   it('creates only direct destinations; a generated Tag cannot request a Citation through its defaults', async () => {

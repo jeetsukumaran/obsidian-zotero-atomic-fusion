@@ -2,7 +2,13 @@ import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { parseNote } from '../src/note';
 import { stringify } from 'yaml';
-import type { Settings, VaultStore, ZoteroRecord } from '../src/types';
+import type { NoteKind, Settings, VaultStore, ZoteroRecord } from '../src/types';
+
+export function enableRelationships(settings: Settings, pairs: Array<[NoteKind, NoteKind]>): void {
+  for (const row of settings.noteRelationships) if (pairs.some(([origin, destination]) => row.origin === origin && row.destination === destination)) {
+    row.forwardLink = true; row.createDestination = true; row.backlink = true;
+  }
+}
 
 export class MemoryVault implements VaultStore {
   readonly files = new Map<string, string | Uint8Array>();

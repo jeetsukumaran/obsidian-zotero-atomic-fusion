@@ -45,20 +45,31 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     await expect(matrix.getByRole('checkbox')).toHaveCount(defaults.length * 3);
     await matrix.scrollIntoViewIfNeeded();
     expect((await matrix.boundingBox()).height).toBeLessThan(300);
-    for (const relation of defaults) for (const key of Object.keys(choices)) await expect(matrix.getByLabel(label(relation, key), { exact: true })).toBeChecked();
+    for (const relation of defaults) for (const key of Object.keys(choices)) await expect(matrix.getByLabel(label(relation, key), { exact: true })).not.toBeChecked();
+    const section = ui.locator('.zaf-note-relationship-setting:visible');
+    await section.getByRole('button', { name: 'Select all', exact: true }).click();
+    await expect(matrix.locator('input:checked')).toHaveCount(defaults.length * 3);
+    await expect.poll(async () => (await saved()).noteRelationships.filter(relation => relation.origin === kind).every(relation => relation.forwardLink && relation.createDestination && relation.backlink)).toBe(true);
+    expect((await saved()).noteRelationships.filter(relation => relation.origin !== kind)).toEqual(initial.filter(relation => relation.origin !== kind));
+    await section.getByRole('button', { name: 'Select none', exact: true }).click();
+    await expect(matrix.locator('input:checked')).toHaveCount(0);
+    await expect.poll(async () => (await saved()).noteRelationships.filter(relation => relation.origin === kind).every(relation => !relation.forwardLink && !relation.createDestination && !relation.backlink)).toBe(true);
     const first = defaults[0];
+    await matrix.getByLabel(label(first, 'forwardLink'), { exact: true }).check();
+    await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === kind && relation.destination === first.destination).forwardLink).toBe(true);
+    expect((await saved()).noteRelationships.filter(relation => relation.origin === kind)).toEqual(defaults.map((relation, index) => index === 0 ? { ...relation, forwardLink: true } : relation));
     await matrix.getByLabel(label(first, 'forwardLink'), { exact: true }).uncheck();
-    await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === kind && relation.destination === first.destination).forwardLink).toBe(false);
-    expect((await saved()).noteRelationships.filter(relation => relation.origin === kind)).toEqual(defaults.map((relation, index) => index === 0 ? { ...relation, forwardLink: false } : relation));
   }
-  checks.push('All six note-creation settings expose compact relationship matrices; each saves independent defaults while preserving other rows and property names.');
+  checks.push('All six note-creation settings start disabled and their All/None controls save independent defaults while preserving other rows and property names.');
 
   await navigate('Citation notes');
   const citationAnnotation = initial.find(relation => relation.origin === 'citation' && relation.destination === 'annotation');
   const backlink = matrix.getByLabel(label(citationAnnotation, 'backlink'), { exact: true });
   await backlink.focus(); await backlink.press('Space');
-  await expect(backlink).not.toBeChecked();
+  await expect(backlink).toBeChecked();
   await expect(backlink).toBeFocused();
+  await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === 'citation' && relation.destination === 'annotation').backlink).toBe(true);
+  await backlink.press('Space');
   await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === 'citation' && relation.destination === 'annotation').backlink).toBe(false);
   await ui.screenshot({ path: join(artifacts, 'relationship-defaults-wide.png') });
   await ui.setViewportSize({ width: 780, height: 720 });

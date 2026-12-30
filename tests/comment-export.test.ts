@@ -7,7 +7,7 @@ import { CommentExporter } from '../src/comment-exporter';
 import { RichContentRenderer } from '../src/rich-content';
 import { commentMarkdown } from '../src/comment-content';
 import { parseNote } from '../src/note';
-import { MemoryVault, png } from './fixtures';
+import { enableRelationships, MemoryVault, png } from './fixtures';
 import { itemFixture } from './item-fixtures';
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
@@ -22,6 +22,7 @@ it('converts formatting, math, links, citation text, and embedded-image referenc
 
 it('generates stable Comment destinations, properties, Markdown and citation backlinks', async () => {
   const input = itemFixture(), vault = new MemoryVault(), exporter = new CommentExporter(vault, input.settings, input.catalog, input.source);
+  enableRelationships(input.settings, [['comment', 'citation'], ['comment', 'descriptor'], ['comment', 'collection']]);
   const result = await exporter.export(input.comments);
   expect(result.errors).toEqual([]); expect(result.created).toBe(5);
   const timestamp = String(input.comments[0]!.comment.dateAdded).replace(/[-:T]/g, '');
@@ -45,6 +46,7 @@ it('opens existing outputs without regenerating; explicit regeneration preserves
 
 it('updates existing Citation-note backlinks without replacing its user-written body', async () => {
   const input = itemFixture(), vault = new MemoryVault(), exporter = new CommentExporter(vault, input.settings, input.catalog, input.source);
+  enableRelationships(input.settings, [['comment', 'citation'], ['comment', 'descriptor'], ['comment', 'collection'], ['citation', 'comment']]);
   const destination = await exporter.destination(input.comments[0]!);
   vault.files.set(destination.context.citationNote!.vaultNotePath!, '---\nreference-comments: ["[[Other.md]]"]\n---\nPersonal Citation-note body');
   const result = await exporter.export(input.comments); expect(result.errors).toEqual([]);
@@ -92,6 +94,7 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
 
 it('creates Descriptor notes from direct Comment tags through central relationships', async () => {
   const input = itemFixture(), vault = new MemoryVault();
+  enableRelationships(input.settings, [['comment', 'descriptor']]);
   input.settings.descriptorNotes.baseDirectory = 'Topics';
   const result = await new CommentExporter(vault, input.settings, input.catalog, input.source).export([input.comments[0]!]);
   expect(result.errors).toEqual([]); expect(vault.exists('Topics/question.md')).toBe(true);

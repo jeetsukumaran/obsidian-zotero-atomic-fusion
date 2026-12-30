@@ -10,6 +10,8 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
   const filename = await page.evaluate(id => {
     const settings = window.app.plugins.plugins[id].settings;
     settings.importImages = false;
+    const relationship = settings.noteRelationships.find(row => row.origin === 'citation' && row.destination === 'annotation');
+    relationship.forwardLink = relationship.createDestination = relationship.backlink = true;
     const original = settings.filenameTemplate;
     settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/';
     window.app.commands.executeCommandById(`${id}:open-references-workbench`);

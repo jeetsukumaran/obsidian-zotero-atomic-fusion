@@ -3,7 +3,8 @@ import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
 import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
 import { evaluateNoteReplacement } from './note-expression-evaluator';
-import { compileMetadataNoteFilters, METADATA_NOTE_EXPRESSION_FIELDS, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings } from './metadata-note-settings';
+import { compileMetadataNoteFilters, METADATA_NOTE_EXPRESSION_FIELDS, validateMetadataNoteSettings, type MetadataNoteExpressionField, type MetadataNoteKind, type MetadataNoteSettings, type NoteTextExpression } from './metadata-note-settings';
+import type { NoteReplacementResult } from './note-expression';
 import { parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { resolveVaultFolder, resolveVaultPath } from './paths';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
@@ -40,6 +41,9 @@ export interface MetadataNotePlan {
   propertyRules: NotePropertyRule[];
   settings: MetadataNoteSettings;
 }
+
+export type MetadataNoteReplacement = (node: MetadataNode, field: MetadataNoteExpressionField, text: string, expression: NoteTextExpression, signal?: AbortSignal) => Promise<NoteReplacementResult>;
+export interface MetadataDestinationPreview { title?: string; baseDirectory?: string; path?: string; errors: string[]; }
 
 export interface MetadataNoteWrite extends MetadataNotePlan {
   ids: string[];
@@ -139,7 +143,8 @@ function validateTitle(title: string): void {
 
 /** Plan destinations once, merge intentional shared files, and preserve existing dependency bodies. */
 export class MetadataNotes {
-  constructor(private readonly vault: VaultStore, private readonly templates: Templates, private readonly settings: Settings) {}
+  constructor(private readonly vault: VaultStore, private readonly templates: Templates, private readonly settings: Settings,
+    private readonly replacement: MetadataNoteReplacement = (_node, _field, text, expression, signal) => evaluateNoteReplacement(text, expression, signal)) {}
 
   async plan(node: MetadataNode, processing = new PropertyProcessing(this.settings.propertyErrorPolicy), signal?: AbortSignal,
     options: { content?: boolean } = {}): Promise<MetadataNotePlan | undefined> {
@@ -155,7 +160,6 @@ export class MetadataNotes {
   private async planDestination(node: MetadataNode, signal?: AbortSignal): Promise<MetadataNotePlan | undefined> {
     this.checkCancelled(signal);
     const settings = structuredClone(this.settings[node.kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes']);
-    const maxFilenameLength = this.settings.maxFilenameLength;
     validateMetadataNoteSettings(settings, node.kind);
     const collection = isObject(node.scope.collection) ? node.scope.collection : undefined;
     const filterFields: Record<string, string> = node.kind === 'descriptor' ? { zoteroDescriptorTag: node.name }
@@ -166,10 +170,38 @@ export class MetadataNotes {
     for (const field of Object.keys(METADATA_NOTE_EXPRESSION_FIELDS) as MetadataNoteExpressionField[]) {
       const expression = settings[`${field}Expression`];
       if (expression.mode !== 'regex' || expression.nonMatch !== 'skip') continue;
-      const result = await evaluateNoteReplacement(regexInput, expression, signal);
+      const result = await this.replacement(node, field, regexInput, expression, signal);
       if (!result.matched) return undefined;
       skipResults.set(field, result.value);
     }
+    const { read, input, noteField } = this.destinationFields(node, settings, regexInput, skipResults, signal);
+    const title = await read('title'), path = await read('path');
+    const baseDirectory = await read('baseDirectory');
+    this.checkCancelled(signal);
+    const resolved = { ...input, [noteField]: { title, vaultNotePath: path } };
+    const plan: MetadataNotePlan = { node, id: node.id, kind: node.kind, path, baseDirectory, title, scope: resolved, body: '', bodyPrepared: false, properties: {},
+      propertyRules: [], settings };
+    return plan;
+  }
+
+  /** Best-effort destination fields for diagnostics; non-matches retain their input. */
+  async inspectDestination(node: MetadataNode, signal?: AbortSignal): Promise<MetadataDestinationPreview> {
+    this.checkCancelled(signal);
+    const settings = structuredClone(this.settings[node.kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes']);
+    for (const field of Object.keys(METADATA_NOTE_EXPRESSION_FIELDS) as MetadataNoteExpressionField[]) settings[`${field}Expression`].nonMatch = 'unchanged';
+    const collection = isObject(node.scope.collection) ? node.scope.collection : undefined;
+    const input = node.kind === 'descriptor' ? node.name : stringValue(collection?.fullPathName);
+    const { read } = this.destinationFields(node, settings, input, new Map(), signal);
+    const preview: MetadataDestinationPreview = { errors: [] };
+    for (const field of ['title', 'baseDirectory', 'path'] as const) {
+      try { preview[field] = await read(field); }
+      catch (error) { this.checkCancelled(signal); preview.errors.push(error instanceof Error ? error.message : String(error)); }
+    }
+    return preview;
+  }
+
+  private destinationFields(node: MetadataNode, settings: MetadataNoteSettings, regexInput: string,
+    skipResults: Map<MetadataNoteExpressionField, string>, signal?: AbortSignal) {
     const metadataField = node.kind === 'descriptor' ? 'zoteroDescriptorTag' : 'collection';
     const rawFields = node.scope[metadataField];
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
@@ -181,7 +213,7 @@ export class MetadataNotes {
       const expression = settings[`${field}Expression`];
       if (expression.mode === 'regex') {
         if (skipResults.has(field)) return skipResults.get(field)!;
-        const result = await evaluateNoteReplacement(regexInput, expression, signal);
+        const result = await this.replacement(node, field, regexInput, expression, signal);
         if (!result.matched && expression.nonMatch === 'error') throw new Error(`${METADATA_NOTE_EXPRESSION_FIELDS[field]} regular expression did not match ${JSON.stringify(regexInput)}.`);
         return result.value;
       }
@@ -197,16 +229,10 @@ export class MetadataNotes {
       path: async read => {
         const base = await read('baseDirectory');
         return resolveVaultPath(await renderField('filename', read),
-          base, 'md', maxFilenameLength, settings.filenameAutoSanitize);
+          base, 'md', this.settings.maxFilenameLength, settings.filenameAutoSanitize);
       },
     }, 'Destination');
-    const title = await read('title'), path = await read('path');
-    const baseDirectory = await read('baseDirectory');
-    this.checkCancelled(signal);
-    const resolved = { ...input, [noteField]: { title, vaultNotePath: path } };
-    const plan: MetadataNotePlan = { node, id: node.id, kind: node.kind, path, baseDirectory, title, scope: resolved, body: '', bodyPrepared: false, properties: {},
-      propertyRules: [], settings };
-    return plan;
+    return { read, input, noteField };
   }
 
   /** Resolve content only for scheduled writes; existing dependencies do not need a body template. */
