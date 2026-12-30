@@ -109,8 +109,9 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
     await expect(view.locator('.zaf-zotero-descriptor-tag-name').getByText('islands', { exact: true })).toBeVisible();
     await condition(tag, 'neutral');
     await condition('islands', 'include');
-    for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(2); }
+    for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(0); }
     await condition(tag, 'include');
+    for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(1); }
     await scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).uncheck();
     for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(1); }
     await scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).check();
@@ -155,7 +156,7 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   }
   await page.setViewportSize({ width: 2400, height: 1300 });
   await page.evaluate(() => { document.body.classList.remove('theme-light'); document.body.classList.add('theme-dark'); });
-  checks.push('Both search modes filter enabled child classes by individual native descriptor tags, inherit Reference descriptor tags only when enabled, preserve zero-result sections and counts, separate descriptor tag discovery from filtering, and retain sorts through filtering and refresh.');
+  checks.push('Both search modes filter enabled child classes by their own native descriptor tags without inheriting Reference tags, preserve zero-result sections and counts, separate descriptor tag discovery from filtering, and retain sorts through filtering and refresh.');
 
   const opened = context.waitForEvent('page'); await page.evaluate(id => window.app.plugins.plugins[id].openWorkbench({}, 'window', 'references'), pluginID);
   const popout = await opened;

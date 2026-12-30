@@ -89,6 +89,15 @@ export function scopeZoteroDescriptorTagRecords(zoteroDescriptorTags: ZoteroDesc
   }));
 }
 
+/** Apply descriptor tag conditions to assignments after library and Reference scoping. */
+export function filterZoteroDescriptorTagAssignments(zoteroDescriptorTags: ZoteroDescriptorTagRecord[], qualifying: ReadonlySet<string>,
+  matchesChild: (item: { id: string }) => boolean, owners: ReadonlyMap<string, string>): ZoteroDescriptorTagRecord[] {
+  return zoteroDescriptorTags.filter(tag => kinds.some(kind => tag.records[kind].some(id => qualifying.has(id)))).map(tag => {
+    const records = Object.fromEntries(kinds.map(kind => [kind, kind === 'references' ? tag.records[kind] : tag.records[kind].filter(id => matchesChild({ id }))])) as ZoteroDescriptorTagRecord['records'];
+    return { ...tag, records, owners: unique(kinds.flatMap(kind => records[kind].flatMap(id => owners.get(id) ?? []))) };
+  });
+}
+
 function combine(members: ZoteroDescriptorTagRecord[], name: string, id: string): ZoteroDescriptorTagRow {
   const records = members.length === 1 ? members[0]!.records : Object.fromEntries(kinds.map(kind => [kind, unique(members.flatMap(zoteroDescriptorTag => zoteroDescriptorTag.records[kind]))])) as ZoteroDescriptorTagRecord['records'];
   const availableRecords = members.every(zoteroDescriptorTag => zoteroDescriptorTag.records === zoteroDescriptorTag.availableRecords) ? records : members.length === 1 ? members[0]!.availableRecords : Object.fromEntries(kinds.map(kind => [kind, unique(members.flatMap(zoteroDescriptorTag => zoteroDescriptorTag.availableRecords[kind]))])) as ZoteroDescriptorTagRecord['availableRecords'];

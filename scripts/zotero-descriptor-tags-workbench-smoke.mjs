@@ -123,6 +123,32 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await expect(first.getByRole('tabpanel')).toHaveCount(1);
   checks.push('All four fixed tabs retain previews and actions, with only the selected table visible and tables loaded on demand.');
 
+  const annotation = records.find(record => record.key === 'ANNOT001');
+  annotation.data.tags.push({ tag: 'individual-match' });
+  await root.getByRole('button', { name: 'Refresh', exact: true }).click(); await ready();
+  const individual = root.getByLabel('Condition for individual-match', { exact: true });
+  await individual.click(); await individual.click(); await expect(individual).toHaveAttribute('data-condition', 'require'); await ready();
+  await expect(first.getByRole('tab')).toHaveText(['References (1/2)', 'Child notes (0/1)', 'Attachments (0/1)', 'Annotations (1/2)']);
+  await selectTab('Annotations');
+  await expect(first.getByRole('tabpanel').locator('[data-zotero-item]')).toHaveCount(1);
+  await expect(first.getByRole('tabpanel').locator('[data-zotero-item$="ANNOT001"]')).toHaveCount(1);
+  const filterScope = root.locator('.zaf-sidebar-subsection').filter({ has: page.locator(':scope > summary').getByText('Filter scope', { exact: true }) });
+  const noteScope = filterScope.getByRole('checkbox', { name: 'Child notes', exact: true });
+  await noteScope.uncheck(); await ready();
+  await expect(first.getByRole('tab', { name: 'Child notes (1/1)', exact: true })).toBeVisible();
+  await noteScope.check(); await ready();
+  await expect(first.getByRole('tab', { name: 'Child notes (0/1)', exact: true })).toBeVisible();
+  const annotationScope = filterScope.getByRole('checkbox', { name: 'Annotations', exact: true });
+  await annotationScope.uncheck(); await ready();
+  await expect(first).toHaveCount(0);
+  await annotationScope.check(); await ready();
+  await page.screenshot({ path: join(artifacts, 'tags-individual-filter.png') });
+  await root.getByRole('button', { name: 'Clear descriptor tag conditions', exact: true }).click(); await ready();
+  annotation.data.tags.pop();
+  await root.getByRole('button', { name: 'Refresh', exact: true }).click(); await ready();
+  await selectTab('Child notes');
+  checks.push('Descriptor tag rows require an individually matching assignment and expanded tabs exclude nonmatching in-scope records.');
+
   const outside = records.find(record => record.key === 'HIDDEN01');
   outside.data.tags.push({ tag: 'outside-only' });
   await root.getByRole('button', { name: 'Refresh', exact: true }).click(); await ready();

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { Templates } from '../src/templates';
-import { buildZoteroDescriptorTagRecords, projectZoteroDescriptorTags, zoteroDescriptorTagID, zoteroDescriptorTagMembers, zoteroDescriptorTagRecordIDs } from '../src/workbench/zotero-descriptor-tags';
+import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectZoteroDescriptorTags, zoteroDescriptorTagID, zoteroDescriptorTagMembers, zoteroDescriptorTagRecordIDs } from '../src/workbench/zotero-descriptor-tags';
+import { buildZoteroDescriptorTagIndex, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, qualifyingZoteroDescriptorTagIDs, sidebarState } from '../src/workbench/scope';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
 import { MemoryVault, fixture } from './fixtures';
 import { zoteroDescriptorTagRegexLabels, zoteroDescriptorTagViewExpression } from '../src/workbench/zotero-descriptor-tag-expression';
@@ -28,6 +29,21 @@ function taggedFixture() {
 }
 
 describe('Zotero descriptor tags workbench projection', () => {
+  it('filters individual assigned records while retaining out-of-scope assignments in qualifying families', async () => {
+    const { catalog, settings, library } = taggedFixture();
+    catalog.items.find(item => item.key === 'ANNOT001')!.data.tags = [{ tag: 'Topic/A' }, { tag: 'required' }];
+    catalog.items.find(item => item.key === 'ANNOT002')!.data.tags = [{ tag: 'Topic/A' }];
+    const index = buildZoteroDescriptorTagIndex(catalog);
+    const state = sidebarState({ filterScope: ['annotations'], zoteroDescriptorTagConditions: { required: 'require' } });
+    const families = new Set(matchingZoteroDescriptorTagIDs(index, state, 'references')!.references);
+    const scoped = buildZoteroDescriptorTagRecords(catalog, settings, families);
+    const filtered = filterZoteroDescriptorTagAssignments(scoped, qualifyingZoteroDescriptorTagIDs(index, state), itemZoteroDescriptorTagPredicate(index, state), index.owners);
+    const rows = await projectZoteroDescriptorTags(filtered, templates, settings);
+    const row = rows.find(row => row.id === zoteroDescriptorTagID({ name: 'Topic/A', library }))!;
+    expect(row.records).toEqual({ references: ['user-12345:PARENT01'], comments: ['user-12345:COMMENT1'], attachments: ['user-12345:ATTACH01'], annotations: ['user-12345:ANNOT001'] });
+    expect(row.availableRecords.annotations).toEqual(['user-12345:ANNOT001', 'user-12345:ANNOT002']);
+    expect(rows.some(tag => tag.name === 'topic/a')).toBe(false);
+  });
   it('counts direct membership by kind, keeps libraries distinct, and includes colored unused tags', async () => {
     const { catalog, settings, library } = taggedFixture();
     const rows = await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(catalog, settings), templates, settings);

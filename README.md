@@ -129,6 +129,20 @@ distinguish absent records from records hidden by sidebar Zotero descriptor tag 
 filters. Search text and query rules select parent rows; they do not filter the
 records inside these tabs and are not reported as a cause of empty tabs.
 
+Sidebar descriptor tag conditions test each enabled **Filter scope** type
+against that item's own tags. Every `=` tag must be on the same item; `+`
+requires at least one selected tag, and `−` excludes an item with that tag.
+A Reference appears when it or an enabled child matches. An excluded Reference
+removes its family, while an excluded child removes only that child. When the
+Reference type is disabled, a matching enabled child is required to show it.
+Children of disabled types remain visible under a matching Reference. Library
+and collection filters still apply to the family.
+
+In the descriptor tag workbench, a row appears when an assigned, enabled item
+matches the conditions. Its expanded tabs show matching enabled assignments and
+disabled-type assignments in the selected Reference families. The available
+counts include assignments hidden by these filters.
+
 Open workbenches share the library snapshot and search indexes. Refresh prepares
 only the workbench types currently open; closed types are prepared when reopened.
 The sidebar toggles sit at the left and right ends of the action toolbar, next

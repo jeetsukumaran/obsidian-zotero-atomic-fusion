@@ -14,7 +14,7 @@ const CONDITION_LABELS = {
   neutral: 'Unconstrained: this descriptor tag does not filter rows',
   include: 'Include (+): at least one + descriptor tag must match',
   require: 'Require (=): every = descriptor tag must match',
-  exclude: 'Exclude (−): a matching descriptor tag removes the Reference family',
+  exclude: 'Exclude (−): remove matching items; a matching Reference removes its family',
 };
 
 /** Shared sidebar for all workbench kinds; persisted state belongs to the containing view. */
@@ -105,7 +105,7 @@ export class WorkbenchSidebar {
       this.changed(false); void this.renderZoteroDescriptorTags();
     });
     const scope = this.section(zoteroDescriptorTags, 'Filter scope', 'filter-scope', true);
-    scope.title = 'Match selected record types within each Reference family. In all workbenches and expanded child tables, enabled item classes must also match their own descriptor tags, plus Reference descriptor tags when selected. Disabled item classes show all rows in matching families. Excluded descriptor tags remove the family.';
+    scope.title = 'Selected types match their own descriptor tags. A Reference appears when it or a selected child matches. An excluded Reference removes its family; an excluded child removes only that child. Unselected child types remain visible in matching families.';
     for (const [key, title] of Object.entries(FILTER_SCOPES) as [ZoteroDescriptorTagSource, string][]) this.checkbox(scope, title, this.state.filterScope.includes(key), checked => {
       this.state.filterScope = this.state.filterScope.filter(item => item !== key);
       if (checked) this.state.filterScope.push(key);

@@ -11,14 +11,14 @@ import { ObsidianStore } from '../obsidian-store';
 import { RichContentRenderer } from '../rich-content';
 import { renderRichContent } from './rich-content';
 import { workbenchIndexes } from '../workbench/indexes';
-import { buildZoteroDescriptorTagRecords, projectZoteroDescriptorTags, zoteroDescriptorTagMembers, zoteroDescriptorTagRecordIDs, type ZoteroDescriptorTagRow } from '../workbench/zotero-descriptor-tags';
+import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectZoteroDescriptorTags, zoteroDescriptorTagMembers, zoteroDescriptorTagRecordIDs, type ZoteroDescriptorTagRow } from '../workbench/zotero-descriptor-tags';
 import { zoteroDescriptorTagExpressionActive, zoteroDescriptorTagViewExpression } from '../workbench/zotero-descriptor-tag-expression';
 import { editZoteroDescriptorTagExpression } from './zotero-descriptor-tag-expression-editor';
 import { runZoteroDescriptorTagWorker } from './zotero-descriptor-tag-worker';
 import { ZOTERO_DESCRIPTOR_TAG_SEARCH_FIELDS, zoteroDescriptorTagSearchRecords } from '../workbench/zotero-descriptor-tag-search';
 import { SEARCH_SYNTAX, type SearchSyntax } from '../workbench/reference-search';
 import { renderSearchHelp } from './workbench-search-help';
-import { scopePredicate, sidebarState, type WorkbenchSidebarState } from '../workbench/scope';
+import { itemZoteroDescriptorTagPredicate, qualifyingZoteroDescriptorTagIDs, scopePredicate, sidebarState, type WorkbenchSidebarState } from '../workbench/scope';
 import { TARGET_LABELS, WorkbenchFlags, flagVisibility, type FlagVisibility, type ActionTarget, type WorkbenchRow } from '../workbench/model';
 import { RECORD_WORKBENCH_DEFINITIONS, WORKBENCH_DEFINITIONS, type WorkbenchKind } from '../workbench/configuration';
 import type { WorkbenchSnapshot } from '../workbench/session';
@@ -228,11 +228,17 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       const scope = this.sidebar?.scope(), matches = scopePredicate(scope ?? {}, 'references');
       const scoped = !!scope?.collections || Object.keys(this.scopeState.zoteroDescriptorTagConditions).length > 0;
       const owners = scoped ? new Set(snapshot.references.filter(matches).map(reference => reference.id)) : undefined;
-      const key = JSON.stringify([scope, this.pool && [...this.pool], this.assignment, this.conflation, this.grouping]);
+      const key = JSON.stringify([scope, this.scopeState.filterScope, this.scopeState.zoteroDescriptorTagConditions,
+        this.pool && [...this.pool], this.assignment, this.conflation, this.grouping]);
       let rows = this.projection?.snapshot === snapshot && this.projection.key === key ? this.projection.rows : undefined;
       if (!rows) {
-        const zoteroDescriptorTags = workbenchIndexes(snapshot).zoteroDescriptorTagRecords(snapshot.settings, owners, this.assignment).filter(zoteroDescriptorTag => (!this.pool || this.pool.has(zoteroDescriptorTag.id))
+        const index = workbenchIndexes(snapshot);
+        let zoteroDescriptorTags = index.zoteroDescriptorTagRecords(snapshot.settings, owners, this.assignment).filter(zoteroDescriptorTag => (!this.pool || this.pool.has(zoteroDescriptorTag.id))
           && (!scope?.libraries || scope.libraries.includes(libraryKey(zoteroDescriptorTag.library, ''))));
+        if (Object.keys(this.scopeState.zoteroDescriptorTagConditions).length) {
+          zoteroDescriptorTags = filterZoteroDescriptorTagAssignments(zoteroDescriptorTags, qualifyingZoteroDescriptorTagIDs(index.zoteroDescriptorTags, this.scopeState),
+            itemZoteroDescriptorTagPredicate(index.zoteroDescriptorTags, this.scopeState), index.owners);
+        }
         rows = await projectZoteroDescriptorTags(zoteroDescriptorTags, new Templates(new ObsidianStore(this.app)), snapshot.settings, {
           conflate: this.conflation, group: this.grouping, signal, regex: (names, expression) => runZoteroDescriptorTagWorker({ operation: 'labels', names, expression }, signal),
         });

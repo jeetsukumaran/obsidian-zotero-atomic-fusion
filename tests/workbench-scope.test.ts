@@ -44,7 +44,7 @@ it('persists independent library, collection, browser, filter, and disclosure ch
     .toMatchObject({ libraries: ['user-1:'], zoteroDescriptorTagSources: [], filterScope: ['annotations'], zoteroDescriptorTagConditions: {} });
 });
 
-it('filters enabled child classes individually and includes parent Reference tags only when selected', async () => {
+it('filters enabled child classes individually without inheriting Reference tags', async () => {
   const { rows, index } = await sample();
   const annotations = rows.annotations.filter(row => row.library === 'user-12345:');
   const comments = rows.comments.filter(row => row.library === 'user-12345:');
@@ -56,8 +56,8 @@ it('filters enabled child classes individually and includes parent Reference tag
   expect(shown()).toEqual(annotations.map(row => row.queryRecordID));
   state.filterScope = ['references', 'annotations', 'notes'];
   state.zoteroDescriptorTagConditions = { islands: 'include' };
-  expect(shown()).toEqual(annotations.map(row => row.queryRecordID));
-  expect(comments.filter(itemZoteroDescriptorTagPredicate(index, state))).toEqual(comments);
+  expect(shown()).toEqual([]);
+  expect(comments.filter(itemZoteroDescriptorTagPredicate(index, state))).toEqual([]);
   state.filterScope = ['annotations', 'notes'];
   expect(shown()).toEqual([]);
   state.zoteroDescriptorTagConditions = { question: 'include' };
@@ -68,19 +68,20 @@ it('filters enabled child classes individually and includes parent Reference tag
   expect(shown()).toEqual(annotations.map(row => row.queryRecordID));
 });
 
-it('combines include, require, and exclude on each child without borrowing tags from siblings or another library', async () => {
-  const { rows, index } = await sample();
+it('combines include, require, and exclude on each child without borrowing tags', async () => {
+  const { rows, index } = await sample(records => {
+    records.find(item => item.key === 'ANNOT001')!.data.tags = [{ tag: 'theory' }, { tag: 'islands' }];
+  });
   const state = sidebarState({ zoteroDescriptorTagConditions: { theory: 'include', missing: 'include', islands: 'require' } });
   const shown = () => rows.annotations.filter(itemZoteroDescriptorTagPredicate(index, state)).map(row => row.queryRecordID);
-  expect(shown()).toEqual(['user-12345:ANNOT001']);
+  expect(shown()).toEqual(['user-12345:ANNOT001', 'group-9:ANNOT001']);
   state.zoteroDescriptorTagConditions.theory = 'require'; delete state.zoteroDescriptorTagConditions.missing;
-  expect(shown()).toEqual(['user-12345:ANNOT001']);
-  state.zoteroDescriptorTagConditions.question = 'require';
-  expect(shown()).toEqual([]);
+  expect(shown()).toEqual(['user-12345:ANNOT001', 'group-9:ANNOT001']);
+  state.zoteroDescriptorTagConditions.question = 'require'; expect(shown()).toEqual([]);
   state.zoteroDescriptorTagConditions = { theory: 'exclude' };
   expect(shown()).toEqual(['user-12345:ANNOT002', 'group-9:ANNOT002']);
   state.zoteroDescriptorTagConditions.islands = 'exclude';
-  expect(shown()).toEqual(['group-9:ANNOT002']);
+  expect(shown()).toEqual(['user-12345:ANNOT002', 'group-9:ANNOT002']);
 });
 
 it('discovers attachment tags and applies attachment scope without exposing embedded image tags', async () => {
@@ -95,7 +96,7 @@ it('discovers attachment tags and applies attachment scope without exposing embe
   state.filterScope = ['references'];
   expect(attachments.filter(itemZoteroDescriptorTagPredicate(index, state))).toEqual(attachments);
   state.filterScope.push('attachments'); state.zoteroDescriptorTagConditions = { islands: 'require' };
-  expect(attachments.filter(itemZoteroDescriptorTagPredicate(index, state))).toEqual(attachments);
+  expect(attachments.filter(itemZoteroDescriptorTagPredicate(index, state))).toEqual([]);
 });
 
 describe.each(['references', 'annotations', 'comments', 'attachments'] as const)('%s scope', kind => {
@@ -111,26 +112,21 @@ describe.each(['references', 'annotations', 'comments', 'attachments'] as const)
       expect(run(rows[kind], references, { ...query, collections: ['user-12345:COLLECT2'], pool: selected.slice(0, 1) }).matches).toEqual(selected.slice(0, 1));
     }
   });
-  it('requires every = tag alongside the + group, with exclusions winning in both search modes', async () => {
-    const { rows, references, index, graph } = await sample();
-    const expected = rows[kind].filter(row => row.reference.id === 'user-12345:PARENT01').map(row => row.id);
-    const state = sidebarState({ filterScope: ['references', 'annotations', 'notes'], zoteroDescriptorTagConditions: { islands: 'require', theory: 'require' } });
-    const check = (expectedIDs: string[]) => {
+  it('requires every = tag on one item, and applies + and exclusions in both search modes', async () => {
+    const { rows, references, index, graph } = await sample(records => {
+      records.find(item => item.key === 'ANNOT001')!.data.tags = [{ tag: 'theory' }, { tag: 'islands' }, { tag: 'extra' }];
+    });
+    const family = rows[kind].filter(row => row.reference.id === 'user-12345:PARENT01').map(row => row.id);
+    const state = sidebarState({ filterScope: ['annotations'], zoteroDescriptorTagConditions: { islands: 'require', theory: 'require', extra: 'include' } });
+    const check = (expected: string[]) => {
       const query = { text: '', join: 'all' as const, rules: [], libraries: ['user-12345:'], zoteroDescriptorTagIDs: matchingZoteroDescriptorTagIDs(index, state, kind) };
-      expect(searchWorkbench(rows[kind], references, query).matches).toEqual(expectedIDs);
-      expect(searchQueryFilters(rows[kind], references, graph, query).matches).toEqual(expectedIDs);
+      expect(searchWorkbench(rows[kind], references, query).matches).toEqual(expected);
+      expect(searchQueryFilters(rows[kind], references, graph, query).matches).toEqual(expected);
     };
-    const individual = kind === 'annotations' ? expected.slice(0, 1) : kind === 'comments' ? [] : expected;
-    check(individual);
+    check(kind === 'annotations' ? family.slice(0, 1) : family);
     state.zoteroDescriptorTagConditions.missing = 'require'; check([]);
     delete state.zoteroDescriptorTagConditions.missing;
-    state.zoteroDescriptorTagConditions.question = 'include'; state.zoteroDescriptorTagConditions.missing = 'include'; check(kind === 'references' || kind === 'attachments' ? expected : []);
-    delete state.zoteroDescriptorTagConditions.question; check([]);
-    delete state.zoteroDescriptorTagConditions.missing;
-    state.zoteroDescriptorTagConditions.question = 'exclude'; check([]);
-    delete state.zoteroDescriptorTagConditions.question;
-    state.filterScope = ['references']; check([]);
-    state.filterScope = ['annotations']; state.zoteroDescriptorTagConditions = { theory: 'require' }; check(kind === 'annotations' ? expected.slice(0, 1) : expected);
+    state.zoteroDescriptorTagConditions.extra = 'exclude'; check([]);
     state.filterScope = []; check([]);
   });
   it('matches any selected tag in the selected Reference-family record types, with exclusions taking precedence', async () => {
@@ -141,7 +137,7 @@ describe.each(['references', 'annotations', 'comments', 'attachments'] as const)
     expect(run()).toEqual(kind === 'annotations' ? family.slice(0, 1) : family);
     state.filterScope = ['references']; expect(run()).toEqual([]);
     state.filterScope = ['notes']; state.zoteroDescriptorTagConditions = { question: 'include' }; expect(run().length).toBeGreaterThan(0);
-    state.filterScope = ['annotations', 'notes']; state.zoteroDescriptorTagConditions.theory = 'exclude'; expect(run()).toEqual([]);
+    state.filterScope = ['annotations', 'notes']; state.zoteroDescriptorTagConditions.theory = 'exclude'; expect(run()).toEqual(kind === 'annotations' ? [] : kind === 'comments' ? family.slice(0, 1) : family);
     state.zoteroDescriptorTagConditions = { theory: 'include' }; state.filterScope = []; expect(run()).toEqual([]);
   });
 });
@@ -153,7 +149,7 @@ describe.each([
 ] as const)('%s individual tag matching', (kind, filterScope, matchingKey) => {
   it('rejects untagged siblings in both search modes and every action target, including after state restoration', async () => {
     const { rows, references, index, graph } = await sample(records => {
-      records.find(item => item.key === matchingKey)!.data.tags = [{ tag: 'formalization' }];
+      records.find(item => item.key === matchingKey)!.data.tags = [{ tag: 'formalization' }, { tag: 'islands' }];
     });
     const state = sidebarState(JSON.parse(JSON.stringify(sidebarState({ zoteroDescriptorTagConditions: { formalization: 'include', islands: 'require' } }))));
     const matchingRow = rows[kind].find(row => (row.queryRecordID ?? row.id) === `user-12345:${matchingKey}`)!;
@@ -184,7 +180,7 @@ describe.each([
   });
 });
 
-it('keeps split required tags on the Reference without admitting individual rows, and excludes whole families', async () => {
+it('does not combine required tags across items and restricts exclusions to the affected level', async () => {
   const { rows, references, index, graph } = await sample();
   const state = sidebarState({ zoteroDescriptorTagConditions: { theory: 'require', question: 'require' } });
   for (const kind of ['references', 'annotations', 'comments', 'attachments'] as const) {
@@ -192,8 +188,13 @@ it('keeps split required tags on the Reference without admitting individual rows
       const query = { text: '', rules: [], join: 'all' as const, libraries: ['user-12345:'], zoteroDescriptorTagIDs: matchingZoteroDescriptorTagIDs(index, state, kind) };
       return [searchWorkbench(rows[kind], references, query), searchQueryFilters(rows[kind], references, graph, query)];
     };
-    for (const result of run()) expect(result.matches).toEqual(kind === 'references' ? ['user-12345:PARENT01'] : []);
+    for (const result of run()) expect(result.matches).toEqual([]);
     state.zoteroDescriptorTagConditions = { islands: 'include', theory: 'exclude' };
+    for (const result of run()) {
+      expect(result.referenceMatches).toEqual(['user-12345:PARENT01']);
+      expect(result.matches).toEqual(kind === 'references' ? ['user-12345:PARENT01'] : []);
+    }
+    state.zoteroDescriptorTagConditions = { theory: 'include', islands: 'exclude' };
     for (const result of run()) { expect(result.matches).toEqual([]); expect(result.referenceMatches).toEqual([]); }
     state.zoteroDescriptorTagConditions = { theory: 'require', question: 'require' };
   }
@@ -221,7 +222,7 @@ it('checks standalone attachments as items while retaining their Reference match
   expect(searchWorkbench(rows.attachments, references, { ...query(), text: 'Standalone file' }).matches).toEqual(['user-12345:SOLOFILE']);
   expect(searchQueryFilters(rows.attachments, references, graph, { ...query(), text: 'reference.title:"Standalone file"' }).matches).toEqual(['user-12345:SOLOFILE']);
   state.filterScope = []; state.zoteroDescriptorTagConditions = { theory: 'exclude' };
-  expect(searchWorkbench(rows.attachments, references, query()).matches).toEqual(rows.attachments.filter(row => row.library === 'user-12345:').map(row => row.id));
+  expect(searchWorkbench(rows.attachments, references, query()).matches).toEqual([]);
   state.zoteroDescriptorTagConditions = {};
   expect(matchingZoteroDescriptorTagIDs(index, state, 'attachments')).toBeUndefined();
 });
