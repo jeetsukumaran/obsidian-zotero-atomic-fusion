@@ -20,7 +20,7 @@ export async function verifyWorkbenchLists({ page, context, pluginID, vault, art
 
   for (const kind of ['annotations', 'references']) {
     const annotations = kind === 'annotations';
-    const name = annotations ? 'Annotation Zotero descriptor tags' : 'Tags';
+    const name = annotations ? 'Annotation descriptor tags' : 'Tags';
     const columnIndex = annotations ? 2 : 4;
     const id = annotations ? 'zotero-user-12345-ANNOT001' : 'user-12345:PARENT01';
     const emptyID = annotations ? 'zotero-user-12345-ANNOT002' : 'user-12345:NOANNOT1';

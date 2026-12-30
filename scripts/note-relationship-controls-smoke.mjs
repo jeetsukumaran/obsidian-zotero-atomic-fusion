@@ -6,7 +6,7 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 
 /** Check persisted defaults and temporary operation choices through the actual Obsidian UI. */
 export async function verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks }) {
-  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', tag: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' };
+  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' };
   const choices = { forwardLink: 'Create/update forward link', createDestination: 'Create destination if missing', backlink: 'Create/update backlink' };
   const label = (relation, key) => `${labels[relation.origin]} → ${labels[relation.destination]}: ${choices[key]}`;
   const saved = async () => {
@@ -38,7 +38,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   };
   const matrix = ui.locator('.zaf-note-relationship-matrix:visible');
   for (const [kind, name] of Object.entries(labels)) {
-    await navigate(name);
+    await navigate(kind === 'descriptor' ? 'Descriptor tag notes' : name);
     const defaults = initial.filter(relation => relation.origin === kind);
     await expect(matrix.locator('tbody tr')).toHaveCount(defaults.length);
     await expect(matrix.locator('thead th')).toHaveText(['Related note', 'Forward link', 'Create missing', 'Backlink']);

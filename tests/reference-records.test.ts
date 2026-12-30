@@ -156,7 +156,7 @@ describe('citation notes for every reference', () => {
 
   it('keeps the current column configuration and validates image presentation', () => {
     const settings = defaultSettings();
-    expect(settings.annotationWorkbenchColumns.map(column => column.name)).toEqual(['Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
+    expect(settings.annotationWorkbenchColumns.map(column => column.name)).toEqual(['Reference', 'Annotation', 'Annotation descriptor tags', 'Reference descriptor tags', 'Created', 'Modified', 'Order']);
     const column = { ...settings.annotationWorkbenchColumns[1]!, name: 'My annotation', imageSize: 160, wrap: true };
     expect(loadSettings({ annotationWorkbenchColumns: [column] }).annotationWorkbenchColumns).toEqual([column]);
     expect(loadSettings({ annotationWorkbenchColumns: [{ ...column, imageSize: -1 }] }).annotationWorkbenchColumns[0]!.imageSize).toBe(96);

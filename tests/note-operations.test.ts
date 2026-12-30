@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
-import { NoteOperations, type NoteRoot } from '../src/note-operations';
+import { catalogForContexts, NoteOperations, type NoteRoot } from '../src/note-operations';
 import { buildMetadataNodes } from '../src/metadata-notes';
 import { defaultNoteRelationships } from '../src/note-relationships';
 import { parseNote } from '../src/note';
@@ -92,6 +92,33 @@ describe('one-hop note operations', () => {
     expect(result.errors).toEqual([]); expect(result.updated).toBe(1);
     expect(parseNote(await vault.read(target)).body.trim()).toBe('# Personal citation body');
     expect(properties(vault, target)['reference-annotations']).toEqual([link(annotation.path)]);
+  });
+
+  it('keeps links from other existing annotations when updating a single annotation', async () => {
+    const { settings, data, vault, operation, root } = setup();
+    configure(settings, [['annotation', 'citation']]);
+    const other: NoteRoot = { kind: 'annotation', context: data.catalog.annotations[1]! };
+    const first = await operation().execute([root]);
+    const second = await operation().execute([other]);
+    expect(first.errors).toEqual([]); expect(second.errors).toEqual([]);
+    const citation = first.notes.find(note => note.kind === 'citation')!;
+    const paths = [first, second].map(result => link(result.notes.find(note => note.kind === 'annotation')!.path));
+    const updated = await operation().execute([root]);
+    expect(updated.errors).toEqual([]);
+    expect(properties(vault, citation.path)['reference-annotations']).toEqual(expect.arrayContaining(paths));
+    expect(properties(vault, citation.path)['reference-annotations']).toHaveLength(2);
+    const partial = new NoteOperations(vault, settings, catalogForContexts([data.catalog.annotations[0]!]), { loadAssets: async () => [] });
+    expect((await partial.execute([root])).errors).toEqual([]);
+    expect(properties(vault, citation.path)['reference-annotations']).toEqual(expect.arrayContaining(paths));
+  });
+
+  it('retains links outside the one-hop scope on a related note', async () => {
+    const { settings, vault, operation, root } = setup();
+    configure(settings, [['annotation', 'citation'], ['citation', 'descriptor']]);
+    const path = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    vault.files.set(path, '---\nreference-descriptor-notes: ["[[Other descriptor]]"]\n---\nCitation');
+    expect((await operation().execute([root])).errors).toEqual([]);
+    expect(properties(vault, path)['reference-descriptor-notes']).toEqual(['[[Other descriptor]]']);
   });
 
   it('updates existing metadata properties when destination creation is off without replacing its body', async () => {
@@ -197,7 +224,7 @@ describe('one-hop note operations', () => {
     ]);
   });
 
-  it('replaces its enabled relationship labels while preserving incoming links, manual values and disabled directions', async () => {
+  it('rebuilds enabled relationship properties and preserves disabled directions', async () => {
     const { settings, vault, operation, root } = setup();
     settings.preserveUnmanagedFields = false; settings.citationNotePreserveUnmanagedFields = false;
     configure(settings, [['annotation', 'citation']]);
@@ -209,7 +236,7 @@ describe('one-hop note operations', () => {
     await vault.processFrontMatter(citation.path, properties => { (properties['reference-annotations'] as string[]).push('[[Another manual]]'); });
     row.forwardTitle = 'New'; row.backlink = false;
     result = await operation().execute([root]); expect(result.errors).toEqual([]); expect(result.updated).toBe(1);
-    expect(properties(vault, annotation.path)['reference-citation-note']).toEqual(['[[Manual]]', `[[${citation.path.slice(0, -3)}|New]]`]);
+    expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([`[[${citation.path.slice(0, -3)}|New]]`]);
     expect(properties(vault, citation.path)['reference-annotations']).toEqual([`[[${annotation.path.slice(0, -3)}|Old backlink]]`, '[[Another manual]]']);
     expect((await operation().execute([citation.request])).errors).toEqual([]);
     expect(properties(vault, citation.path)['reference-annotations']).toContain('[[Another manual]]');
@@ -242,7 +269,7 @@ describe('one-hop note operations', () => {
     expect(vault.writes).toBe(0);
     vault.create = async () => { throw new Error('Write failed'); };
     const result = await operation().execute([root]);
-    expect(result.errors.join()).toContain('Write failed'); expect(vault.writes).toBe(0); expect(vault.linkState).toBeUndefined();
+    expect(result.errors.join()).toContain('Write failed'); expect(vault.writes).toBe(0);
   });
   it('reports a metadata note created while cancellation is requested and stops subsequent writes', async () => {
     const { settings, data, vault } = setup(); configure(settings, []);
@@ -255,7 +282,7 @@ describe('one-hop note operations', () => {
     expect(result.notes).toHaveLength(1);
     const [note] = result.notes;
     expect(parseNote(await vault.read(note!.path)).body.trim()).toBe(`# ${zoteroDescriptorTags[0]!.name}`);
-    expect(vault.writes).toBe(1); expect(vault.linkState).toBeUndefined();
+    expect(vault.writes).toBe(1);
   });
 
   it('rejects competing custom property writers consistently in clipboard and note generation', async () => {

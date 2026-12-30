@@ -35,7 +35,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     const cacheKey = JSON.stringify([draft, ctx.owner.settings.maxFilenameLength]);
     if (lastNode !== node || lastKey !== cacheKey || !lastPlan) {
       lastNode = node; lastKey = cacheKey;
-      const vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest), settings = { ...ctx.owner.settings, [key]: draft };
+      const vault = new ObsidianStore(ctx.owner.app), settings = { ...ctx.owner.settings, [key]: draft };
       lastPlan = new MetadataNotes(vault, new Templates(vault, settings), settings)
         .plan(node, undefined, undefined, { content: false }).then(result => {
           if (!result) throw new Error('This input is excluded by the filters.');
@@ -47,7 +47,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
   };
   const result = async (field: 'baseDirectory' | 'filename' | 'title' | 'body', draft = read()): Promise<string> => {
     const note = await plan(draft);
-    const templates = new Templates(new ObsidianStore(ctx.owner.app, ctx.owner.manifest), ctx.owner.settings);
+    const templates = new Templates(new ObsidianStore(ctx.owner.app), ctx.owner.settings);
     if (field === 'filename') return note.path;
     if (field === 'title') return note.title;
     if (field === 'baseDirectory') return note.baseDirectory || '(vault root)';
@@ -117,7 +117,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       return binding.dispose;
     },
   });
-  return { type: 'page', name: `${label} notes`, desc: `Create Obsidian notes for ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'}.`, items: [
+  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes', desc: `Create Obsidian notes for ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'}.`, items: [
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
     { type: 'group', heading: 'Filters', items: [
@@ -153,7 +153,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     noteRelationshipDefaultsGroup(ctx, kind),
     { name: 'Note preview', desc: 'New note content for the selected preview input. Relationship links depend on the creation operation.', render: setting => bindPreview(ctx, setting.infoEl, async () => {
       const note = await plan();
-      const vault = new ObsidianStore(ctx.owner.app, ctx.owner.manifest);
+      const vault = new ObsidianStore(ctx.owner.app);
       const content = await new MetadataNotes(vault, new Templates(vault, ctx.owner.settings), ctx.owner.settings).content(note, new PropertyProcessing('stop'));
       const properties = content.properties;
       return `${note.path}\n\n${renderNote(undefined, { properties, body: content.body })}`;

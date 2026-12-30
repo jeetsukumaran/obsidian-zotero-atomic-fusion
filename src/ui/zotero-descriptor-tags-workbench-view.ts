@@ -233,7 +233,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       if (!rows) {
         const zoteroDescriptorTags = workbenchIndexes(snapshot).zoteroDescriptorTagRecords(snapshot.settings, owners, this.assignment).filter(zoteroDescriptorTag => (!this.pool || this.pool.has(zoteroDescriptorTag.id))
           && (!scope?.libraries || scope.libraries.includes(libraryKey(zoteroDescriptorTag.library, ''))));
-        rows = await projectZoteroDescriptorTags(zoteroDescriptorTags, new Templates(new ObsidianStore(this.app, this.owner.manifest)), snapshot.settings, {
+        rows = await projectZoteroDescriptorTags(zoteroDescriptorTags, new Templates(new ObsidianStore(this.app)), snapshot.settings, {
           conflate: this.conflation, group: this.grouping, signal, regex: (names, expression) => runZoteroDescriptorTagWorker({ operation: 'labels', names, expression }, signal),
         });
         if (!signal.aborted) this.projection = { snapshot, key, rows };
@@ -325,7 +325,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   private expression(key: 'grouping' | 'conflation'): void {
     const snapshot = this.snapshot; if (!snapshot) return;
     editZoteroDescriptorTagExpression(this.app, key === 'grouping' ? 'Group' : 'Conflate', this[key], async (expression, signal) => {
-      await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(snapshot.catalog, snapshot.settings), new Templates(new ObsidianStore(this.app, this.owner.manifest)), snapshot.settings, {
+      await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(snapshot.catalog, snapshot.settings), new Templates(new ObsidianStore(this.app)), snapshot.settings, {
         conflate: key === 'conflation' ? expression : this.conflation, group: key === 'grouping' ? expression : this.grouping,
         signal, regex: (names, input) => runZoteroDescriptorTagWorker({ operation: 'labels', names, expression: input }, signal),
       });

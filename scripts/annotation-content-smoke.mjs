@@ -16,7 +16,7 @@ export async function verifyAnnotationContent({ page, context, pluginID, vault, 
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-annotations-workbench`), pluginID);
   await expect(page.locator('.zaf-workbench-status')).toContainText('2 filtered');
-  await expect(page.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
+  await expect(page.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation descriptor tags', 'Reference descriptor tags', 'Created', 'Modified', 'Order']);
   await expect(cell('ANNOT001').locator('.zaf-annotation-label')).toHaveText(['Comment']);
   await expect(cell('ANNOT001').locator('blockquote')).toContainText('Diversity depends on isolation.');
   await expect(cell('ANNOT001').locator('.zaf-annotation-text').last()).toHaveText('Connect this to dispersal models.');

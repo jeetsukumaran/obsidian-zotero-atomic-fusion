@@ -100,6 +100,8 @@ export interface AnnotationContext {
 }
 
 export interface Catalog {
+  /** True when the catalog contains only the contexts supplied to an operation. */
+  partial?: boolean;
   zoteroDescriptorTagLibraries?: ZoteroDescriptorTagLibrary[];
   queryFields?: string[];
   queryFieldsByType?: Record<string, string[]>;
@@ -372,8 +374,6 @@ export interface AnnotationNoteDestination extends NoteDestination {
 
 /** Vault storage operations used by exports; paths are vault-relative. */
 export interface VaultStore {
-  readLinkState(): Promise<string | undefined>;
-  processLinkState(update: (text: string | undefined) => string): Promise<void>;
   markdownFiles(): string[];
   exists(path: string): boolean;
   read(path: string): Promise<string>;

@@ -61,11 +61,11 @@ describe.each(['annotations', 'references'] as const)('%s workbench list columns
   it('uses separate lists for the built-in tag columns', async () => {
     const settings = defaultSettings();
     const rows = await project(fixture(settings).catalog, settings, new Templates(new MemoryVault()));
-    const referenceIndex = settings[columnsKey].findIndex(field => field.name === (kind === 'annotations' ? 'Reference Zotero descriptor tags' : 'Zotero descriptor tags'));
+    const referenceIndex = settings[columnsKey].findIndex(field => field.name === (kind === 'annotations' ? 'Reference descriptor tags' : 'Descriptor tags'));
     expect(settings[columnsKey][referenceIndex]).toMatchObject({ content: 'list', template: '{{ reference.zoteroDescriptorTags.list }}' });
     expect(rows[0]!.columns[referenceIndex]).toEqual(['islands', 'evolution']);
     if (kind === 'annotations') {
-      const annotationIndex = settings.annotationWorkbenchColumns.findIndex(field => field.name === 'Annotation Zotero descriptor tags');
+      const annotationIndex = settings.annotationWorkbenchColumns.findIndex(field => field.name === 'Annotation descriptor tags');
       expect(settings.annotationWorkbenchColumns[annotationIndex]).toMatchObject({ content: 'list', template: '{{ annotation.zoteroDescriptorTags.list }}' });
       expect(rows[0]!.columns[annotationIndex]).toEqual(['theory']);
       expect(rows[1]!.columns[annotationIndex]).toEqual([]);

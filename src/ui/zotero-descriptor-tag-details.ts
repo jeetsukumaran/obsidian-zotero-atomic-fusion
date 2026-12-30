@@ -39,7 +39,7 @@ export class ZoteroDescriptorTagDetails {
     this.element.setAttribute('role', 'region'); this.element.setAttribute('aria-label', `Records assigned to ${zoteroDescriptorTag.name}`);
     for (const name of ['click', 'mousedown', 'dblclick', 'contextmenu', 'keydown']) this.element.addEventListener(name, event => event.stopPropagation());
     const content = this.element.createDiv({ cls: 'zaf-reference-details-content' });
-    const templates = new Templates(new ObsidianStore(owner.app, owner.manifest));
+    const templates = new Templates(new ObsidianStore(owner.app));
     const heightChanged = () => { if (!this.disposed && this.element.isConnected) row.normalizeHeight(); };
     const definitions = (Object.keys(RECORD_WORKBENCH_DEFINITIONS) as WorkbenchKind[]).map(kind => {
       const ids = zoteroDescriptorTag.records[kind];

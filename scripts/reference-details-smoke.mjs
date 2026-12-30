@@ -39,7 +39,7 @@ export async function verifyReferenceDetails({ page, context, pluginID, artifact
   await details.getByRole('tab', { name: 'Annotations (2/2)', exact: true }).click();
   await expect(annotations.locator('.tabulator-row')).toHaveCount(2);
   await expect(details.getByRole('tabpanel')).toHaveCount(1);
-  await expect(annotations.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
+  await expect(annotations.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation descriptor tags', 'Reference descriptor tags', 'Created', 'Modified', 'Order']);
   await expect(annotations).toContainText('Diversity depends on isolation.');
   await expect(status).toContainText('2 filtered · 0 flagged · 2 unflagged · 0 mouse selected');
   const width = await workbench.locator('.zaf-workbench-grid').boundingBox();

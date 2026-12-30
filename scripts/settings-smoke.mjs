@@ -44,7 +44,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const metadataPages = ['Descriptor notes', 'Collection notes', 'Relationship link property names'];
+    const metadataPages = ['Descriptor tag notes', 'Collection notes', 'Relationship link property names'];
     const homeRows = ['Connection', 'Library snapshot', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Zotero descriptor tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
     let previousY = -Infinity;
     for (const name of homeRows) {
@@ -234,7 +234,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(editor).toBeVisible();
     await settingsPage.screenshot({ path: join(artifacts, 'property-editor-variables.png') });
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await navigate('Descriptor notes');
+    await navigate('Descriptor tag notes');
     await expect(row('Template variables')).toHaveCount(0);
     await add('zaf-settings-properties', 'property');
     await editor.getByRole('link', { name: 'See available variables', exact: true }).click();
@@ -246,7 +246,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await helpPage.screenshot({ path: join(artifacts, 'liquid-variables-narrow.png') });
     expect(await helpPage.locator('.zaf-template-fields').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await helpPage.close();
-    checks.push('The native home page orders general controls, Policies, Workbenches, Notes, then Metadata; Metadata contains only Descriptor notes, Collection notes, and Relationship link property names. Notes retains primary notes and Images and attachments; nested pages and the reusable template variables window remain accessible.');
+    checks.push('The native home page orders general controls, Policies, Workbenches, Notes, then Metadata; Metadata contains only Descriptor tag notes, Collection notes, and Relationship link property names. Notes retains primary notes and Images and attachments; nested pages and the reusable template variables window remain accessible.');
 
     await navigate('Connection');
     const originalConnection = (await current()).connectionMethod;

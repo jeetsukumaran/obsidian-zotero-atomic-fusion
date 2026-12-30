@@ -74,7 +74,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   };
 
   await expect(row('Shared link profiles')).toHaveCount(0);
-  const metadataPages = ['Descriptor notes', 'Collection notes', 'Relationship link property names'];
+  const metadataPages = ['Descriptor tag notes', 'Collection notes', 'Relationship link property names'];
   for (const name of metadataPages) await expect(row(name)).toBeVisible();
   await expect(ui.locator('.zaf-settings').getByText('Metadata', { exact: true })).toBeVisible();
   await expect(row('Metadata property link names')).toHaveCount(0);
@@ -88,7 +88,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await row('Relationship link property names').scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
   for (const kind of ['Descriptor', 'Collection']) {
-    await home(); await row(`${kind} notes`).click();
+    await home(); await row(kind === 'Descriptor' ? 'Descriptor tag notes' : 'Collection notes').click();
     for (const field of ['Filename template', 'Title template']) for (const [width, zoom] of [[1300, 1], [780, 1.33]]) {
       await ui.setViewportSize({ width, height: 900 });
       await ui.evaluate(zoom => require('electron').webFrame.setZoomFactor(zoom), zoom);
@@ -111,14 +111,14 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   }
   await ui.setViewportSize({ width: 1300, height: 1000 });
   checks.push('Descriptor and Collection filename/title editors separate Expression type, Template source, and file-path controls on opening and after mode changes, including focused controls at 133% zoom.');
-  await verifyNoteSettings('Descriptor notes', 'descriptorNotes');
+  await verifyNoteSettings('Descriptor tag notes', 'descriptorNotes');
   await verifyNoteSettings('Collection notes', 'collectionNotes');
   checks.push('Descriptor and Collection settings expose independent directory, filename, title, body, and property editors, with Filters before Destination and live library previews.');
   const beforeCustom = await saved();
   // Load a large tag set through the fixture server, then restore it before generation checks.
   const reference = records.find(record => record.key === 'NOANNOT1'), originalZoteroDescriptorTags = reference.data.tags;
   reference.data.tags = [...originalZoteroDescriptorTags, ...Array.from({ length: 2400 }, (_, index) => ({ tag: `Zoology specimen ${index}` }))];
-  await home(); await row('Descriptor notes').click();
+  await home(); await row('Descriptor tag notes').click();
   await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
   await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('descriptor').length, pluginID)).toBeGreaterThan(2400);
   const selectedBeforeSearch = await row('Preview input').getByRole('status').innerText();
@@ -141,7 +141,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2399');
   await expect(row('Title template').getByLabel('Title template result')).toHaveText('Zoology specimen 2399');
   await selectPreviewInput(ui, ui, 'Zoology specimen 2398', 'zlgsp2398');
-  await home(); await row('Descriptor notes').click();
+  await home(); await row('Descriptor tag notes').click();
   await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2398');
   await expect(ui.getByRole('button', { name: 'Custom text…', exact: true })).toBeVisible();
   reference.data.tags = originalZoteroDescriptorTags;
@@ -150,7 +150,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await selectPreview(ui, selectedBeforeSearch);
   checks.push('The shared fuzzy picker searches more than 2400 Zotero descriptor tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and retains the selected preview.');
   for (const [kind, name, text, title, path] of [
-    ['descriptor', 'Descriptor notes', 'Custom research topic', 'Custom research topic', 'Sources/Descriptors/Custom research topic.md'],
+    ['descriptor', 'Descriptor tag notes', 'Custom research topic', 'Custom research topic', 'Sources/Descriptors/Custom research topic.md'],
     ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
   ]) {
     await home(); await row(name).click();
@@ -222,7 +222,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     });
     await plugin.saveSettings(); plugin.settingsTab.update();
   }, pluginID);
-  await home(); await row('Descriptor notes').click();
+  await home(); await row('Descriptor tag notes').click();
   await ui.getByRole('button', { name: 'Custom text…', exact: true }).click();
   await ui.getByRole('textbox', { name: 'Custom Zotero descriptor tag text', exact: true }).fill('~Concept > imagined islands : predicts');
   await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifiers/Concept/imagined islands.md');
@@ -249,7 +249,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(editor().getByLabel('Property type', { exact: true })).toHaveValue('text');
   await expect(editor().getByLabel('If property exists', { exact: true })).toHaveValue('overwrite');
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
-  await home(); await row('Descriptor notes').click();
+  await home(); await row('Descriptor tag notes').click();
   await row('Filename template').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Predicted result')).toContainText('Classifiers/Concept/islands.md');
   await expect(editor().getByLabel('Example input', { exact: true })).toHaveCount(0);
@@ -281,11 +281,11 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect((await saved()).collectionNotes.filenameTemplate).toBe('{{ collection.name }}');
   expect((await saved()).descriptorNotes.baseDirectory).toBe('Classifiers');
   await verifyNoteSettings('Collection notes', 'collectionNotes');
-  await verifyNoteSettings('Descriptor notes', 'descriptorNotes');
+  await verifyNoteSettings('Descriptor tag notes', 'descriptorNotes');
   checks.push('Collection note templates persist independently and preview full collection hierarchy.');
 
   for (const [name, key, label, field, include, excludeField, excludePredicate, exclude] of [
-    ['Descriptor notes', 'descriptorNotes', 'Descriptor note', 'zoteroDescriptorTag', '/^~Concept >/i', 'zoteroDescriptorTag', 'contains', 'excluded-topic'],
+    ['Descriptor tag notes', 'descriptorNotes', 'Descriptor note', 'zoteroDescriptorTag', '/^~Concept >/i', 'zoteroDescriptorTag', 'contains', 'excluded-topic'],
     ['Collection notes', 'collectionNotes', 'Collection note', 'fullPathName', '/^Ecology\\//', 'name', 'equals', '/^ISLAND BIOGEOGRAPHY$/i'],
   ]) {
     if (key === 'descriptorNotes') await page.evaluate(async id => {
@@ -497,7 +497,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     }).toBe(true);
     for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) ui = candidate;
     ui.setDefaultTimeout(15000); await ui.setViewportSize({ width: 1300, height: 1000 });
-    await home(); await row(kind === 'descriptor' ? 'Descriptor notes' : 'Collection notes').click();
+    await home(); await row(kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes').click();
     await selectPreview(ui, selected);
     for (const [name, field, replacement, expected] of [
       ['Base directory', 'baseDirectory', 'Regex/$<category>', `Regex/${category}`],

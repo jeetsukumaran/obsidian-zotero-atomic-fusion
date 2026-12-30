@@ -73,9 +73,7 @@ reconciliation. Citation, Annotation, Comment, compilation, workbench, and comma
 entry points use it; they must not schedule related notes independently.
 
 `note-relationships.ts` supplies the complete directed table and validates
-operation settings. `LinkRelationshipStore` in `src/link-relationships.ts`
-records generated link ownership, preserving manual values and other origins'
-links during reconciliation. Forward and backlink controls are independent.
+operation settings. Forward and backlink controls are independent.
 
 `Templates` retains Liquid rendering, typed property conversion, and vault
 template reads. It no longer discovers or loads shared profiles.
@@ -108,8 +106,6 @@ nonmatches, invalid expressions, cancellation, empty output, and path validation
 validation, retained values, defaults, selected library records, narrow dialogs,
 and actual creation at the previewed paths in an isolated vault.
 
-The new relationship ledger is `note-relationships.json`, schema version 2.
-Obsolete shared-profile configuration and tracking files are not imported.
 
 ## Active authorities
 

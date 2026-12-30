@@ -5,9 +5,6 @@ import { stringify } from 'yaml';
 import type { Settings, VaultStore, ZoteroRecord } from '../src/types';
 
 export class MemoryVault implements VaultStore {
-  linkState: string | undefined;
-  async readLinkState(): Promise<string | undefined> { return this.linkState; }
-  async processLinkState(update: (text: string | undefined) => string): Promise<void> { this.linkState = update(this.linkState); }
   readonly files = new Map<string, string | Uint8Array>();
   writes = 0;
   markdownFiles(): string[] { return [...this.files.keys()].filter(path => /\.md$/i.test(path)); }

@@ -3,6 +3,7 @@ import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
 import { CommentExporter } from '../src/comment-exporter';
+import { NoteOperations } from '../src/note-operations';
 import { parseNote } from '../src/note';
 import { exportCommentCompilation, exportDocument } from '../src/workbench/documents';
 import { fixture, MemoryVault } from './fixtures';
@@ -47,6 +48,23 @@ describe('compilation relationships', () => {
     expect(vault.markdownFiles().sort()).toEqual(['Selected/Comments.md', 'Topics/question.md']);
   });
 
+  it('preserves other compilations when updating a compilation backlink', async () => {
+    const settings = defaultSettings(), vault = new MemoryVault(); compilationZoteroDescriptorTags(settings);
+    const { catalog } = fixture(settings), exporter = new AnnotationExporter(vault, settings, async () => []);
+    const generate = async (name: string) => exportDocument(vault, exporter, settings, [catalog.annotations[0]!],
+      { title: name, base: 'Chosen', filename: name, format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, catalog);
+    await generate('First'); await generate('Second');
+    settings.noteRelationships.find(row => row.origin === 'compilation' && row.destination === 'descriptor')!.backlinkTitle = 'updated';
+    const update = await new NoteOperations(vault, settings, catalog, { loadAssets: async () => [] }).execute([
+      { kind: 'compilation', path: 'Chosen/First.md', title: 'First', contexts: [catalog.annotations[0]!], body: 'Updated' },
+    ]);
+    expect(update.errors).toEqual([]);
+    expect(properties(await vault.read('Topics/theory.md'))['reference-compilations']).toEqual(expect.arrayContaining([
+      '[[Chosen/First|updated]]', '[[Chosen/Second|ANNOT001]]',
+    ]));
+    expect(properties(await vault.read('Topics/theory.md'))['reference-compilations']).toHaveLength(2);
+  });
+
   it('creates included atomic notes only when their Compilation creation directions are enabled', async () => {
     const settings = defaultSettings(), vault = new MemoryVault(), { catalog } = fixture(settings);
     settings.importImages = false;
@@ -73,6 +91,6 @@ describe('compilation relationships', () => {
     await exportDocument(vault, new AnnotationExporter(vault, settings, async () => []), settings, contexts,
       { title: 'Export', base: 'Exports', filename: 'Export', format, fields: ['title'] }, async () => new Uint8Array([1]), undefined,
       contexts.map(context => ({ title: context.annotation.heading })));
-    expect(vault.files.size).toBe(1); expect(vault.linkState).toBeUndefined();
+    expect(vault.files.size).toBe(1);
   });
 });

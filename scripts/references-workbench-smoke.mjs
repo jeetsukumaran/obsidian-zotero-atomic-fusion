@@ -49,7 +49,7 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
     checks.push('First opening of references leaves annotation rows unprepared and reads no citation fields through table rendering or status counts.');
   }
   await page.evaluate(() => { window.__referenceSmokeLeaf = window.app.workspace.getMostRecentLeaf(); });
-  await expect(workbench.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['', 'Flag', 'Key', 'Authors', 'Year', 'Title', 'Zotero descriptor tags', 'Date added', 'Date modified']);
+  await expect(workbench.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['', 'Flag', 'Key', 'Authors', 'Year', 'Title', 'Descriptor tags', 'Date added', 'Date modified']);
   await expect(workbench.getByLabel('Group annotations')).toBeHidden();
   await expect(workbench.getByRole('button', { name: 'Groups…', exact: true })).toBeHidden();
   await expect(workbench.locator('.tabulator-row')).toHaveCount(2);

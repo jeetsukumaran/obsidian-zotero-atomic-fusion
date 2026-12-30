@@ -53,7 +53,7 @@ export class ItemOperations {
   private readonly attachmentWriters = new WeakMap<WorkbenchSnapshot, AttachmentWriter>();
   constructor(private readonly owner: AtomicFusionPlugin) {}
   private exporter(snapshot: WorkbenchSnapshot): CommentExporter {
-    return new CommentExporter(new ObsidianStore(this.owner.app, this.owner.manifest), structuredClone(this.owner.settings), snapshot.catalog, snapshot.source, propertyErrorDecision(this.owner.app));
+    return new CommentExporter(new ObsidianStore(this.owner.app), structuredClone(this.owner.settings), snapshot.catalog, snapshot.source, propertyErrorDecision(this.owner.app));
   }
   private async run(title: string, action: () => Promise<void>): Promise<void> {
     try { await this.owner.session.run(action); } catch (error) { this.owner.report(title, [errorMessage(error)]); }
@@ -62,7 +62,7 @@ export class ItemOperations {
     const contexts = structuredClone(input);
     await this.run('Open Comment notes', async () => {
       this.owner.session.assertGlobalFilters(snapshot.settings);
-      const exporter = this.exporter(snapshot), vault = new ObsidianStore(this.owner.app, this.owner.manifest);
+      const exporter = this.exporter(snapshot), vault = new ObsidianStore(this.owner.app);
       const destinations = await Promise.all(contexts.map(context => exporter.destination(context)));
       const paths = [...new Set(destinations.map(note => note.path))];
       if (paths.length !== destinations.length) throw new Error('Multiple child notes render to the same path. Choose distinct filenames.');
@@ -172,7 +172,7 @@ export class ItemOperations {
           this.owner.session.assertGlobalFilters(snapshot.settings);
           if (format === 'markdown') {
             if (!contexts.every((context): context is CommentContext => 'comment' in context)) throw new Error('Document exports require Comment notes.');
-            const result = await exportCommentCompilation(new ObsidianStore(this.owner.app, this.owner.manifest), exporter, settings, contexts, path,
+            const result = await exportCommentCompilation(new ObsidianStore(this.owner.app), exporter, settings, contexts, path,
               options.title, signal, propertyErrorDecision(this.owner.app), snapshot.catalog, options.relationships);
             if (result.warnings.length) this.owner.report('Comment export details', result.warnings);
             new Notice(`Created ${path}`, 8000);

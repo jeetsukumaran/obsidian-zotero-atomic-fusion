@@ -571,7 +571,7 @@ try {
   await expect(workbench.locator('.tabulator-group')).toHaveCount(0);
   await expect(workbench.locator('.zaf-workbench-footer button')).toHaveCount(0);
   await expect(workbench.getByRole('button', { name: 'Groups…', exact: true })).toBeHidden();
-  expect(await workbench.locator('.tabulator-col:visible .tabulator-col-title').allTextContents()).toEqual(['Flag', 'Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
+  expect(await workbench.locator('.tabulator-col:visible .tabulator-col-title').allTextContents()).toEqual(['Flag', 'Reference', 'Annotation', 'Annotation descriptor tags', 'Reference descriptor tags', 'Created', 'Modified', 'Order']);
   const imageCell = rows.last().locator('.tabulator-cell[tabulator-field=c1]');
   const highlightCell = rows.first().locator('.tabulator-cell[tabulator-field=c1]');
   const thumbnail = imageCell.locator('img');

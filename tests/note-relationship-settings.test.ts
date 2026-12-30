@@ -25,7 +25,7 @@ vi.mock('obsidian', () => ({ SettingGroup: class { addSetting() {} }, Notice: cl
 vi.mock('../src/ui/note-relationship-controls', () => ({
   noteRelationshipMatrix: mocks.matrix,
   NOTE_KIND_LABELS: { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
-    tag: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' },
+    descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' },
 }));
 vi.mock('../src/ui/note-relationship-preview', () => ({ noteRelationshipPreview: mocks.preview }));
 vi.mock('../src/ui/settings/editor', () => ({

@@ -76,12 +76,12 @@ const server = createServer((request, response) => {
 await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
 Object.assign(settings, { connectionMethod: 'http', endpoint: `http://127.0.0.1:${server.address().port}`, libraryID: String(capture.libraryID),
   zoteroDataDirectory: capture.dataDirectory, maximumDefaultSidebarWidth: 260 });
-settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.filter(c => ['Authors', 'Year', 'Title', 'Zotero descriptor tags'].includes(c.name));
+settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.filter(c => ['Authors', 'Year', 'Title', 'Descriptor tags'].includes(c.name));
 settings.referenceWorkbenchColumns[0].widthPreference = 'short';
 settings.referenceWorkbenchColumns[2].widthPreference = 'long';
 settings.referenceWorkbenchColumns[2].wrap = true;
 settings.referenceWorkbenchColumns[3].wrap = true;
-settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.filter(c => ['Reference', 'Annotation', 'Annotation Zotero descriptor tags'].includes(c.name));
+settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.filter(c => ['Reference', 'Annotation', 'Annotation descriptor tags'].includes(c.name));
 settings.annotationWorkbenchColumns[0].wrap = true;
 settings.annotationWorkbenchColumns[1].widthPreference = 'long';
 settings.annotationWorkbenchColumns[1].wrap = true;

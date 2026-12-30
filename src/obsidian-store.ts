@@ -1,54 +1,12 @@
-import { TFile, TFolder, normalizePath, type App, type PluginManifest } from 'obsidian';
-import { errorMessage, isObject, type VaultStore } from './types';
+import { TFile, TFolder, normalizePath, type App } from 'obsidian';
+import { isObject, type VaultStore } from './types';
 import { templatePath } from './paths';
 
 /** Validate vault boundaries before the host normalizes separators and spelling. */
 function vaultPath(path: string): string { return normalizePath(templatePath(path)); }
-const stateWrites = new WeakMap<object, Promise<void>>();
 
 export class ObsidianStore implements VaultStore {
-  constructor(private readonly app: App, private readonly manifest: Pick<PluginManifest, 'dir'>) {}
-
-  private get linkStatePath(): string {
-    if (!this.manifest.dir) throw new Error('Obsidian has not provided the plugin directory for generated link records. Reload the plugin.');
-    return normalizePath(`${this.manifest.dir}/note-relationships.json`);
-  }
-
-  async readLinkState(): Promise<string | undefined> {
-    const adapter = this.app.vault.adapter, path = this.linkStatePath;
-    try { return await adapter.exists(path) ? await adapter.read(path) : undefined; }
-    catch (error) { throw new Error(`Cannot read generated link records at "${path}": ${errorMessage(error)}`, { cause: error }); }
-  }
-
-  /** Plugin data lives outside the Vault file index, so its folders use the adapter. */
-  private async stateFolders(path: string): Promise<void> {
-    const adapter = this.app.vault.adapter, parts = path.split('/').slice(0, -1);
-    for (let length = 1; length <= parts.length; length++) {
-      const folder = parts.slice(0, length).join('/'), existing = await adapter.stat(folder);
-      if (existing && existing.type !== 'folder') throw new Error(`A file occupies the required folder: ${folder}`);
-      if (!existing) {
-        try { await adapter.mkdir(folder); }
-        catch (error) { if ((await adapter.stat(folder))?.type !== 'folder') throw error; }
-      }
-    }
-  }
-
-  async processLinkState(update: (text: string | undefined) => string): Promise<void> {
-    const adapter = this.app.vault.adapter, path = this.linkStatePath;
-    const previous = stateWrites.get(adapter) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(async () => {
-      if (!await adapter.exists(path)) {
-        const text = update(undefined);
-        await this.stateFolders(path);
-        await adapter.write(path, text);
-      }
-      else await adapter.process(path, update);
-    });
-    stateWrites.set(adapter, next);
-    try { await next; }
-    catch (error) { throw new Error(`Cannot save generated link records at "${path}": ${errorMessage(error)}`, { cause: error }); }
-    finally { if (stateWrites.get(adapter) === next) stateWrites.delete(adapter); }
-  }
+  constructor(private readonly app: App) {}
 
   markdownFiles(): string[] { return this.app.vault.getMarkdownFiles().map(file => file.path); }
 

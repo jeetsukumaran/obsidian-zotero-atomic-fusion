@@ -15,7 +15,7 @@ export async function noteRelationshipPreview(owner: AtomicFusionPlugin, setting
   if (!catalog) throw new Error('Load your Zotero library to preview relationship links.');
   const relationships = settings.noteRelationships.map(row => relationshipID(row) === relationshipID(relation) ? relation
     : { ...row, forwardLink: false, createDestination: false, backlink: false });
-  const plan = await new NoteOperations(new ObsidianStore(owner.app, owner.manifest), { ...settings, propertyErrorPolicy: 'stop' }, catalog)
+  const plan = await new NoteOperations(new ObsidianStore(owner.app), { ...settings, propertyErrorPolicy: 'stop' }, catalog)
     .plan([previewNoteRoot(settings, relation.origin, previews, relation.destination)], { relationships }, signal);
   if (plan.errors.length) throw new Error(plan.errors.join('\n'));
   const edges = plan.relationships.find(row => relationshipID(row.row) === relationshipID(relation))?.targets ?? [];

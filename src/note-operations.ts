@@ -2,7 +2,6 @@ import { createAssetLoader, type AssetLoader } from './assets';
 import { backlinkLink, noteOrigin, BACKLINK_PROPERTIES } from './backlinks';
 import { AnnotationExporter, type ExportResult } from './exporter';
 import { CommentExporter } from './comment-exporter';
-import { LinkRelationshipStore, type RelationshipTarget } from './link-relationships';
 import { buildMetadataNodes, MetadataNotes, type MetadataNode, type MetadataNotePlan, type MetadataNoteWrite } from './metadata-notes';
 import { appendBacklinks, parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
 import { referenceContext } from './note-destinations';
@@ -52,6 +51,8 @@ export interface OperationNote extends NoteDestination {
   requiredBy: Set<string>;
 }
 
+interface RelationshipTarget { path: string; property: string; link: string; }
+
 interface PlannedRelationship {
   origin: OperationNote;
   owner: OperationNote;
@@ -90,7 +91,7 @@ export function catalogForContexts(contexts: NoteLinkContext[]): Catalog {
       collections.set(libraryKey(library, collection.key), { key: collection.key, version: 0, library, data: collection });
     }
   }
-  return { items: [...records.values()], references: [...references.values()], annotations, comments, collections: [...collections.values()], warnings: [] };
+  return { partial: true, items: [...records.values()], references: [...references.values()], annotations, comments, collections: [...collections.values()], warnings: [] };
 }
 
 /** Expand only explicit roots, preflight every destination, then write notes and reconcile generated edges. */
@@ -104,7 +105,6 @@ export class NoteOperations {
   private readonly source: ZoteroSource;
   private readonly annotationsExporter: AnnotationExporter;
   private readonly commentsExporter: CommentExporter;
-  private readonly ledger: LinkRelationshipStore;
 
   constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
     private readonly dependencies: NoteOperationDependencies = {}) {
@@ -119,7 +119,6 @@ export class NoteOperations {
       attachmentFileURL: async () => { throw new Error('The Zotero connection is required to read this attachment.'); } };
     this.annotationsExporter = new AnnotationExporter(vault, settings, dependencies.loadAssets ?? createAssetLoader(settings, this.source), dependencies.decidePropertyError);
     this.commentsExporter = new CommentExporter(vault, settings, catalog, this.source, dependencies.decidePropertyError);
-    this.ledger = new LinkRelationshipStore(vault);
   }
 
   private rootID(root: NoteRoot): string {
@@ -364,7 +363,7 @@ export class NoteOperations {
       this.checkCancelled(signal);
       for (const note of plan.notes) {
         if (!note.canCreate && !this.vault.exists(note.path)) throw new Error(`Destination disappeared during planning: ${note.path}. Run the note operation again.`);
-        const names = await this.ledger.propertiesForPath(note.path);
+        const names = new Set<string>();
         for (const relation of plan.relationships) for (const edge of relation.targets) {
           if (edge.forward?.path === note.path) names.add(edge.forward.property);
           if (edge.backward?.path === note.path) names.add(edge.backward.property);
@@ -449,37 +448,11 @@ export class NoteOperations {
         if (result.cancelled) break;
       } finally { onProgress?.(index + 1, ordered.length); }
     }
-    if (!result.cancelled) for (const root of plan.roots) if (primarySuccess.has(root.id)) {
-      try {
-        this.checkCancelled(signal);
-        const incoming = new Map<string, RelationshipTarget[]>(), failed: string[] = [], outgoing: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
-        for (const relation of plan.relationships.filter(relation => relation.owner.id === root.id)) {
-          const prefix = relation.origin.primary ? '' : `scheduled:${relation.origin.id}:`;
-          const id = `${prefix}${relationshipID(relation.row)}`;
-          for (const direction of ['forward', 'backlink'] as const) {
-            const group = `${id}:${direction}`;
-            const enabled = direction === 'forward' ? relation.row.forwardLink : relation.row.backlink;
-            if (relation.failed || !enabled) { failed.push(group); continue; }
-            const edges: RelationshipTarget[] = [];
-            if (this.vault.exists(relation.origin.path)) for (const { note, forward, backward } of relation.targets) {
-              if (direction === 'forward' && forward) {
-                edges.push(forward);
-                if (relation.origin.primary) outgoing[forward.property] = appendBacklinks(outgoing[forward.property], [forward.link], forward.property);
-              }
-              if (direction === 'backlink' && backward && this.vault.exists(note.path)) edges.push(backward);
-            }
-            incoming.set(group, edges);
-          }
-        }
-        if (!plan.relationships.some(relation => relation.owner.id === root.id && relation.origin.primary && (relation.row.forwardLink || relation.row.backlink))) {
-          failed.push(...await this.ledger.relationshipIds(root.origin));
-        }
-        await this.ledger.rememberOrigin(root.origin, outgoing);
-        await this.ledger.reconcile(root.origin, incoming, failed);
-      } catch (error) {
+    if (!result.cancelled) {
+      try { await this.writeRelationships(plan, written, primarySuccess, processing, signal); }
+      catch (error) {
         result.cancelled = signal?.aborted === true || error instanceof NoteOperationCancelled;
-        if (!result.cancelled) result.errors.push(`${root.path}: ${errorMessage(error)}`);
-        if (result.cancelled) break;
+        if (!result.cancelled) result.errors.push(errorMessage(error));
       }
     }
     for (const note of result.notes) {
@@ -489,6 +462,97 @@ export class NoteOperations {
       else result.updated++;
     }
     return result;
+  }
+
+  private async writeRelationships(plan: NoteOperationPlan, written: Set<string>, successful: Set<string>, processing: PropertyProcessing, signal?: AbortSignal): Promise<void> {
+    if (plan.relationships.some(relation => successful.has(relation.owner.id) && relation.failed)) return;
+    const rows = plan.options.relationships ?? this.settings.noteRelationships;
+    const values = new Map<string, Map<string, string[]>>();
+    const add = (edge: RelationshipTarget): void => {
+      if (!written.has(edge.path)) return;
+      const properties = values.get(edge.path) ?? new Map<string, string[]>();
+      properties.set(edge.property, appendBacklinks(properties.get(edge.property), [edge.link], edge.property));
+      values.set(edge.path, properties);
+    };
+    const designate = (path: string, template: string): void => {
+      if (!written.has(path) || !template.trim() || template.includes('{{') || template.includes('{%')) return;
+      const property = validateBacklinkProperty(template.trim());
+      const properties = values.get(path) ?? new Map<string, string[]>();
+      if (!properties.has(property)) properties.set(property, []);
+      values.set(path, properties);
+    };
+    for (const note of plan.notes) if (written.has(note.path)) for (const row of rows) {
+      if (row.origin === note.kind && row.forwardLink) designate(note.path, row.forwardProperty);
+      if (row.origin !== 'compilation' && row.destination === note.kind && row.backlink) designate(note.path, row.backlinkProperty);
+    }
+    for (const relation of plan.relationships) {
+      if (!successful.has(relation.owner.id) || relation.failed || !this.vault.exists(relation.origin.path)) continue;
+      for (const { note, forward, backward } of relation.targets) {
+        if (forward) add(forward);
+        if (backward && this.vault.exists(note.path)) add(backward);
+      }
+    }
+    const targets = new Map(plan.notes.filter(note => written.has(note.path)).map(note => [note.id, note]));
+    const selected = new Map(plan.notes.filter(note => !note.primary || successful.has(note.id)).map(note => [note.id, note]));
+    const targetKinds = new Set([...targets.values()].map(note => note.kind));
+    const requests: NoteRoot[] = [
+      ...this.references.map(context => ({ kind: 'citation' as const, context })),
+      ...this.annotations.map(context => ({ kind: 'annotation' as const, context })),
+      ...this.comments.map(context => ({ kind: 'comment' as const, context })),
+      ...this.metadataNodes.map(node => ({ kind: node.kind, id: node.id })),
+    ];
+    for (const request of requests) {
+      this.checkCancelled(signal);
+      const id = this.rootID(request);
+      if (selected.has(id)) continue;
+      for (const row of rows.filter(row => row.origin === request.kind && row.backlink && targetKinds.has(row.destination))) {
+        const candidates = this.candidates(request, row.destination).filter(candidate => targets.has(this.rootID(candidate.request)));
+        if (!candidates.length) continue;
+        const origin = await this.resolve(request, false, {}, processing, signal);
+        if (!origin || !this.vault.exists(origin.path)) continue;
+        const relation: PlannedRelationship = { origin, owner: origin, row, targets: [], failed: false };
+        for (const candidate of candidates) await this.appendTarget(relation, targets.get(this.rootID(candidate.request))!, candidate.context, processing);
+        if (!relation.failed) for (const { backward } of relation.targets) if (backward) add(backward);
+      }
+    }
+    const compilationProperties = new Set(rows.filter(row => row.origin === 'compilation' && row.backlink)
+      .map(row => row.backlinkProperty.trim()).filter(name => name && !name.includes('{{') && !name.includes('{%')));
+    const templatedCompilationProperty = rows.some(row => row.origin === 'compilation' && row.backlink
+      && (row.backlinkProperty.includes('{{') || row.backlinkProperty.includes('{%')));
+    const compilationPaths = plan.roots.filter(root => root.kind === 'compilation' && successful.has(root.id)).map(root => root.path.replace(/\.md$/i, ''));
+    for (const relation of plan.relationships) if (relation.origin.kind === 'compilation') for (const target of relation.targets) {
+      if (target.backward) compilationProperties.add(target.backward.property);
+    }
+    const restrictedForward = new Map<string, Set<string>>();
+    for (const relation of plan.relationships) if (!relation.origin.primary && relation.row.forwardLink) {
+      const names = restrictedForward.get(relation.origin.path) ?? new Set<string>();
+      const name = relation.row.forwardProperty.trim();
+      if (name && !name.includes('{{') && !name.includes('{%')) names.add(name);
+      for (const target of relation.targets) if (target.forward) names.add(target.forward.property);
+      restrictedForward.set(relation.origin.path, names);
+    }
+    for (const [path, properties] of values) {
+      this.checkCancelled(signal);
+      const before = (parseNote(await this.vault.read(path)).document.toJS({ maxAliasCount: 50 }) ?? {}) as Record<string, unknown>;
+      const preservedCompilationProperties = templatedCompilationProperty ? properties.keys() : compilationProperties;
+      for (const name of preservedCompilationProperties) if (properties.has(name) && Object.hasOwn(before, name)) {
+        const retained = appendBacklinks(before[name], [], name).filter(link => !compilationPaths.some(compilation =>
+          link.startsWith(`[[${compilation}|`) || link === `[[${compilation}]]`));
+        properties.set(name, appendBacklinks(retained, properties.get(name)!, name));
+      }
+      for (const [name, links] of properties) if ((this.catalog.partial || restrictedForward.get(path)?.has(name))
+        && !compilationProperties.has(name) && Object.hasOwn(before, name)) {
+        const destinations = new Set([...links.map(link => /^\[\[([^\]|]+)/.exec(link)?.[1]),
+          ...(this.catalog.partial ? plan.roots.filter(root => successful.has(root.id)).map(root => root.path.replace(/\.md$/i, '')) : [])]);
+        const retained = appendBacklinks(before[name], [], name).filter(link => !destinations.has(/^\[\[([^\]|]+)/.exec(link)?.[1]));
+        properties.set(name, appendBacklinks(retained, links, name));
+      }
+      const changes = [...properties].filter(([name, links]) => links.length > 0 || Object.hasOwn(before, name));
+      if (!changes.some(([name, links]) => JSON.stringify(before[name]) !== JSON.stringify(links))) continue;
+      await this.vault.processFrontMatter(path, current => {
+        for (const [name, links] of changes) Object.defineProperty(current, name, { value: links, enumerable: true, writable: true, configurable: true });
+      });
+    }
   }
 
   private checkCancelled(signal?: AbortSignal): void {

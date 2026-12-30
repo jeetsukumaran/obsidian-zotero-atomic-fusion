@@ -238,7 +238,7 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 ## Descriptor and Collection notes
 
 Each Zotero descriptor tag and collection can have a corresponding Obsidian note.
-**Metadata → Descriptor notes** and **Metadata → Collection notes** begin with
+**Metadata → Descriptor tag notes** and **Metadata → Collection notes** begin with
 **Filters**, followed by **Destination → Content → Properties** and related
 note settings. Configure the base directory, filename, title, body, and
 properties independently. Liquid fields can use inline text or Markdown template files in the
@@ -401,14 +401,13 @@ must be selected. Attachment workbench actions use applicable Citation,
 Annotation, Comment, Descriptor, and Collection notes; there is no Attachment-note type.
 Clipboard and document previews do not create notes.
 
-Generated relationship records distinguish plugin-written links from manual
-values, allowing changed labels and targets to be reconciled without deleting
-unrelated links. Back up `note-relationships.json` in the plugin's installed
-directory, alongside `data.json`, with the vault. The directory is resolved
-from Obsidian's plugin manifest; missing parent folders are created before
-the first state-file write. Saving
-settings does not rewrite notes automatically; the next creation/update
-operation uses the new settings.
+Relationship properties are generated from the current settings and available catalog.
+Updates replace managed property values. Operations with a partial catalog and
+forward links on related notes retain links outside their available data. Compilation backlinks to other compilations
+are retained; writing a compilation updates links to its own path. When a
+compilation backlink property is templated or shared, existing values in the
+affected property are retained. Changes to settings take effect on the next note
+operation.
 
 ## License
 

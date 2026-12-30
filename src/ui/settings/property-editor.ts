@@ -22,7 +22,7 @@ export function propertyPreview(ctx: SettingsContext, kind: PreviewNoteKind,
     render: async property => {
       await ctx.previews.ensure(kind);
       const settings = ctx.owner.settings, scope = provide ? await provide() : await ctx.previews.scope(kind, settings);
-      const result = await new Templates(new ObsidianStore(ctx.owner.app, ctx.owner.manifest), settings)
+      const result = await new Templates(new ObsidianStore(ctx.owner.app), settings)
         .renderPropertyRows([property], scope, settings, new PropertyProcessing('stop'));
       const entry = Object.entries(result.values)[0];
       return entry ? { name: entry[0], value: stringify(entry[1], { lineWidth: 0 }).trimEnd(),

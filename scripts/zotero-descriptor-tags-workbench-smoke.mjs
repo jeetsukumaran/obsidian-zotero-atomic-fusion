@@ -106,7 +106,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await expect(childHeader(3, 0).locator('.zaf-column-heading')).toHaveText('Reference');
   await expect(childHeader(3, 1).locator('.zaf-column-heading svg')).toHaveCount(1);
   await expect(childHeader(3, 1).locator('.zaf-column-heading-text')).toHaveCount(0);
-  await expect(childHeader(3, 2).locator('.zaf-column-heading')).toHaveText('🏷️Annotation Zotero descriptor tags');
+  await expect(childHeader(3, 2).locator('.zaf-column-heading')).toHaveText('🏷️Annotation descriptor tags');
   const numericIndex = originalColumns.referenceWorkbenchColumns.length;
   const embeddedReferences = first.locator('.zaf-embedded-grid').first();
   await selectTab('References');
