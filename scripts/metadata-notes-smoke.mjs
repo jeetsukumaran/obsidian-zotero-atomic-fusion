@@ -53,7 +53,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     expect(groups[2].names).toContain('Title template');
     await expect(row('Base directory').getByRole('textbox')).toHaveValue(before.baseDirectory);
     for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
-    for (const field of ['Selected input', 'Inclusion filters', 'Exclusion filters']) await expect(row(field)).toBeVisible();
+    for (const field of ['Inclusion filters', 'Exclusion filters']) await expect(row(field)).toBeVisible();
     await expect(row('Preview input')).toHaveCount(1);
     await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
     const relationships = ui.getByRole('table', { name: 'Links and related notes', exact: true });
@@ -148,7 +148,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
   await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('tag').length, pluginID)).toBeLessThan(2400);
   await selectPreview(ui, selectedBeforeSearch);
-  checks.push('The shared fuzzy picker searches more than 2400 tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and updates the selected filter preview.');
+  checks.push('The shared fuzzy picker searches more than 2400 tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and retains the selected preview.');
   for (const [kind, name, text, title, path] of [
     ['tag', 'Tag notes', 'Custom research topic', 'Custom research topic', 'Sources/Tags/Custom research topic.md'],
     ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
@@ -175,7 +175,6 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
     await expect(customButton).toHaveAttribute('aria-pressed', 'true');
-    await expect(row('Selected input').getByLabel('Filter result')).toContainText('Included.');
     await home(); await row(name).click();
     await row('Preview input').scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, `${kind}-custom-preview.png`), animations: 'disabled' });
@@ -211,7 +210,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await saved()).toEqual(beforeCustom);
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('Custom Tag/Collection text feeds shared field, editor, property, filter, and complete-note previews; selection survives navigation without saving settings or writing notes, fits narrow windows, and real-record-only checks remain explicit.');
+  checks.push('Custom Tag/Collection text feeds shared field, editor, property and complete-note previews; selection survives navigation without saving settings or writing notes, fits narrow windows, and real-record-only checks remain explicit.');
   await page.evaluate(async id => {
     const plugin = window.app.plugins.plugins[id];
     Object.assign(plugin.settings.tagNotes, {
@@ -341,7 +340,6 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect.poll(async () => (await saved())[key].filters.inclusions.enabled).toBe(true);
     expect((await saved())[key].filters.exclusions.rules).toEqual([{ field: excludeField, predicate: excludePredicate, value: exclude }]);
     await selectPreview(ui, key === 'tagNotes' ? '~Concept > islands : supports' : 'Ecology/Island biogeography');
-    await expect(ui.getByLabel('Filter result', { exact: true })).toContainText(key === 'tagNotes' ? 'Included.' : 'Excluded by filters.');
     await expect(ui.locator('.notice:visible')).toHaveCount(0, { timeout: 10000 });
     await ui.mouse.move(5, 5);
     await expect(ui.locator('.tooltip:visible')).toHaveCount(0);

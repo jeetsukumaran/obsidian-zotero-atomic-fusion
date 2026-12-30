@@ -121,7 +121,6 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
     { type: 'group', heading: 'Filters', items: [
-      { name: 'Selected input', render: setting => bindPreview(ctx, setting.infoEl, () => inputResult(read()), 'Filter result', kind).dispose },
       ...filterRules(ctx, {
         label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'tag' ? 'tag' : 'fullPathName', allowCustomFields: false,
         previewKind: kind,
@@ -169,11 +168,4 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
     }, 'Complete note preview', kind).dispose },
   ] };
 
-  async function inputResult(draft: MetadataNoteSettings): Promise<string> {
-    const node = ctx.previews.metadataNode(kind);
-    if (!node) throw new Error(`No ${kind} selected from the library.`);
-    const fullPathName = isObject(node.scope.collection) ? stringValue(node.scope.collection.fullPathName) : undefined;
-    const allowed = compileMetadataNoteFilters(draft.filters, kind)(kind === 'tag' ? { tag: node.name } : { name: node.name, fullPathName: fullPathName ?? '', key: node.key ?? '' });
-    return `${kind === 'collection' ? fullPathName ?? node.name : node.name}\n${allowed ? 'Included.' : 'Excluded by filters.'}`;
-  }
 }
