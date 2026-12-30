@@ -5,8 +5,8 @@ import type { SettingsContext } from './context';
 import type { PreviewNoteKind } from './note-preview';
 
 export function generationCheck(ctx: SettingsContext, kind: PreviewNoteKind): SettingDefinitionRender {
-  return { name: 'Generation check', desc: 'Check the selected input and its enabled related notes using saved settings. Checks destinations, links, and metadata-note content without writing notes. Other records, note bodies, assets, and write permissions may still fail during generation.', render: setting => {
-    const output = setting.infoEl.createEl('pre', { cls: 'zaf-preview-result', attr: { 'aria-label': 'Generation check result', 'aria-live': 'polite' } });
+  return { name: 'Check generation rules', desc: 'Check the selected input and its enabled related notes using saved settings.', render: setting => {
+    const output = setting.infoEl.createEl('pre', { cls: 'zaf-preview-result', attr: { 'aria-label': 'Generation rules check result', 'aria-live': 'polite' } });
     output.hidden = true;
     let active = true, revision = 0;
     let controller: AbortController | undefined;

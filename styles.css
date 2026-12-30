@@ -2448,11 +2448,11 @@ SOFTWARE.
 
 /* Native settings rows retain theme styling; only list actions and editors need layout. */
 .zaf-inline-preview { margin-top: 8px; min-width: 0; }
+.zaf-preview-input .setting-item-name { display: none; }
 .zaf-preview-input .setting-item-control { flex-wrap: wrap; min-width: 0; max-width: 50%; }
 .zaf-preview-input .zaf-preview-custom-text { width: 100%; min-width: 0; }
 .zaf-preview-input .zaf-preview-custom-text.is-selected { border-color: var(--interactive-accent); }
 .zaf-preview-input-summary.is-selected { margin-top: 8px; padding: 7px 10px; border: 1px solid var(--background-modifier-border); border-left: 3px solid var(--interactive-accent); border-radius: var(--radius-s); background: var(--background-secondary); }
-.zaf-preview-input-label { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
 .zaf-preview-input-summary.is-selected .zaf-preview-status { color: var(--text-normal); font-weight: var(--font-medium); }
 .zaf-preview-status { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .zaf-preview-result { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; padding: 8px 10px; margin: 6px 0 0; background: var(--background-secondary); border-radius: var(--radius-s); font-size: var(--font-ui-small); user-select: text; }

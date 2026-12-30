@@ -36,7 +36,7 @@ vi.mock('../src/ui/settings/editor', () => ({
   textField: () => ({ settingEl: {} }),
 }));
 vi.mock('../src/ui/settings/preview-fields', () => ({
-  previewInput: () => ({ name: 'Preview input', render: () => {} }),
+  previewInput: () => ({ name: '', render: () => {} }),
   bindPreview: (_ctx: unknown, _container: unknown, render: () => Promise<string>) => {
     mocks.bindings.push(render); return { refresh: vi.fn(), dispose: vi.fn() };
   },

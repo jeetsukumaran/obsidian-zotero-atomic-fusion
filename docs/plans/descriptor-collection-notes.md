@@ -19,7 +19,7 @@ creation and the `reference-descriptor-notes` and
   retains unmatched input. Replacements support JavaScript captures and remain
   literal text. Each editor retains inactive values and resets only its own
   field.
-- Note settings share one selected Preview input per note kind from the loaded
+- Note settings share one selected preview input per note kind from the loaded
   Zotero library. Field previews and editors use that record; Reload library
   refreshes the choices. Missing records, failed loads, and mapping exclusions
   produce an explanatory state. Previews never substitute built-in records or

@@ -19,12 +19,11 @@ class PreviewInputPicker extends FuzzySuggestModal<NotePreviewSelection> {
 /** All fields on a note page share the selected library record or custom metadata text. */
 export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): SettingDefinitionRender {
   const customKind = kind === 'descriptor' || kind === 'collection' ? kind : undefined;
-  return { name: 'Preview input', desc: customKind
-    ? `Choose a library record or enter custom ${kind === 'descriptor' ? 'descriptor tag text' : 'collection text (use / between parent names)'}. Previews do not write notes.`
-    : 'Choose a library record to preview the settings below. Previews do not write notes.', render: setting => {
+  return { name: '', desc: customKind
+    ? `Choose a library record or enter custom ${kind === 'descriptor' ? 'descriptor tag text' : 'collection text (use / between parent names)'}.`
+    : 'Choose a library record to preview the settings below.', render: setting => {
     setting.settingEl.addClass('zaf-preview-input');
     const summary = setting.infoEl.createDiv({ cls: 'zaf-preview-input-summary' });
-    const label = summary.createDiv({ cls: 'zaf-preview-input-label', text: 'Active input' });
     const status = summary.createDiv({ cls: 'zaf-preview-status', attr: { role: 'status' } });
     let active = true, update = (): void => {};
     let custom: TextComponent | undefined, customButton: ButtonComponent | undefined, picker: PreviewInputPicker | undefined;
@@ -43,7 +42,6 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
         const isCustom = ctx.previews.isCustom(kind);
         const hasSelection = !isCustom && ctx.previews.status !== 'error' && ctx.previews.status !== 'loading' && !!selected;
         summary.toggleClass('is-selected', hasSelection);
-        label.hidden = !hasSelection;
         input.setDisabled(ctx.previews.status === 'loading' || !choices.length);
         customButton?.buttonEl.setAttribute('aria-pressed', String(isCustom));
         if (custom) {

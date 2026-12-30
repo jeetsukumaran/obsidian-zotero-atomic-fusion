@@ -23,6 +23,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   ui.setDefaultTimeout(15000);
   await ui.setViewportSize({ width: 1300, height: 1000 });
   const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) }).last();
+  const previewInput = () => ui.locator('.zaf-preview-input:visible').last();
   const editor = () => ui.locator('.zaf-settings-editor:visible').last();
   const home = async () => {
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
@@ -54,8 +55,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(row('Base directory').getByRole('textbox')).toHaveValue(before.baseDirectory);
     for (const field of ['Filename template', 'Title template', 'Body template']) await expect(row(field).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
     for (const field of ['Inclusion filters', 'Exclusion filters']) await expect(row(field)).toBeVisible();
-    await expect(row('Preview input')).toHaveCount(1);
-    await expect(row('Generation check').locator('[aria-label="Generation check result"]')).toBeHidden();
+    await expect(previewInput()).toHaveCount(1);
+    await expect(row('Check generation rules').locator('[aria-label="Generation rules check result"]')).toBeHidden();
     await expect(ui.getByLabel('Add property', { exact: true })).toBeVisible();
     const relationships = ui.getByRole('table', { name: 'Links and related notes', exact: true });
     await expect(relationships).toBeVisible();
@@ -63,9 +64,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(ui.getByRole('button', { name: 'Use classifier preset', exact: true })).toHaveCount(0);
     await ui.evaluate(() => document.fonts.ready);
     await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeEnabled();
-    await expect(row('Preview input').locator('.zaf-preview-input-label')).toHaveText('Active input');
-    await expect(row('Preview input').locator('.zaf-preview-input-summary')).toHaveClass(/is-selected/);
-    await expect(row('Preview input').getByRole('status')).not.toContainText('My library');
+    await expect(previewInput()).not.toContainText('Active input');
+    await expect(previewInput()).not.toContainText('Previews do not write notes.');
+    await expect(previewInput().locator('.zaf-preview-input-summary')).toHaveClass(/is-selected/);
+    await expect(previewInput().getByRole('status')).not.toContainText('My library');
     const picker = await openPreviewPicker(ui);
     expect(await picker.locator('.suggestion-item').allTextContents()).not.toEqual(expect.arrayContaining([expect.stringContaining('My library')]));
     await picker.getByRole('textbox').press('Escape');
@@ -122,9 +124,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const reference = records.find(record => record.key === 'NOANNOT1'), originalZoteroDescriptorTags = reference.data.tags;
   reference.data.tags = [...originalZoteroDescriptorTags, ...Array.from({ length: 2400 }, (_, index) => ({ tag: `Zoology specimen ${index}` }))];
   await home(); await row('Descriptor tag notes').click();
-  await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
+  await previewInput().getByRole('button', { name: 'Reload library', exact: true }).click();
   await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('descriptor').length, pluginID)).toBeGreaterThan(2400);
-  const selectedBeforeSearch = await row('Preview input').getByRole('status').innerText();
+  const selectedBeforeSearch = await previewInput().getByRole('status').innerText();
   let picker = await openPreviewPicker(ui);
   expect(await picker.locator('.suggestion-item').count()).toBeLessThan(2400);
   const search = picker.getByRole('textbox', { name: 'Find preview record', exact: true });
@@ -132,7 +134,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(picker).toContainText('No matching library records.');
   await search.press('Escape');
   await expect(picker).toBeHidden();
-  await expect(row('Preview input').getByRole('status')).toHaveText(selectedBeforeSearch);
+  await expect(previewInput().getByRole('status')).toHaveText(selectedBeforeSearch);
   await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeFocused();
   picker = await openPreviewPicker(ui);
   await picker.getByRole('textbox').fill('zlgsp2399');
@@ -141,14 +143,14 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await ui.screenshot({ path: join(artifacts, 'preview-input-fuzzy-search.png'), animations: 'disabled' });
   await picker.getByRole('textbox').press('Enter');
   await expect(picker).toBeHidden();
-  await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2399');
+  await expect(previewInput().getByRole('status')).toHaveText('Zoology specimen 2399');
   await expect(row('Title template').getByLabel('Title template result')).toHaveText('Zoology specimen 2399');
   await selectPreviewInput(ui, ui, 'Zoology specimen 2398', 'zlgsp2398');
   await home(); await row('Descriptor tag notes').click();
-  await expect(row('Preview input').getByRole('status')).toHaveText('Zoology specimen 2398');
+  await expect(previewInput().getByRole('status')).toHaveText('Zoology specimen 2398');
   await expect(ui.getByRole('button', { name: 'Custom text…', exact: true })).toBeVisible();
   reference.data.tags = originalZoteroDescriptorTags;
-  await row('Preview input').getByRole('button', { name: 'Reload library', exact: true }).click();
+  await previewInput().getByRole('button', { name: 'Reload library', exact: true }).click();
   await expect.poll(() => page.evaluate(id => window.app.plugins.plugins[id].settingsTab.context.previews.options('descriptor').length, pluginID)).toBeLessThan(2400);
   await selectPreview(ui, selectedBeforeSearch);
   checks.push('The shared fuzzy picker searches more than 2400 descriptor tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and retains the selected preview.');
@@ -157,15 +159,15 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
   ]) {
     await home(); await row(name).click();
-    const original = await row('Preview input').getByRole('status').innerText();
+    const original = await previewInput().getByRole('status').innerText();
     const customButton = ui.getByRole('button', { name: 'Custom text…', exact: true });
     await customButton.click();
     const custom = ui.getByRole('textbox', { name: kind === 'descriptor' ? 'Custom descriptor tag text' : 'Custom collection path', exact: true });
     await expect(custom).toBeFocused();
     await expect(custom).toHaveClass(/is-selected/);
-    await expect(row('Generation check').locator('[aria-label="Generation check result"]')).toBeHidden();
+    await expect(row('Check generation rules').locator('[aria-label="Generation rules check result"]')).toBeHidden();
     await expect(row('Filename template')).toContainText('Enter a custom');
-    await expect(row('Generation check').getByRole('button', { name: 'Check selected input', exact: true })).toBeDisabled();
+    await expect(row('Check generation rules').getByRole('button', { name: 'Check selected input', exact: true })).toBeDisabled();
     await custom.fill(text);
     await expect(row('Filename template').getByLabel('Filename template result')).toHaveText(path);
     await expect(row('Title template').getByLabel('Title template result')).toHaveText(title);
@@ -181,7 +183,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
     await expect(customButton).toHaveAttribute('aria-pressed', 'true');
     await home(); await row(name).click();
-    await row('Preview input').scrollIntoViewIfNeeded();
+    await previewInput().scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, `${kind}-custom-preview.png`), animations: 'disabled' });
     await ui.setViewportSize({ width: 780, height: 720 });
     const inputBounds = await custom.boundingBox();
@@ -190,7 +192,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await ui.setViewportSize({ width: 1300, height: 1000 });
     await selectPreview(ui, original);
     await expect(custom).toBeHidden();
-    await expect(row('Generation check').getByRole('button', { name: 'Check selected input', exact: true })).toBeEnabled();
+    await expect(row('Check generation rules').getByRole('button', { name: 'Check selected input', exact: true })).toBeEnabled();
     await customButton.click(); await expect(custom).toHaveValue(text);
     await selectPreview(ui, original);
   }
@@ -199,9 +201,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await expect(ui.getByRole('button', { name: 'Custom text…', exact: true })).toHaveCount(0);
     const choices = await page.evaluate(({ id, kind }) => window.app.plugins.plugins[id].settingsTab.context.previews.options(kind), { id: pluginID, kind });
     if (choices.length) {
-      const original = await row('Preview input').getByRole('status').innerText();
+      const original = await previewInput().getByRole('status').innerText();
       await selectPreview(ui, choices.at(-1).label);
-      await expect(row('Preview input').getByRole('status')).toHaveText(choices.at(-1).label);
+      await expect(previewInput().getByRole('status')).toHaveText(choices.at(-1).label);
       await selectPreview(ui, original);
     } else await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeDisabled();
   }
@@ -240,7 +242,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(row('Filename template').getByLabel('Filename template result')).toHaveText('Classifier drafts/Concept/islands.md');
   await row('Base directory').getByRole('textbox').fill('Classifiers');
   await expect.poll(async () => (await saved()).descriptorNotes.baseDirectory).toBe('Classifiers');
-  await row('Preview input').scrollIntoViewIfNeeded();
+  await previewInput().scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'tag-note-settings.png'), animations: 'disabled' });
   const alias = ui.locator('.zaf-settings-entry').filter({ has: ui.getByText('aliases', { exact: true }) });
   await expect(alias).toContainText('append');
@@ -566,7 +568,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
       await ui.setViewportSize({ width: 1300, height: 1000 });
     }
     await expect(row('Body template').getByLabel('Body template result')).toContainText(`# ${title}`);
-    await row('Preview input').scrollIntoViewIfNeeded();
+    await previewInput().scrollIntoViewIfNeeded();
     await ui.screenshot({ path: join(artifacts, `${kind}-regex-settings.png`), animations: 'disabled' });
     if (kind === 'descriptor') {
       await selectPreview(ui, '~Method > natural experiment : compares populations');

@@ -76,11 +76,13 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.setViewportSize({ width: 1300, height: 1000 });
     for (const name of ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes']) {
       await navigate(name);
-      const check = row('Generation check');
-      await expect(check.locator('[aria-label="Generation check result"]')).toBeHidden();
-      await expect(check).not.toContainText('Select Check selected input');
+      const check = row('Check generation rules');
+      await expect(check.locator('[aria-label="Generation rules check result"]')).toBeHidden();
+      await expect(check).not.toContainText('Checks destinations');
+      await expect(check).not.toContainText('Other records');
+      await expect(settingsPage.locator('.zaf-preview-input:visible').last().locator('.setting-item-name')).toBeHidden();
     }
-    checks.push('Generation check results start hidden on all note settings pages.');
+    checks.push('Generation rules check results start hidden on all note settings pages.');
     for (const [kind, name] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations'], ['zoteroDescriptorTags', 'Descriptor tags']]) {
       await navigate(`${name} workbench`);
       const headings = ['Display columns', 'Table organization', ...(kind === 'zoteroDescriptorTags' ? [] : ['Search', 'Additional hidden search fields', 'Opening and editing']), 'Shared workbench settings', 'Restore defaults'];

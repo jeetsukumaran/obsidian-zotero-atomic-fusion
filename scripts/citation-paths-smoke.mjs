@@ -34,6 +34,7 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
   for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) ui = candidate;
   await ui.setViewportSize({ width: 1400, height: 1000 });
   const row = name => ui.locator('.setting-item:visible').filter({ has: ui.locator('.setting-item-name').getByText(name, { exact: true }) });
+  const previewInput = () => ui.locator('.zaf-preview-input:visible').last();
   const navigate = async name => {
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
     await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID);
@@ -42,14 +43,15 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
     await ui.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
   };
   await navigate('Citation notes');
-  const checkResult = row('Generation check').locator('[aria-label="Generation check result"]');
+  const checkResult = row('Check generation rules').locator('[aria-label="Generation rules check result"]');
   await expect(checkResult).toBeHidden();
-  await expect(row('Preview input').locator('.zaf-preview-input-label')).toHaveText('Active input');
-  await expect(row('Preview input').locator('.zaf-preview-input-summary')).toHaveClass(/is-selected/);
-  await row('Generation check').getByRole('button', { name: 'Check selected input' }).click();
+  await expect(previewInput()).not.toContainText('Active input');
+  await expect(previewInput()).not.toContainText('Previews do not write notes.');
+  await expect(previewInput().locator('.zaf-preview-input-summary')).toHaveClass(/is-selected/);
+  await row('Check generation rules').getByRole('button', { name: 'Check selected input' }).click();
   await expect(checkResult).toBeVisible();
-  await expect(row('Generation check')).toContainText('Annotation note ANNOT001');
-  await expect(row('Generation check')).toContainText('Rendered path: "lovelace2024/ANNOT001/"');
+  await expect(row('Check generation rules')).toContainText('Annotation note ANNOT001');
+  await expect(row('Check generation rules')).toContainText('Rendered path: "lovelace2024/ANNOT001/"');
   await ui.screenshot({ path: join(artifacts, 'citation-settings-path-check.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
   await page.evaluate(({ id, filename }) => {
@@ -57,8 +59,8 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
     plugin.settings.filenameTemplate = filename; plugin.settingsTab.context.previews.invalidate();
   }, { id: pluginID, filename });
   await expect(checkResult).toBeHidden();
-  await row('Generation check').getByRole('button', { name: 'Check selected input' }).click();
-  await expect(row('Generation check')).toContainText('Destination check passed');
+  await row('Check generation rules').getByRole('button', { name: 'Check selected input' }).click();
+  await expect(row('Check generation rules')).toContainText('Destination check passed');
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
   await ui.screenshot({ path: join(artifacts, 'citation-settings-destinations.png') });
   await page.evaluate(id => { window.app.plugins.plugins[id].settings.filenameTemplate = '{{ sourceKey }}/{{ annotation.key }}/'; }, pluginID);

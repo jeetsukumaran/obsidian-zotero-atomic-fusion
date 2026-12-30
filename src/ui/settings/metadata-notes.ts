@@ -80,7 +80,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
           render: (container, draft, validate) => {
             const editor = container.createDiv();
             const output = bindPreview(ctx, container, () => result(field, draft), 'Predicted result', kind);
-            container.createEl('p', { cls: 'setting-item-description', text: 'Uses the Preview input selected on the settings page, including custom text.' });
+            container.createEl('p', { cls: 'setting-item-description', text: 'Uses the input selected on the settings page, including custom text.' });
             const change = (): void => { validate(); output.refresh(); };
             const mode = editor.createDiv(), fields = editor.createDiv();
             const renderFields = (): void => {
