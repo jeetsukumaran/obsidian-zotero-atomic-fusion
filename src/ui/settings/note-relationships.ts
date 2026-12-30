@@ -23,7 +23,7 @@ export function noteRelationshipDefaultsGroup(ctx: SettingsContext, origin: Note
 export function noteRelationshipsPage(ctx: SettingsContext): SettingDefinitionPage {
   return { type: 'page', name: 'Relationship link property names',
     desc: 'Set link property names and display text for every note relationship.', items: [
-      { name: 'Link settings', desc: 'Property names and display text accept Liquid. Blank display text creates [[path]]. A blank property result skips that link. Tag relationships can use tag.name; Collection relationships can use collection.name and collection.fullPathName. Creation defaults are under Links and related notes in each note type’s settings.' },
+      { name: 'Link settings', desc: 'Property names and display text accept Liquid. Blank display text creates [[path]]. A blank property result skips that link. Descriptor relationships can use zoteroDescriptorTag.name; Collection relationships can use collection.name and collection.fullPathName. Creation defaults are under Links and related notes in each note type’s settings.' },
       ...ctx.owner.settings.noteRelationships.map(relation => ({
         name: `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`,
         desc: `Forward: ${preview(relation.forwardProperty)} · Backlink: ${preview(relation.backlinkProperty)}`,

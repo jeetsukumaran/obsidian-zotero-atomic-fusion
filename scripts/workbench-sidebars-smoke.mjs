@@ -32,7 +32,7 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     expect(await card.locator('.zaf-preview-action-label').allTextContents()).toEqual(['Zotero', 'Obsidian', 'Workbenches']);
     await expect(card).toContainText('Library');
     await expect(card.getByRole('button', { name: 'Show Reference workbench', exact: true })).toBeVisible();
-    if (kind !== 'tags') {
+    if (kind !== 'zoteroDescriptorTags') {
       await expect(card).toContainText('user-12345:PARENT01');
       await expect(card).toContainText('The evolution of island diversity');
       await expect(card).toContainText('Citation key');
@@ -44,16 +44,16 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     }
     if (kind === 'attachments') await expect(card).toContainText('user-12345:ATTACH01');
     if (kind === 'annotations') await expect(card).toContainText(/user-12345:ANNOT00[12]/);
-    if (kind === 'tags') await expect(preview.getByRole('button', { name: 'Show more References', exact: true, includeHidden: true })).toBeHidden();
+    if (kind === 'zoteroDescriptorTags') await expect(preview.getByRole('button', { name: 'Show more References', exact: true, includeHidden: true })).toBeHidden();
     // All card content remains inside the sidebar, including long IDs and buttons.
     expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   };
-  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'tags']) {
+  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags']) {
     const root = await open(kind);
     await pick(root, kind); await verifyCard(root, kind);
     const previewText = await root.locator('.zaf-workbench-preview').textContent();
     await root.getByRole('separator', { name: 'Resize filters pane' }).press('ArrowRight');
-    await root.getByLabel('Find tags', { exact: true }).fill('ecology');
+    await root.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('ecology');
     const state = await page.evaluate(() => window.__sidebarView.getState());
     const tableBefore = await page.evaluate(() => {
       const table = window.__sidebarView.table;
@@ -77,7 +77,7 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     await root.getByRole('button', { name: 'Toggle right sidebar', exact: true }).press('Space');
     await expect(root.locator('.zaf-workbench-preview')).toHaveText(previewText);
     await root.getByRole('button', { name: 'Toggle left sidebar', exact: true }).click();
-    await expect(root.getByLabel('Find tags', { exact: true })).toHaveValue('ecology');
+    await expect(root.getByLabel('Find Zotero descriptor tags', { exact: true })).toHaveValue('ecology');
     expect(await page.evaluate(() => {
       const state = window.__sidebarView.getState(); return state.collectionWidth ?? state.width;
     })).toBe(state.collectionWidth ?? state.width);
@@ -143,15 +143,15 @@ export async function verifyWorkbenchSidebars({ page, context, pluginID, artifac
     await verifyCard(root, kind);
   }
   checks.push('Expanded Reference child tables use the same complete identity cards.');
-  root = await open('tags');
-  await root.locator('.zaf-tags-table .tabulator-row:not(.tabulator-group)').filter({ hasText: 'ecology' }).getByRole('button', { name: 'Expand assigned records', exact: true }).click();
+  root = await open('zoteroDescriptorTags');
+  await root.locator('.zaf-zotero-descriptor-tags-table .tabulator-row:not(.tabulator-group)').filter({ hasText: 'ecology' }).getByRole('button', { name: 'Expand assigned records', exact: true }).click();
   for (const [kind, title] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations']]) {
     await root.getByRole('tab', { name: new RegExp(`^${title} \\(`) }).click();
-    const section = root.locator(`.zaf-tag-details .zaf-reference-${kind}`);
+    const section = root.locator(`.zaf-zotero-descriptor-tag-details .zaf-reference-${kind}`);
     await section.locator('.tabulator-cell[tabulator-field="c0"]').first().click();
     await verifyCard(root, kind);
   }
-  checks.push('All four record types expanded inside Tags use the shared card, including Annotation notes and Reference IDs.');
+  checks.push('All four record types expanded inside Zotero descriptor tags use the shared card, including Annotation notes and Reference IDs.');
   root = await open('attachments');
   await root.locator('.zaf-workbench-grid .tabulator-row').filter({ hasText: 'Standalone file' }).locator('.tabulator-cell[tabulator-field="c0"]').click();
   await expect(root.locator('.zaf-preview-reference')).toContainText('user-12345:SOLOFILE');

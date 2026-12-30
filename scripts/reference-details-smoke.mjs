@@ -39,7 +39,7 @@ export async function verifyReferenceDetails({ page, context, pluginID, artifact
   await details.getByRole('tab', { name: 'Annotations (2/2)', exact: true }).click();
   await expect(annotations.locator('.tabulator-row')).toHaveCount(2);
   await expect(details.getByRole('tabpanel')).toHaveCount(1);
-  await expect(annotations.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation tags', 'Reference tags', 'Created', 'Modified', 'Order']);
+  await expect(annotations.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
   await expect(annotations).toContainText('Diversity depends on isolation.');
   await expect(status).toContainText('2 filtered · 0 flagged · 2 unflagged · 0 mouse selected');
   const width = await workbench.locator('.zaf-workbench-grid').boundingBox();
@@ -107,7 +107,7 @@ export async function verifyReferenceDetails({ page, context, pluginID, artifact
   await page.evaluate(id => {
     const settings = window.app.plugins.plugins[id].settings;
     window.__detailColumns = settings.referenceWorkbenchColumns;
-    settings.referenceWorkbenchColumns = [{ name: 'Tags', template: '{{ reference.tags.list }}', content: 'list', widthPreference: 'extra-long', wrap: true }];
+    settings.referenceWorkbenchColumns = [{ name: 'Tags', template: '{{ reference.zoteroDescriptorTags.list }}', content: 'list', widthPreference: 'extra-long', wrap: true }];
   }, pluginID);
   await refresh();
   await expect(row('PARENT01').locator(':scope > .tabulator-cell[tabulator-field="c0"] li')).toHaveText(['islands', 'evolution']);

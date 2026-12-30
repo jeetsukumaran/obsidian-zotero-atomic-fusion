@@ -16,18 +16,18 @@ function setup(kind: MetadataNoteKind) {
   settings.noteRelationships = settings.noteRelationships.map(row => ({ ...row, forwardLink: false, createDestination: false, backlink: false }));
   data.records[0]!.data.tags = [{ tag: '~Subject > Network science :textbook' }];
   const catalog = buildCatalog(data.records, data.collections, settings), nodes = buildMetadataNodes(catalog, settings);
-  const node = kind === 'tag' ? nodes.tags.find(node => node.name.startsWith('~Subject'))! : nodes.collections.find(node => node.key === 'COLLECT2')!;
-  const options = settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
+  const node = kind === 'descriptor' ? nodes.descriptors.find(node => node.name.startsWith('~Subject'))! : nodes.collections.find(node => node.key === 'COLLECT2')!;
+  const options = settings[kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'];
   Object.assign(options, { baseDirectory: 'Templates', filenameTemplate: 'Template filename', titleTemplate: 'Template title' });
-  const pattern = kind === 'tag' ? '^~(?<category>[^ ]+) > (?<name>.+?) :.*$' : '^(?<category>[^/]+)/(?<name>.*)$';
+  const pattern = kind === 'descriptor' ? '^~(?<category>[^ ]+) > (?<name>.+?) :.*$' : '^(?<category>[^/]+)/(?<name>.*)$';
   options.baseDirectoryExpression = regex(pattern, 'Regex/$<category>');
   options.filenameExpression = regex(pattern, '$<name>');
   options.titleExpression = regex(pattern, '$<category>: $<name>');
   return { settings, options, catalog, node, vault, notes: new MetadataNotes(vault, new Templates(vault, settings), settings),
-    category: kind === 'tag' ? 'Subject' : 'Ecology', name: kind === 'tag' ? 'Network science' : 'Island biogeography' };
+    category: kind === 'descriptor' ? 'Subject' : 'Ecology', name: kind === 'descriptor' ? 'Network science' : 'Island biogeography' };
 }
 
-describe.each(['tag', 'collection'] as const)('%s note field expressions', kind => {
+describe.each(['descriptor', 'collection'] as const)('%s note field expressions', kind => {
   it.each(Array.from({ length: 8 }, (_, mask) => mask))('plans and writes independent directory, filename, and title modes (%i)', async mask => {
     const state = setup(kind);
     fields.forEach((field, index) => { state.options[`${field}Expression`].mode = mask & (1 << index) ? 'regex' : 'template'; });
@@ -46,18 +46,18 @@ describe.each(['tag', 'collection'] as const)('%s note field expressions', kind 
 
   it('retains regex output as literal data and reads the resolved title in filename templates', async () => {
     const state = setup(kind);
-    state.options.titleExpression.replacement = '{{ tag.name }} $$ $<name>';
+    state.options.titleExpression.replacement = '{{ zoteroDescriptorTag.name }} $$ $<name>';
     state.options.filenameExpression.mode = 'template';
-    state.options.filenameTemplate = `{{ ${kind === 'tag' ? 'tagNote' : 'collectionNote'}.title }}`;
+    state.options.filenameTemplate = `{{ ${kind === 'descriptor' ? 'descriptorNote' : 'collectionNote'}.title }}`;
     const plan = await state.notes.plan(state.node);
-    expect(plan!.title).toBe(`{{ tag.name }} $ ${state.name}`);
-    expect(plan!.path).toBe(`Regex/${state.category}/{{ tag.name }} $ ${state.name}.md`);
-    expect(plan!.scope[kind]).toMatchObject({ name: state.node.name });
+    expect(plan!.title).toBe(`{{ zoteroDescriptorTag.name }} $ ${state.name}`);
+    expect(plan!.path).toBe(`Regex/${state.category}/{{ zoteroDescriptorTag.name }} $ ${state.name}.md`);
+    expect(plan!.scope[kind === 'descriptor' ? 'zoteroDescriptorTag' : kind]).toMatchObject({ name: state.node.name });
   });
 
   it('uses regex paths and titles for linked notes through the same planner', async () => {
     const state = setup(kind);
-    state.options.filters.inclusions.rules = [{ field: kind === 'tag' ? 'tag' : 'key', predicate: 'equals', value: kind === 'tag' ? state.node.name : state.node.key! }];
+    state.options.filters.inclusions.rules = [{ field: kind === 'descriptor' ? 'zoteroDescriptorTag' : 'key', predicate: 'equals', value: kind === 'descriptor' ? state.node.name : state.node.key! }];
     const relationships = state.settings.noteRelationships.map(row => ({ ...row,
       forwardLink: row.origin === 'citation' && row.destination === kind,
       createDestination: row.origin === 'citation' && row.destination === kind,
@@ -82,7 +82,7 @@ describe.each(['tag', 'collection'] as const)('%s note field expressions', kind 
     expect(state.vault.writes).toBe(0);
     expression.mode = 'template';
     const loaded = loadSettings(state.settings);
-    expect(loaded[kind === 'tag' ? 'tagNotes' : 'collectionNotes'][`${field}Expression`]).toEqual(expression);
+    expect(loaded[kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'][`${field}Expression`]).toEqual(expression);
     await expect(state.notes.plan(state.node)).resolves.toBeDefined();
   });
 
@@ -121,13 +121,13 @@ describe('shared note replacement evaluation', () => {
     '~Foo bar >   Foo bar foo   :predicate',
     '~Foo bar > Foo bar foo',
     '~Foo bar > Foo bar foo   ',
-  ])('consumes an optional predicate when extracting a tag name from %s', async input => {
+  ])('consumes an optional predicate when extracting a Zotero descriptor tag name from %s', async input => {
     expect(await evaluateNoteReplacement(input, regex('^.*>\\s*([^:]+?)\\s*(?::.*)?$', '$1'))).toBe('Foo bar foo');
     const named = '^\\s*~\\s*(?<category>[^>]+?)\\s*>\\s*(?<name>[^:]+?)\\s*(?::.*)?$';
     expect(await evaluateNoteReplacement(input, regex(named, '$<category>/$<name>'))).toBe('Foo bar/Foo bar foo');
   });
 
-  it('preserves a predicate outside the matched portion of a tag name', async () => {
+  it('preserves a predicate outside the matched portion of a Zotero descriptor tag name', async () => {
     const input = '~Foo bar > Foo bar foo :predicate';
     expect(await evaluateNoteReplacement(input, regex('^.*> ([^:]+)', '$1'))).toBe('Foo bar foo :predicate');
     expect(await evaluateNoteReplacement(input, regex('^.*> ([^:])\\s*', '$1'))).toBe('Foo bar foo :predicate');
@@ -150,10 +150,10 @@ describe('shared note replacement evaluation', () => {
     const controller = new AbortController(); controller.abort();
     await expect(evaluateNoteReplacement('islands', regex('.*', '$&'), controller.signal)).rejects.toThrow('cancelled');
     const defaults = defaultSettings();
-    expect(defaults.tagNotes.baseDirectoryExpression).not.toBe(defaults.tagNotes.filenameExpression);
-    expect(defaults.tagNotes.titleExpression).not.toBe(defaults.collectionNotes.titleExpression);
+    expect(defaults.descriptorNotes.baseDirectoryExpression).not.toBe(defaults.descriptorNotes.filenameExpression);
+    expect(defaults.descriptorNotes.titleExpression).not.toBe(defaults.collectionNotes.titleExpression);
     const loaded = loadSettings({});
-    for (const field of fields) expect(loaded.tagNotes[`${field}Expression`].mode).toBe('template');
-    expect(() => loadMetadataNoteSettings({ titleExpression: { mode: 'regex', pattern: 'x', flags: '', replacement: 4 } }, 'tag')).toThrow('replacement');
+    for (const field of fields) expect(loaded.descriptorNotes[`${field}Expression`].mode).toBe('template');
+    expect(() => loadMetadataNoteSettings({ titleExpression: { mode: 'regex', pattern: 'x', flags: '', replacement: 4 } }, 'descriptor')).toThrow('replacement');
   });
 });

@@ -149,7 +149,7 @@ describe('global filter policy refresh', () => {
     const previous = session.snapshot!;
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
-    const change = session.reconfigure(async () => { await pending; settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'theory' }]; });
+    const change = session.reconfigure(async () => { await pending; settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: 'theory' }]; });
     await expect(session.run(async () => {})).rejects.toThrow('running');
     await expect(session.reconfigure(async () => {})).rejects.toThrow('Wait');
     load.mockRejectedValueOnce(new Error('offline'));

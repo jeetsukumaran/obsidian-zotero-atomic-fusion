@@ -1,27 +1,27 @@
 # Zotero Atomic Fusion
 
-Read, highlight, and classify atomic concepts using tags in Zotero.
+Read, highlight, and classify atomic concepts using Zotero descriptor tags in Zotero.
 
 Link, synthesize, write, and think in Obsidian.
 
 
 [Documentation](#documentation) · [Tutorials](#quick-start) · [Installation](#installation)
 
-![Browse References, Child notes, Attachments, Annotations, and Tags in Obsidian](docs/assets/workbench-tour.gif)
+![Browse References, Child notes, Attachments, Annotations, and Zotero descriptor tags in Obsidian](docs/assets/workbench-tour.gif)
 
 ## Overview
 
 
-Highlight and tag individual concepts as you read in Zotero, then develop your thinking and writing in Obsidian. 
+Highlight individual concepts and assign Zotero descriptor tags as you read in Zotero, then develop your thinking and writing in Obsidian.
 
-Zotero Atomic Fusion turns each annotation into an atomic anchor note you can link to or embed in arguments, comparisons, and syntheses. Tags, collections, and bibliographic metadata carry through into configurable properties and links, keeping each idea connected to its context.
+Zotero Atomic Fusion turns each annotation into an atomic anchor note you can link to or embed in arguments, comparisons, and syntheses. Zotero descriptor tags, collections, and bibliographic metadata carry through into configurable properties and links, keeping each idea connected to its context.
 
 Keep Zotero records, highlights, and child notes in Zotero, and use generated
 Citation, Annotation, and Comment notes as anchors for your Obsidian writing.
 Their content and metadata are configurable. Explicit regeneration replaces
 their generated bodies; unmanaged frontmatter is preserved by default.
 
-Tag and Collection notes represent Zotero keywords and collections directly in
+Descriptor and Collection notes represent Zotero keywords and collections directly in
 Obsidian. Configure each note type once, then create it from workbench actions
 or alongside related Citation, Annotation, and Comment notes. Each note type's
 settings control its default forward links, missing destination creation, and
@@ -36,19 +36,19 @@ losing track of the source attribution
 or context.
 
 
-An extensive system to map Zotero tags and metadata to generated filenames, folder locations,
+An extensive system to map Zotero descriptor tags and metadata to generated filenames, folder locations,
 and metadata properties, allows a *structured flow of curated metadata* from Zotero, allowing us
 to track concepts and their provenance across source material and our notes in the same framework: 
 ideas tracked with links and backlinks throughout from root to fruit.
 
-Your Zotero tag keywords and classifications can become connections in the vault.
-Create Tag and Collection notes with LiquidJS templates or regular-expression replacements,
+Your Zotero descriptor tag keywords and classifications can become connections in the vault.
+Create Descriptor and Collection notes with LiquidJS templates or regular-expression replacements,
 then connect them to Citation, Annotation, and Comment notes through configurable links and backlinks.
 
 - **Atomic notes, connected context.** Generate an Annotation note for each highlight or image, a Comment note for each Zotero child note, and a Citation note anchoring each Reference.
-- **Metadata that fits your vault.** Give Tag and Collection notes their own templates, properties, and folder hierarchies. Configure link names and display text centrally.
-- **Hierarchical views for rediscovery.** Browse collection trees, expand References into their related records, and expand tags into assigned materials organized by type. Group tag names to bring related topics together.
-- **Naming and tag management.** Control generated note titles, folders, and filenames; preview Zotero tag renames, find-and-replace operations, deletions, and color changes.
+- **Metadata that fits your vault.** Give Descriptor and Collection notes their own templates, properties, and folder hierarchies. Configure link names and display text centrally.
+- **Hierarchical views for rediscovery.** Browse collection trees, expand References into their related records, and expand Zotero descriptor tags into assigned materials organized by type. Group Zotero descriptor tag names to bring related topics together.
+- **Naming and Zotero descriptor tag management.** Control generated note titles, folders, and filenames; preview Zotero descriptor tag renames, find-and-replace operations, deletions, and color changes.
 - **Selections across papers.** Combine filters, queries, previews, and flags to gather material, then generate notes and documents. Copy citations and bibliographies; export Markdown, HTML, PDF, slides, CSV, and JSON where supported.
 - **Local access.** Auto reads a detected local Zotero database, including with Zotero closed, and otherwise uses the local HTTP API. All Zotero changes use HTTP. No other Obsidian plugin is required.
 
@@ -57,7 +57,7 @@ then connect them to Citation, Annotation, and Comment notes through configurabl
 
 All three plugins connect Zotero material to writing in Obsidian, with different emphases:
 
-- **Zotero Atomic Fusion:** Read, annotate, and tag in Zotero; search, atomize, link, and synthesize in Obsidian in fine-grained note units (citation, child note, annotation).
+- **Zotero Atomic Fusion:** Read and annotate in Zotero, assign Zotero descriptor tags; search, atomize, link, and synthesize in Obsidian in fine-grained note units (citation, child note, annotation).
 - **[ZotLit](https://zotlit.com/):** Read and annotate in Obsidian, work with literature notes and live query views, and bring excerpts and citations into drafts.
 - **[ZotFlow](https://zotflow.peterduan.dev/concepts):** Read and annotate in Obsidian, synchronize Zotero edits, and write in preserved sections of per-item notes or separate notes linked to them.
 
@@ -96,24 +96,24 @@ Find the file behind a passage and see how it relates to the rest of your readin
 
 ### Annotations
 
-Turn the concepts you highlighted and tagged in Zotero into reusable anchors for your thinking and writing.
+Turn the concepts you highlighted and assigned Zotero descriptor tags in Zotero into reusable anchors for your thinking and writing.
 
 - Filter, flag, and group annotations while previewing text, images, and mathematics.
 - Generate individual Annotation notes to link or embed, with links back to Zotero and configurable topic-note links and backlinks.
 - Assemble selections into a reading document or slide deck.
 
-![Annotations workbench showing passages, comments, tags, and a preview](docs/assets/annotations.png)
+![Annotations workbench showing passages, comments, Zotero descriptor tags, and a preview](docs/assets/annotations.png)
 
 ![Filter annotations and generate linked notes in Obsidian](docs/assets/annotation-to-notes.gif)
 
-### Tags
+### Zotero descriptor tags
 
 Resurface material by concept or category, and manage the names that organize your library.
 
-- See assignment counts and expand a tag into References, Child notes, Attachments, and Annotations tabs.
-- Group tags by name components or combine names virtually without changing Zotero; preview library-wide renames, find-and-replace operations, deletions, and color changes.
+- See assignment counts and expand a Zotero descriptor tag into References, Child notes, Attachments, and Annotations tabs.
+- Group Zotero descriptor tags by name components or combine names virtually without changing Zotero; preview library-wide renames, find-and-replace operations, deletions, and color changes.
 
-![Tags workbench with assignment counts and expanded annotations](docs/assets/tags.png)
+![Zotero descriptor tags workbench with assignment counts and expanded annotations](docs/assets/zotero-descriptor-tags.png)
 
 Each record tab shows **shown/available** counts. All tabs remain visible, while
 only the selected tab prepares and displays its records. A new expansion selects the first tab
@@ -122,10 +122,10 @@ retain your chosen tab, even if it becomes empty. Use Left/Right or Home/End to
 move between tab buttons, then Enter or Space to select one.
 
 For References, the available count includes that Reference's children before
-sidebar tag filtering. For Tags, it includes direct assignments to the represented
-tag names before collection and sidebar tag filtering, using the selected
+sidebar Zotero descriptor tag filtering. For Zotero descriptor tags, it includes direct assignments to the represented
+Zotero descriptor tag names before collection and sidebar Zotero descriptor tag filtering, using the selected
 assignment type. Both counts use the catalog after global filters. Empty tabs
-distinguish absent records from records hidden by sidebar tag or collection
+distinguish absent records from records hidden by sidebar Zotero descriptor tag or collection
 filters. Search text and query rules select parent rows; they do not filter the
 records inside these tabs and are not reported as a cause of empty tabs.
 
@@ -158,13 +158,13 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 
 ### Quick start
 
-1. In Zotero, highlight a few passages around a concept and give those annotations a shared tag.
+1. In Zotero, highlight a few passages around a concept and give those annotations a shared Zotero descriptor tag.
 2. In Obsidian, run **Zotero Atomic Fusion: References: Open workbench** from the command palette. Choose a collection or search for a paper; expand a Reference to inspect related records.
-3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Tag sources** and **Filter scope**, then mark your tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
+3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Zotero descriptor tag sources** and **Filter scope**, then mark your Zotero descriptor tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 
-To carry classifications into the vault, open the **Metadata** settings group. It contains **Tag notes**, **Collection notes**, and **Relationship link property names**. Tag and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
+To carry classifications into the vault, open the **Metadata** settings group. It contains **Descriptor notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
 
 ## Default note locations
 
@@ -184,7 +184,7 @@ Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotati
 
 By default, every created note includes an `aliases` list whose first entry
 duplicates its `title` property. This includes Citation, Annotation, Comment,
-Tag, and Collection notes and Compilations. Citation aliases use the Reference
+Descriptor, and Collection notes and Compilations. Citation aliases use the Reference
 title stored in frontmatter. Compilations use the title entered in the creation
 dialog. Property templates remain configurable.
 
@@ -205,7 +205,7 @@ Citation-note creation also resolves the related notes enabled in **Links and re
 Note settings share a **Preview input** control. Use **Find record…** to fuzzy
 search your loaded Zotero library, then click a result or select it with the
 arrow keys and Enter. Escape dismisses the picker without changing the input.
-Tag and Collection settings also have a separate **Custom text…** button: enter a tag name or a
+Descriptor and Collection settings also have a separate **Custom text…** button: enter a Zotero descriptor tag name or a
 full collection path such as `Research/Projects`. The collection name is the
 last path component. Custom input works without a loaded library and has no
 Zotero identity, library metadata, or members. Citation, Annotation, and Comment
@@ -235,23 +235,23 @@ generation. Rerun it after changing external templates.
 
 Automatic sanitization does not truncate individual values. Set **Maximum filename length** to limit the final filename in UTF-8 bytes, including its extension. The explicit `sanitizeFilepath` filter defaults to an 80-byte limit per component; `sanitizeFilepath: 120` changes that limit to 120 bytes per component. `sanitizeFilename` accepts the same limit for its single component, or `null` to leave it unlimited. Neither filter splits UTF-8 characters. **Restore defaults** loads the default templates and enabled sanitizer into the editor; **Save** applies the draft.
 
-## Tag and Collection notes
+## Descriptor and Collection notes
 
-Each Zotero keyword tag and collection can have a corresponding Obsidian note.
-**Metadata → Tag notes** and **Metadata → Collection notes** begin with
+Each Zotero descriptor tag and collection can have a corresponding Obsidian note.
+**Metadata → Descriptor notes** and **Metadata → Collection notes** begin with
 **Filters**, followed by **Destination → Content → Properties** and related
 note settings. Configure the base directory, filename, title, body, and
 properties independently. Liquid fields can use inline text or Markdown template files in the
-vault; default folders are `Sources/Tags` and `Sources/Collections`.
+vault; default folders are `Sources/Descriptors` and `Sources/Collections`.
 
-Tag identity includes its library and exact Zotero name. Collection identity
-includes its library and collection key. Templates can map several tag names to
+Zotero descriptor tag identity includes its library and exact Zotero name. Collection identity
+includes its library and collection key. Templates can map several Zotero descriptor tag names to
 one note, for example when their relationship predicates differ. Such inputs
 must agree on the generated title and body. Conflicting output is reported
 before writing; appendable lists and distinct relationship labels can combine.
 
-Tag and Collection note templates use `tag.*` or `collection.*`, their resolved
-`tagNote.*` or `collectionNote.*` fields, and explicit member lists. They do not
+Descriptor and Collection note templates use `zoteroDescriptorTag.*` or `collection.*`, their resolved
+`descriptorNote.*` or `collectionNote.*` fields, and explicit member lists. They do not
 inherit Reference data from an arbitrarily chosen member. A relationship with a
 particular Citation, Annotation, or Comment note provides that record's context
 for its link property and display title.
@@ -265,7 +265,7 @@ other mode's values; Restore defaults resets only the field being edited.
 Template mode retains the existing LiquidJS controls, including vault template
 files for filenames and titles.
 
-Regex mode transforms the raw `tag.name` for Tag notes or
+Regex mode transforms the raw `zoteroDescriptorTag.name` for Descriptor notes or
 `collection.fullPathName` for Collection notes. The full collection path includes
 all parent names separated by `/`. Enter a JavaScript regex without `/`
 delimiters. Replacement strings support `$1`, `$2`, `$<name>`, `$&`, and `$$`
@@ -274,7 +274,7 @@ Only matched text is replaced: any unmatched prefix or suffix remains unchanged.
 Anchor with `^` and `$` when replacing the whole input. Replacement output is
 literal text, so Liquid expressions in that output are not evaluated.
 
-For the tag `~Subject > Network science :textbook`, choose Regular expression
+For the Zotero descriptor tag `~Subject > Network science :textbook`, choose Regular expression
 for all three fields and use the pattern
 `^\s*~\s*(?<category>[^>]+?)\s*>\s*(?<name>[^:]+?)\s*(?::.*)?$` with these replacements:
 
@@ -289,7 +289,7 @@ path `Ecology/Island biogeography`, the pattern
 `^(?<category>[^/]+)/(?<name>.*)$` with the same replacements produces
 `Topics/Ecology/Island biogeography.md`, titled `Island biogeography`.
 
-The tag pattern also accepts multiword categories and an optional predicate.
+The Zotero descriptor tag pattern also accepts multiword categories and an optional predicate.
 To keep only the name after the last `>` and before the first following `:`, use
 `^.*>\s*([^:]+?)\s*(?::.*)?$` with replacement `$1` and no flags. For example,
 `~Foo bar > Foo bar foo :predicate` becomes `Foo bar foo`. The final
@@ -311,16 +311,16 @@ inclusion match admits it, then any exclusion match removes it. These filters
 control note mappings while keeping the Zotero records visible in workbenches.
 
 Rules use the same predicates as Global filters, with case-sensitive text or
-`/regex/flags` values. Tag rules match the raw tag name. Collection rules can
+`/regex/flags` values. Zotero descriptor tag rules match the raw Zotero descriptor tag name. Collection rules can
 match the name, full collection path, or collection key. For example, include
-tag names containing `/^~(Concept|Method) >/i`, then exclude names containing
+Zotero descriptor tag names containing `/^~(Concept|Method) >/i`, then exclude names containing
 `private`. Filters apply to previews,
 direct creation, and related-note creation.
 
 ### Links and related notes
 
 Open a note type's settings and find **Links and related notes** to set its
-creation defaults. Citation, Annotation, Comment, Tag, and Collection notes and
+creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes and
 Compilations each have independent defaults. The table lists the related note
 types with three checkboxes per row, all enabled by default:
 
@@ -354,51 +354,51 @@ property, separate from these note links.
 | Origin | Destination | Forward property | Backlink property |
 | --- | --- | --- | --- |
 | Annotation | Citation | `reference-citation-note` | `reference-annotations` |
-| Annotation | Tag | `reference-tag-notes` | `reference-annotations` |
+| Annotation | Descriptor | `reference-descriptor-notes` | `reference-annotations` |
 | Annotation | Collection | `reference-collection-notes` | `reference-annotations` |
 | Comment | Citation | `reference-citation-note` | `reference-comments` |
-| Comment | Tag | `reference-tag-notes` | `reference-comments` |
+| Comment | Descriptor | `reference-descriptor-notes` | `reference-comments` |
 | Comment | Collection | `reference-collection-notes` | `reference-comments` |
 | Citation | Annotation | `reference-annotations` | `reference-citation-note` |
 | Citation | Comment | `reference-comments` | `reference-citation-note` |
-| Citation | Tag | `reference-tag-notes` | `reference-citations` |
+| Citation | Descriptor | `reference-descriptor-notes` | `reference-citations` |
 | Citation | Collection | `reference-collection-notes` | `reference-citations` |
-| Tag | Citation | `reference-citations` | `reference-tag-notes` |
-| Tag | Annotation | `reference-annotations` | `reference-tag-notes` |
-| Tag | Comment | `reference-comments` | `reference-tag-notes` |
-| Tag | Collection | `reference-collection-notes` | `reference-tag-notes` |
+| Descriptor | Citation | `reference-citations` | `reference-descriptor-notes` |
+| Descriptor | Annotation | `reference-annotations` | `reference-descriptor-notes` |
+| Descriptor | Comment | `reference-comments` | `reference-descriptor-notes` |
+| Descriptor | Collection | `reference-collection-notes` | `reference-descriptor-notes` |
 | Collection | Citation | `reference-citations` | `reference-collection-notes` |
 | Collection | Annotation | `reference-annotations` | `reference-collection-notes` |
 | Collection | Comment | `reference-comments` | `reference-collection-notes` |
-| Collection | Tag | `reference-tag-notes` | `reference-collection-notes` |
+| Collection | Descriptor | `reference-descriptor-notes` | `reference-collection-notes` |
 | Compilation | Citation | `reference-citations` | `reference-compilations` |
 | Compilation | Annotation | `reference-annotations` | `reference-compilations` |
 | Compilation | Comment | `reference-comments` | `reference-compilations` |
-| Compilation | Tag | `reference-tag-notes` | `reference-compilations` |
+| Compilation | Descriptor | `reference-descriptor-notes` | `reference-compilations` |
 | Compilation | Collection | `reference-collection-notes` | `reference-compilations` |
 
 ### Creation scope
 
 Creation expands only the direct relationships of explicitly selected notes.
 It never recursively creates destinations of those generated destinations.
-For example, creating an Annotation with Tag creation enabled and Citation
-creation disabled creates the Annotation and Tag notes only. Starting with a
-Tag note and enabling Tag → Citation creates its relevant Citation notes.
+For example, creating an Annotation with Descriptor note creation enabled and Citation
+creation disabled creates the Annotation and Descriptor notes only. Starting with a
+Descriptor note and enabling Descriptor → Citation creates its relevant Citation notes.
 Each destination is scheduled once per operation.
 
-Annotation and Comment relationships use their directly assigned tags. Citation
-relationships include tags on the Reference and its owned children. Reverse
-Tag → Citation relationships include the owners of tagged children; reverse
-Tag → Annotation or Comment relationships use direct assignments. Collection
+Annotation and Comment relationships use their directly assigned Zotero descriptor tags. Citation
+relationships include Zotero descriptor tags on the Reference and its owned children. Reverse
+Descriptor → Citation relationships include the owners of children with Zotero descriptor tags; reverse
+Descriptor → Annotation or Comment relationships use direct assignments. Collection
 relationships use the Reference's direct collection memberships, inherited by
-its Annotations and Comments. Tag ↔ Collection relationships connect collections
+its Annotations and Comments. Descriptor ↔ Collection relationships connect collections
 containing those References. Creating a Collection note uses that collection's
 direct memberships. Global filters apply to the eligible catalog.
 
 Compilations link from their included records and keep each record's context for
 labels. Reverse automatic compilation creation is unavailable because membership
 must be selected. Attachment workbench actions use applicable Citation,
-Annotation, Comment, Tag, and Collection notes; there is no Attachment-note type.
+Annotation, Comment, Descriptor, and Collection notes; there is no Attachment-note type.
 Clipboard and document previews do not create notes.
 
 Generated relationship records distinguish plugin-written links from manual

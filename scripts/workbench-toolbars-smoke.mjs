@@ -48,7 +48,7 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
     }));
     expect(overflow).toEqual([]);
   };
-  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'tags']) {
+  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags']) {
     await page.setViewportSize({ width: 1800, height: 1050 });
     await page.evaluate(async ({ id, kind }) => {
       await window.app.plugins.plugins[id].openWorkbench({}, 'tab', kind);
@@ -62,9 +62,9 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
       .filter(child => child.getAttribute('aria-hidden') !== 'true' && child.checkVisibility({ visibilityProperty: true }))
       .map(child => child.getAttribute('aria-label') ?? child.textContent));
     const settingsIndex = order.indexOf('Search settings');
-    if (kind === 'tags') {
-      expect(order.slice(0, 4)).toEqual(['Search mode', 'Tag assignment types', 'Search help', 'Search Zotero']);
-      expect(order.slice(settingsIndex + 1)).toEqual(['Group tags', 'Conflate tags']);
+    if (kind === 'zoteroDescriptorTags') {
+      expect(order.slice(0, 4)).toEqual(['Search mode', 'Zotero descriptor tag assignment types', 'Search help', 'Search Zotero']);
+      expect(order.slice(settingsIndex + 1)).toEqual(['Group Zotero descriptor tags', 'Conflate Zotero descriptor tags']);
     } else if (kind !== 'references') {
       expect(order.slice(0, 3)).toEqual(['Search mode', 'Search help', 'Search Zotero']);
       expect(order[settingsIndex + 1]).toBe(`Group ${kind === 'comments' ? 'child notes' : kind}`);
@@ -93,9 +93,9 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
     await top.getByRole('button', { name: 'Search settings', exact: true }).click();
     const dialog = page.locator('.zaf-search-settings:visible');
     await expect(dialog).toBeVisible();
-    if (kind === 'tags') {
-      await dialog.getByLabel('Tag assignment types', { exact: true }).selectOption('manual');
-      await expect(top.getByLabel('Tag assignment types', { exact: true })).toHaveValue('manual');
+    if (kind === 'zoteroDescriptorTags') {
+      await dialog.getByLabel('Zotero descriptor tag assignment types', { exact: true }).selectOption('manual');
+      await expect(top.getByLabel('Zotero descriptor tag assignment types', { exact: true })).toHaveValue('manual');
     }
     await dialog.getByRole('button', { name: 'Done', exact: true }).click();
     await top.getByRole('button', { name: 'Clear filters', exact: true }).click(); await ready();
@@ -132,7 +132,7 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
     await root.getByRole('button', { name: 'Clear search', exact: true }).click(); await ready();
     await expect(root.getByLabel('Search Zotero', { exact: true })).toBeFocused();
     expect((await snapshot()).ids).toEqual(originalIDs);
-    if (!['references', 'tags'].includes(kind)) {
+    if (!['references', 'zoteroDescriptorTags'].includes(kind)) {
       await root.getByLabel(`Group ${kind === 'comments' ? 'child notes' : kind}`, { exact: true }).selectOption('reference');
       await expect.poll(() => page.evaluate(() => window.__toolbarView.table.getGroups().length)).toBeGreaterThan(0);
     }
@@ -146,18 +146,18 @@ export async function verifyWorkbenchToolbars({ page, context, pluginID, artifac
     if (await expansion.getAttribute('aria-expanded') !== 'true') await expansion.click();
     await expect(expansion).toHaveAttribute('aria-label', 'Collapse all');
     if (kind === 'references') await expect(root.locator('.zaf-reference-details').first()).toBeVisible();
-    if (kind === 'tags') await expect(root.locator('.zaf-tag-details').first()).toBeVisible();
+    if (kind === 'zoteroDescriptorTags') await expect(root.locator('.zaf-zotero-descriptor-tag-details').first()).toBeVisible();
     await root.getByRole('button', { name: 'Collapse all', exact: true }).click();
     if (kind === 'references') await expect(root.locator('.zaf-reference-details')).toHaveCount(0);
-    else if (kind === 'tags') await expect(root.locator('.zaf-tag-details')).toHaveCount(0);
+    else if (kind === 'zoteroDescriptorTags') await expect(root.locator('.zaf-zotero-descriptor-tag-details')).toHaveCount(0);
     else expect(await page.evaluate(() => window.__toolbarView.table.getGroups().every(group => !group.isVisible()))).toBe(true);
     expect(await snapshot()).toEqual(beforeExpansion);
     await root.getByRole('button', { name: 'Expand all', exact: true }).click();
-    if (!['references', 'tags'].includes(kind)) expect(await page.evaluate(() => window.__toolbarView.table.getGroups().every(group => group.isVisible()))).toBe(true);
+    if (!['references', 'zoteroDescriptorTags'].includes(kind)) expect(await page.evaluate(() => window.__toolbarView.table.getGroups().every(group => group.isVisible()))).toBe(true);
     expect(await snapshot()).toEqual(beforeExpansion);
     // A single-row/group change must update the bulk toggle without a reload.
     if (kind === 'references') await root.locator('.zaf-workbench-grid').getByRole('button', { name: 'Collapse children', exact: true }).first().click();
-    else if (kind === 'tags') await root.locator('.zaf-tags-table').getByRole('button', { name: 'Collapse assigned records', exact: true }).first().click();
+    else if (kind === 'zoteroDescriptorTags') await root.locator('.zaf-zotero-descriptor-tags-table').getByRole('button', { name: 'Collapse assigned records', exact: true }).first().click();
     else await root.locator('.zaf-workbench-grid > .tabulator-tableholder .tabulator-group').first().click();
     await expect(expansion).toHaveAttribute('aria-label', 'Expand all');
     await expansion.click();

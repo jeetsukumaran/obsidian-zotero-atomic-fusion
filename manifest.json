@@ -3,7 +3,7 @@
   "name": "Zotero Atomic Fusion",
   "version": "0.1.0",
   "minAppVersion": "1.15.1",
-  "description": "Browse Zotero References, Child notes, Attachments, Annotations, and Tags; generate atomic notes and documents.",
+  "description": "Browse Zotero References, Child notes, Attachments, Annotations, and Zotero descriptor tags; generate atomic notes and documents.",
   "author": "Jeet Sukumaran",
   "isDesktopOnly": true
 }

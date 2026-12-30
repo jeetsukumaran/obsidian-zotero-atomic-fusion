@@ -14,8 +14,8 @@ import { contextID } from '../workbench/items';
 import { printPDF } from '../workbench/pdf';
 import { type WorkbenchSnapshot } from '../workbench/session';
 import type { ExportTable } from '../workbench/tabular';
-import { AttachmentWriter, CommentWriter, changedTags, type TagOrDeleteWrite, type AttachmentTitleWrite, type WriteReview, type WriteOutcome } from '../workbench/writes';
-import { tagNames } from './annotation-review';
+import { AttachmentWriter, CommentWriter, changedZoteroDescriptorTags, type ZoteroDescriptorTagOrDeleteWrite, type AttachmentTitleWrite, type WriteReview, type WriteOutcome } from '../workbench/writes';
+import { zoteroDescriptorTagNames } from './annotation-review';
 import { exportTable } from './export-fields';
 import { propertyErrorDecision } from './property-error-dialog';
 import { reviewOperation, type ReviewCell } from './review-dialog';
@@ -210,7 +210,7 @@ export class ItemOperations {
       },
     }).open();
   }
-  async review(contexts: ItemContext[], snapshot: WorkbenchSnapshot, operation: TagOrDeleteWrite | AttachmentTitleWrite): Promise<void> {
+  async review(contexts: ItemContext[], snapshot: WorkbenchSnapshot, operation: ZoteroDescriptorTagOrDeleteWrite | AttachmentTitleWrite): Promise<void> {
     let refresh = false;
     try {
       await this.owner.session.run(async () => {
@@ -222,18 +222,18 @@ export class ItemOperations {
         if (!attachmentWriter) { attachmentWriter = new AttachmentWriter(this.owner.writeClient(snapshot.settings.endpoint), snapshot.source); this.attachmentWriters.set(snapshot, attachmentWriter); }
         const noun = comments ? 'Child notes' : 'Attachments';
         const title = (context: ItemContext) => 'comment' in context ? context.comment.title : stringValue(context.attachment.title);
-        await reviewOperation<WriteReview<ItemContext, TagOrDeleteWrite | AttachmentTitleWrite>>(this.owner.app, {
+        await reviewOperation<WriteReview<ItemContext, ZoteroDescriptorTagOrDeleteWrite | AttachmentTitleWrite>>(this.owner.app, {
           title: `Review ${noun.toLowerCase()} in Zotero`, summary: `${contexts.length} ${noun.toLowerCase()}`,
-          description: operation.kind === 'delete' ? comments ? 'Deletion permanently erases the selected Zotero child-note items and their embedded images. Generated Obsidian notes are kept.' : 'Deletion is permanent. Deleting an attachment also deletes its annotations and Zotero-managed file. External linked files and generated Obsidian notes are kept.' : operation.kind === 'set-attachment-title' ? `Update the attachment title${operation.renameFile && contexts.some(context => 'attachment' in context && context.attachment.linkMode !== 'linked_url') ? ' and rename its local file' : ''}.` : 'Only the selected items’ own tags change.',
+          description: operation.kind === 'delete' ? comments ? 'Deletion permanently erases the selected Zotero child-note items and their embedded images. Generated Obsidian notes are kept.' : 'Deletion is permanent. Deleting an attachment also deletes its annotations and Zotero-managed file. External linked files and generated Obsidian notes are kept.' : operation.kind === 'set-attachment-title' ? `Update the attachment title${operation.renameFile && contexts.some(context => 'attachment' in context && context.attachment.linkMode !== 'linked_url') ? ' and rename its local file' : ''}.` : 'Only the selected items’ own Zotero descriptor tags change.',
           confirmLabel: operation.kind === 'delete' ? 'Permanently delete' : 'Apply changes', destructive: operation.kind === 'delete',
           prepare: async (signal, progress) => {
-            const review = comments ? await commentWriter.review(contexts, operation as TagOrDeleteWrite, signal)
+            const review = comments ? await commentWriter.review(contexts, operation as ZoteroDescriptorTagOrDeleteWrite, signal)
               : await attachmentWriter.review(contexts as AttachmentContext[], operation, signal);
             const rows = await Promise.all(review.items.map(async ({ context, record }): Promise<ReviewCell[]> => {
               if (operation.kind === 'delete') return [title(context), 'Permanently delete'];
               if (operation.kind !== 'set-attachment-title') {
                 const visible = 'comment' in context ? context.raw.comment : context.raw.attachment;
-                return [title(context), { before: tagNames(Array.isArray(visible.data.tags) ? visible.data.tags : []), after: tagNames(changedTags(visible, operation)) }];
+                return [title(context), { before: zoteroDescriptorTagNames(Array.isArray(visible.data.tags) ? visible.data.tags : []), after: zoteroDescriptorTagNames(changedZoteroDescriptorTags(visible, operation)) }];
               }
               let before = stringValue(record.data.title), after = operation.title;
               if (operation.renameFile && record.data.linkMode !== 'linked_url') {
@@ -249,7 +249,7 @@ export class ItemOperations {
           apply: async (review, signal, progress) => {
             refresh = true; this.owner.session.invalidate();
             const outcomes = comments ? await commentWriter.apply(review as WriteReview<CommentContext>, () => {}, signal, progress)
-              : await attachmentWriter.apply(review as WriteReview<AttachmentContext, TagOrDeleteWrite | AttachmentTitleWrite>, () => {}, signal, progress);
+              : await attachmentWriter.apply(review as WriteReview<AttachmentContext, ZoteroDescriptorTagOrDeleteWrite | AttachmentTitleWrite>, () => {}, signal, progress);
             const byID = new Map(outcomes.map(outcome => [outcome.id, outcome]));
             const count = (status: WriteOutcome['status']) => outcomes.filter(item => item.status === status).length;
             return { title: 'Zotero operation results', summary: `${count('changed')} changed · ${count('unchanged')} unchanged · ${count('failed')} failed · ${count('unknown')} unconfirmed · ${review.items.length - outcomes.length} not attempted`,

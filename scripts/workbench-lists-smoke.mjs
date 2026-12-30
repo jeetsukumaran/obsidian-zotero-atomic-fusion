@@ -6,10 +6,10 @@ import { join } from 'node:path';
 /** Verify list settings and rendered rows in the isolated Obsidian vault. */
 export async function verifyWorkbenchLists({ page, context, pluginID, vault, artifacts, checks, records }) {
   const long = 'a-long-tag-with-enough-unbroken-characters-to-wrap-across-several-lines-in-a-narrow-column';
-  const referenceTags = ['reference', 'one, two', '<b>literal</b>', long];
-  const annotationTags = ['annotation', 'one, two', 'one, two', '<img src=x onerror=alert(1)>', long];
-  records.find(record => record.key === 'PARENT01').data.tags = referenceTags.map(tag => ({ tag }));
-  records.find(record => record.key === 'ANNOT001').data.tags = annotationTags.map(tag => ({ tag }));
+  const referenceZoteroDescriptorTags = ['reference', 'one, two', '<b>literal</b>', long];
+  const annotationZoteroDescriptorTags = ['annotation', 'one, two', 'one, two', '<img src=x onerror=alert(1)>', long];
+  records.find(record => record.key === 'PARENT01').data.tags = referenceZoteroDescriptorTags.map(tag => ({ tag }));
+  records.find(record => record.key === 'ANNOT001').data.tags = annotationZoteroDescriptorTags.map(tag => ({ tag }));
   const execute = command => page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
   const workbench = page.locator('.zaf-workbench:visible').last();
   const refresh = () => workbench.getByRole('button', { name: 'Refresh', exact: true }).click();
@@ -20,7 +20,7 @@ export async function verifyWorkbenchLists({ page, context, pluginID, vault, art
 
   for (const kind of ['annotations', 'references']) {
     const annotations = kind === 'annotations';
-    const name = annotations ? 'Annotation tags' : 'Tags';
+    const name = annotations ? 'Annotation Zotero descriptor tags' : 'Tags';
     const columnIndex = annotations ? 2 : 4;
     const id = annotations ? 'zotero-user-12345-ANNOT001' : 'user-12345:PARENT01';
     const emptyID = annotations ? 'zotero-user-12345-ANNOT002' : 'user-12345:NOANNOT1';
@@ -30,7 +30,7 @@ export async function verifyWorkbenchLists({ page, context, pluginID, vault, art
     await execute(annotations ? 'open-annotations-workbench' : 'open-references-workbench');
     const row = workbench.locator('.tabulator-row').filter({ has: page.locator(`.zaf-flag-toggle[aria-label$="${id}"]`) });
     const cell = row.locator(`.tabulator-cell[tabulator-field="c${columnIndex}"]`);
-    await expect(cell.locator('li')).toHaveText(annotations ? annotationTags : referenceTags);
+    await expect(cell.locator('li')).toHaveText(annotations ? annotationZoteroDescriptorTags : referenceZoteroDescriptorTags);
     await expect(cell.locator('b, img, script')).toHaveCount(0);
     checks.push(`${kind}: the default tag column renders separate list items and displays markup literally.`);
 
@@ -70,7 +70,7 @@ export async function verifyWorkbenchLists({ page, context, pluginID, vault, art
     await page.bringToFront();
     await page.setViewportSize({ width: 2400, height: 1000 });
     await refresh();
-    await expect(cell.locator('li')).toHaveText(annotations ? annotationTags : referenceTags);
+    await expect(cell.locator('li')).toHaveText(annotations ? annotationZoteroDescriptorTags : referenceZoteroDescriptorTags);
     const empty = workbench.locator('.tabulator-row').filter({ has: page.locator(`.zaf-flag-toggle[aria-label$="${emptyID}"]`) });
     await expect(empty.locator(`.tabulator-cell[tabulator-field="c${columnIndex}"] li`)).toHaveCount(0);
     await expect(cell.locator('li').last()).toHaveCSS('white-space', 'pre-wrap');
@@ -106,7 +106,7 @@ export async function verifyWorkbenchLists({ page, context, pluginID, vault, art
     await searchSettings(workbench, dialog => dialog.getByLabel('Search target', { exact: true }).selectOption('custom'));
     await workbench.getByLabel('Search Zotero', { exact: true }).fill(annotations ? 'annotation' : 'literal');
     await expect(workbench.locator('.tabulator-row:not(.tabulator-group)')).toHaveCount(1);
-    await expect(cell.locator('li')).toHaveCount(annotations ? annotationTags.length : referenceTags.length);
+    await expect(cell.locator('li')).toHaveCount(annotations ? annotationZoteroDescriptorTags.length : referenceZoteroDescriptorTags.length);
     await workbench.getByLabel('Search Zotero', { exact: true }).fill('');
     await expect(workbench.locator('.tabulator-row:not(.tabulator-group)')).toHaveCount(2);
     await workbench.locator(`.tabulator-col[tabulator-field="c${columnIndex}"]`).click();

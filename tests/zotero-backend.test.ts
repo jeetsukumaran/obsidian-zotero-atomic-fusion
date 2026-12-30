@@ -64,7 +64,7 @@ describe('shared Zotero backend', () => {
     const attachment = catalog.items.find(item => item.data.itemType === 'attachment')!;
     expect(await source.attachmentFileURL(attachment)).toContain(directory);
     expect(await source.queryContent!([attachment])).toHaveLength(1);
-    expect(await source.loadTagLibraries!()).toEqual(catalog.tagLibraries);
+    expect(await source.loadZoteroDescriptorTagLibraries!()).toEqual(catalog.zoteroDescriptorTagLibraries);
     expect(request).not.toHaveBeenCalled();
     expect(await readFile(join(directory, 'zotero.sqlite'))).toEqual(before);
     expect(backend.writeStatus.state).toBe('unchecked');
@@ -76,7 +76,7 @@ describe('shared Zotero backend', () => {
     const attachment = catalog.items.find(item => item.data.itemType === 'attachment')!;
     expect(await source.attachmentFileURL(attachment)).toBe('file:///fixture/paper.pdf');
     expect((await source.queryContent!([attachment]))[0]!.content).toBe('Full text from HTTP');
-    expect(await source.loadTagLibraries!()).toHaveLength(1);
+    expect(await source.loadZoteroDescriptorTagLibraries!()).toHaveLength(1);
     expect(request.mock.calls.map(([url]) => url).some(url => url.endsWith('/schema'))).toBe(true);
     expect(backend.readStatus).toMatchObject({ method: 'http', state: 'working' });
     expect(backend.readStatus.detail).toBe(method === 'auto' ? 'No local database detected; using the local HTTP API.' : '');
@@ -129,7 +129,7 @@ describe('shared Zotero backend', () => {
     const before = await readFile(join(directory, 'zotero.sqlite'));
     expect(backend.writeClient(settings.endpoint)).toBe(backend.writeClient(`${settings.endpoint}/api/`));
     const writer = new ReferenceWriter(backend.writeClient(settings.endpoint));
-    const review = await writer.review(catalog.references.slice(0, 1), { kind: 'add-tags', tags: ['backend-test'] });
+    const review = await writer.review(catalog.references.slice(0, 1), { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['backend-test'] });
     await writer.apply(review);
     expect(api.authorizations).toHaveLength(1);
     expect(api.calls.some(call => call.options?.method === 'POST' && !call.url.endsWith('/authorize'))).toBe(true);

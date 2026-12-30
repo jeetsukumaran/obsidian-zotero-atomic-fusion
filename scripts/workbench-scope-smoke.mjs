@@ -30,7 +30,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     const view = page.locator('.zaf-workbench:visible').last();
     const sidebar = view.getByRole('navigation', { name: 'Zotero scope filters' });
     const section = title => sidebar.locator('details').filter({ has: page.locator(':scope > summary').getByText(title, { exact: true }) });
-    const sources = section('Tag sources'), scope = section('Filter scope');
+    const sources = section('Zotero descriptor tag sources'), scope = section('Filter scope');
     const count = async expected => {
       await expect(view.locator('.zaf-workbench-status')).toContainText(`${expected} filtered`);
       await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
@@ -42,19 +42,19 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
       await view.getByLabel('Search Zotero', { exact: true }).fill(text); await count(1);
     }
     await view.getByLabel('Search Zotero', { exact: true }).fill(''); await count(counts[kind]);
-    await expect(sidebar.locator('.zaf-tag-name').getByText('<b>literal</b>', { exact: true })).toHaveCount(1);
-    await expect(sidebar.locator('.zaf-tag-name b')).toHaveCount(0);
-    await sidebar.getByLabel('Find tags', { exact: true }).fill('cncpt > ppl');
-    await expect(sidebar.locator('.zaf-tag-name')).toHaveText([concept]);
-    await sidebar.getByLabel('Find tags', { exact: true }).fill('/^theory$/');
-    await expect(sidebar.locator('.zaf-tag-name')).toHaveText(['theory']);
+    await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name').getByText('<b>literal</b>', { exact: true })).toHaveCount(1);
+    await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name b')).toHaveCount(0);
+    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('cncpt > ppl');
+    await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText([concept]);
+    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/^theory$/');
+    await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(['theory']);
     await condition(sidebar, 'theory', 'include'); await count(theoryCounts[kind]);
     await scope.getByRole('checkbox', { name: 'Annotations', exact: true }).uncheck(); await count(0);
     await scope.getByRole('checkbox', { name: 'Annotations', exact: true }).check(); await count(theoryCounts[kind]);
     await sources.getByRole('checkbox', { name: 'Annotations', exact: true }).uncheck(); await count(theoryCounts[kind]);
     await expect(sidebar.getByLabel('Condition for theory', { exact: true })).toHaveAttribute('data-condition', 'include');
     await sources.getByRole('checkbox', { name: 'Annotations', exact: true }).check();
-    await sidebar.getByLabel('Find tags', { exact: true }).fill('');
+    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
     await condition(sidebar, 'review-note', 'exclude'); await count(0);
     await condition(sidebar, 'review-note', 'neutral'); await count(theoryCounts[kind]);
     await condition(sidebar, 'theory', 'neutral'); await count(counts[kind]);
@@ -65,7 +65,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     await condition(sidebar, 'group-only', 'require'); await count(0);
     await condition(sidebar, 'group-only', 'neutral'); await count(kind === 'references' ? 1 : 0);
     await condition(sidebar, '__proto__', 'include'); await count(kind === 'references' ? 1 : 0);
-    await sidebar.getByRole('button', { name: 'Clear tag conditions', exact: true }).click(); await count(counts[kind]);
+    await sidebar.getByRole('button', { name: 'Clear Zotero descriptor tag conditions', exact: true }).click(); await count(counts[kind]);
     await expect(sidebar.getByRole('checkbox', { name: 'All libraries', exact: true })).toHaveCount(0);
     await sidebar.getByRole('checkbox', { name: 'My library', exact: true }).uncheck();
     await sidebar.getByRole('checkbox', { name: /Multihierarchical/ }).uncheck(); await count(0);
@@ -86,15 +86,15 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     await count(theoryCounts[kind]);
     await expect(sidebar.getByLabel('Condition for theory', { exact: true })).toHaveAttribute('data-condition', 'require');
     await view.getByRole('button', { name: 'Refresh', exact: true }).click(); await count(theoryCounts[kind]);
-    await sidebar.getByRole('button', { name: 'Clear tag conditions', exact: true }).click(); await count(counts[kind]);
-    await sidebar.getByLabel('Find tags', { exact: true }).fill('/[/');
+    await sidebar.getByRole('button', { name: 'Clear Zotero descriptor tag conditions', exact: true }).click(); await count(counts[kind]);
+    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/[/');
     await expect(sidebar.locator('.zaf-sidebar-hint.is-error')).toBeVisible(); await count(counts[kind]);
-    await sidebar.getByLabel('Find tags', { exact: true }).fill('');
-    await expect(sidebar.locator('.zaf-tag-name')).toHaveCount(7);
+    await sidebar.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
+    await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveCount(7);
     await expect(sidebar.locator('.zaf-sidebar-hint.is-error')).toHaveCount(0);
     await expect(sidebar.locator('select, input[type=radio]')).toHaveCount(0);
-    await expect.poll(() => sidebar.locator('.zaf-tag-condition').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width))).toEqual(Array(7).fill(16));
-    const fonts = await sidebar.locator('.zaf-tag-name, .zaf-sidebar-option span, .zaf-sidebar-section > summary, .zaf-collection-option').evaluateAll(elements => [...new Set(elements.map(element => getComputedStyle(element).fontSize))]);
+    await expect.poll(() => sidebar.locator('.zaf-zotero-descriptor-tag-condition').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width))).toEqual(Array(7).fill(16));
+    const fonts = await sidebar.locator('.zaf-zotero-descriptor-tag-name, .zaf-sidebar-option span, .zaf-sidebar-section > summary, .zaf-collection-option').evaluateAll(elements => [...new Set(elements.map(element => getComputedStyle(element).fontSize))]);
     expect(fonts).toHaveLength(1);
     const find = sidebar.getByLabel('Find collections', { exact: true });
     for (const search of ['NESTED', '/^Nested/']) {
@@ -131,7 +131,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
   records.find(item => item.key === 'ANNOT001').data.tags.push({ tag: 'Refreshed tag with a very long name that must wrap when the sidebar is narrowed manually' });
   await page.evaluate(id => window.app.plugins.plugins[id].session.refresh(), pluginID);
   await expect(view.locator('.zaf-workbench-status')).toContainText('2 filtered');
-  await expect(page.locator('.zaf-workbench .zaf-tag-name').filter({ hasText: /^Refreshed tag with a very long name/ })).toHaveCount(4);
+  await expect(page.locator('.zaf-workbench .zaf-zotero-descriptor-tag-name').filter({ hasText: /^Refreshed tag with a very long name/ })).toHaveCount(4);
   await expect.poll(() => sidebar.evaluate(element => element.getBoundingClientRect().width)).toBe(manualWidth);
   checks.push('Collection depth increments are uniform; sidebar fits its minimum width in a narrow view; refresh updates shared data.');
 
@@ -151,17 +151,17 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
   await expect.poll(() => pane.evaluate(element => element.getBoundingClientRect().width)).toBe(260);
   await condition(detached, 'theory', 'include');
   await expect(detached.locator('.zaf-workbench-status')).toContainText('1 filtered');
-  await detached.getByLabel('Find tags', { exact: true }).fill('/^Concept/');
-  await expect(detached.locator('.zaf-tag-name')).toHaveText(['theory', concept]);
+  await detached.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('/^Concept/');
+  await expect(detached.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(['theory', concept]);
   await detached.locator('.zaf-sidebar-section').filter({ has: popout.locator(':scope > summary').getByText('Collections', { exact: true }) }).locator(':scope > summary').click();
   await detached.getByLabel('Condition for theory', { exact: true }).scrollIntoViewIfNeeded();
   await expect(detached.getByLabel('Condition for theory', { exact: true })).toBeInViewport();
-  const alignment = await detached.locator('.zaf-sidebar-tag-row').evaluateAll(rows => rows.map(row => ({
-    width: row.querySelector('.zaf-tag-condition').getBoundingClientRect().width, x: row.querySelector('.zaf-tag-name').getBoundingClientRect().x,
+  const alignment = await detached.locator('.zaf-sidebar-zotero-descriptor-tag-row').evaluateAll(rows => rows.map(row => ({
+    width: row.querySelector('.zaf-zotero-descriptor-tag-condition').getBoundingClientRect().width, x: row.querySelector('.zaf-zotero-descriptor-tag-name').getBoundingClientRect().x,
   })));
   expect(alignment.every(row => Math.abs(row.width - 16) < 1 && row.x === alignment[0].x)).toBe(true);
   await popout.screenshot({ path: join(artifacts, 'scope-popout.png') });
-  await detached.getByLabel('Find tags', { exact: true }).fill('');
+  await detached.getByLabel('Find Zotero descriptor tags', { exact: true }).fill('');
   await condition(detached, 'group-only', 'exclude');
   const reverse = detached.getByLabel('Condition for group-only', { exact: true });
   await reverse.click({ modifiers: ['Shift'] }); await expect(reverse).toHaveAttribute('data-condition', 'require');
@@ -185,7 +185,7 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
         }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
         const foreground = luminance(style.color), background = luminance(style.backgroundColor);
         return { foreground: style.color, stroke: getComputedStyle(symbol).stroke, background: style.backgroundColor,
-          textBackground: getComputedStyle(element.closest('.zaf-sidebar-tag-row')).backgroundColor,
+          textBackground: getComputedStyle(element.closest('.zaf-sidebar-zotero-descriptor-tag-row')).backgroundColor,
           contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05), alpha: rgb(style.backgroundColor)[3] ?? 1 };
       });
       expect(colors.foreground).toBe(name === 'theory' ? 'rgb(41, 35, 12)' : 'rgb(255, 255, 255)');

@@ -18,9 +18,9 @@ class PreviewInputPicker extends FuzzySuggestModal<NotePreviewSelection> {
 
 /** All fields on a note page share the selected library record or custom metadata text. */
 export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): SettingDefinitionRender {
-  const customKind = kind === 'tag' || kind === 'collection' ? kind : undefined;
+  const customKind = kind === 'descriptor' || kind === 'collection' ? kind : undefined;
   return { name: 'Preview input', desc: customKind
-    ? `Choose a library record or enter custom ${kind === 'tag' ? 'tag text' : 'collection text (use / between parent names)'}. Previews do not write notes.`
+    ? `Choose a library record or enter custom ${kind === 'descriptor' ? 'Zotero descriptor tag text' : 'collection text (use / between parent names)'}. Previews do not write notes.`
     : 'Choose a library record to preview the settings below. Previews do not write notes.', render: setting => {
     setting.settingEl.addClass('zaf-preview-input');
     const status = setting.infoEl.createDiv({ cls: 'zaf-preview-status', attr: { role: 'status' } });
@@ -59,8 +59,8 @@ export function previewInput(ctx: SettingsContext, kind: PreviewNoteKind): Setti
     if (customKind) setting.addText(input => {
       custom = input;
       input.inputEl.addClass('zaf-preview-custom-text');
-      input.inputEl.setAttribute('aria-label', kind === 'tag' ? 'Custom tag text' : 'Custom collection path');
-      input.setPlaceholder(kind === 'tag' ? 'Enter a tag name' : 'Research/Projects')
+      input.inputEl.setAttribute('aria-label', kind === 'descriptor' ? 'Custom Zotero descriptor tag text' : 'Custom collection path');
+      input.setPlaceholder(kind === 'descriptor' ? 'Enter a Zotero descriptor tag name' : 'Research/Projects')
         .onChange(value => ctx.previews.setCustomText(customKind, value));
     });
     setting.addButton(button => button.setButtonText('Reload library').onClick(() => {

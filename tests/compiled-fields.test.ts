@@ -11,7 +11,7 @@ const compiledFields = [
   ['annotation.compiledText', 'A highlight.\nSecond line.\nA comment.'],
   ['reference.compiledTitleAbstract', 'Island evidence\nA <b>diversity</b> result.\nSecond line.'],
   ['reference.compiledTitleAbstractCreators', 'Island evidence\nA <b>diversity</b> result.\nSecond line.\nAda Lovelace, Research Collective'],
-  ['reference.compiledTitleAbstractTags', 'Island evidence\nA <b>diversity</b> result.\nSecond line.\nislands, evolution'],
+  ['reference.compiledTitleAbstractZoteroDescriptorTags', 'Island evidence\nA <b>diversity</b> result.\nSecond line.\nislands, evolution'],
   ['reference.compiledTitleAbstractCollectionNames', 'Island evidence\nA <b>diversity</b> result.\nSecond line.\nIsland biogeography, Ecology'],
 ] as const;
 
@@ -75,7 +75,7 @@ describe('compiled template fields', () => {
     expect(await templates.renderText('{{ annotation.compiledText }}', context)).toBe('A comment.');
     expect(await templates.renderText('{{ reference.compiledTitleAbstract }}', context)).toBe('Abstract only');
     expect(await templates.renderText('{{ reference.compiledTitleAbstractCreators }}', context)).toBe('Abstract only\nAda Lovelace, Research Collective');
-    expect(await templates.renderText('{{ reference.compiledTitleAbstractTags }}', context)).toBe('Abstract only\nislands, evolution');
+    expect(await templates.renderText('{{ reference.compiledTitleAbstractZoteroDescriptorTags }}', context)).toBe('Abstract only\nislands, evolution');
     expect(await templates.renderText('{{ reference.compiledTitleAbstractCollectionNames }}', context)).toBe('Abstract only\nIsland biogeography, Ecology');
   });
 

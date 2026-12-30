@@ -10,7 +10,7 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
     note: '<h2>Research question</h2><p>First paragraph with <strong>emphasis</strong>.</p><p>Second paragraph stays in the preview.</p>', tags: [{ tag }] } });
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id];
-    plugin.settings.commentWorkbenchColumns.push({ name: 'Tags', template: '{{ comment.tags.list }}', content: 'list', wrap: true });
+    plugin.settings.commentWorkbenchColumns.push({ name: 'Tags', template: '{{ comment.zoteroDescriptorTags.list }}', content: 'list', wrap: true });
   }, pluginID);
   await page.setViewportSize({ width: 1900, height: 1000 });
   const open = async kind => {
@@ -21,18 +21,18 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
     await page.waitForFunction(() => window.__presentationView.valid);
     return page.locator('.zaf-workbench:visible').last();
   };
-  const verifyTag = async locator => {
+  const verifyZoteroDescriptorTag = async locator => {
     await expect(locator).toHaveText(tag);
-    for (const kind of ['letter', 'number', 'punctuation', 'special']) await expect(locator.locator(`.zaf-tag-${kind}`).first()).toBeAttached();
+    for (const kind of ['letter', 'number', 'punctuation', 'special']) await expect(locator.locator(`.zaf-zotero-descriptor-tag-${kind}`).first()).toBeAttached();
     await expect(locator.locator('b, img, script')).toHaveCount(0);
-    await expect(locator.locator('.zaf-tag-special').filter({ hasText: '👩‍🔬' })).toHaveText('+$👩‍🔬');
+    await expect(locator.locator('.zaf-zotero-descriptor-tag-special').filter({ hasText: '👩‍🔬' })).toHaveText('+$👩‍🔬');
   };
   for (const kind of ['comments', 'annotations']) {
     const view = await open(kind);
     const grid = view.locator('.zaf-workbench-grid');
     const rows = grid.locator('.tabulator-row:not(.tabulator-group)');
-    await verifyTag(view.locator('.zaf-tag-name').filter({ hasText: tag }));
-    await verifyTag(grid.locator('li.zaf-tag-text').filter({ hasText: tag }).first());
+    await verifyZoteroDescriptorTag(view.locator('.zaf-zotero-descriptor-tag-name').filter({ hasText: tag }));
+    await verifyZoteroDescriptorTag(grid.locator('li.zaf-zotero-descriptor-tag-text').filter({ hasText: tag }).first());
     const tallHeight = await rows.evaluateAll(rows => Math.max(...rows.map(row => row.getBoundingClientRect().height)));
     expect(tallHeight).toBeGreaterThan(36);
     await rows.first().locator('.zaf-flag-toggle').click();
@@ -68,8 +68,8 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
     if (kind === 'annotations') {
       for (const theme of ['light', 'dark']) {
         await page.evaluate(theme => { document.body.classList.toggle('theme-dark', theme === 'dark'); document.body.classList.toggle('theme-light', theme === 'light'); }, theme);
-        const colors = await grid.locator('li.zaf-tag-text').filter({ hasText: tag }).first().evaluate(element =>
-          ['letter', 'number', 'punctuation', 'special'].map(kind => getComputedStyle(element.querySelector(`.zaf-tag-${kind}`)).color));
+        const colors = await grid.locator('li.zaf-zotero-descriptor-tag-text').filter({ hasText: tag }).first().evaluate(element =>
+          ['letter', 'number', 'punctuation', 'special'].map(kind => getComputedStyle(element.querySelector(`.zaf-zotero-descriptor-tag-${kind}`)).color));
         expect(new Set(colors).size).toBe(4);
         await view.screenshot({ path: join(artifacts, `compact-annotations-${theme}.png`) });
       }
@@ -78,7 +78,7 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
   }
   let view = await open('references');
   await expect(view.getByRole('checkbox', { name: 'Compact view', exact: true })).toHaveCount(0);
-  await verifyTag(view.locator('.zaf-workbench-grid li.zaf-tag-text').first());
+  await verifyZoteroDescriptorTag(view.locator('.zaf-workbench-grid li.zaf-zotero-descriptor-tag-text').first());
   const reference = view.locator('.tabulator-row[data-zotero-item="user-12345:PARENT01"]');
   await reference.getByRole('button', { name: 'Expand children', exact: true }).click();
   for (const kind of ['comments', 'annotations']) {
@@ -94,12 +94,12 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
   await expect(view.locator('.zaf-reference-comments').getByRole('checkbox', { name: 'Compact view', exact: true })).toBeChecked();
   checks.push('Embedded Child notes and Annotations have independent compact toggles retained across collapsing their Reference.');
 
-  view = await open('tags');
-  const name = view.locator('.zaf-tags-table .tabulator-cell[tabulator-field="c0"] .zaf-tag-text').filter({ hasText: tag });
-  await verifyTag(name); await name.click();
-  await verifyTag(view.locator('.zaf-tag-preview-name'));
+  view = await open('zoteroDescriptorTags');
+  const name = view.locator('.zaf-zotero-descriptor-tags-table .tabulator-cell[tabulator-field="c0"] .zaf-zotero-descriptor-tag-text').filter({ hasText: tag });
+  await verifyZoteroDescriptorTag(name); await name.click();
+  await verifyZoteroDescriptorTag(view.locator('.zaf-zotero-descriptor-tag-preview-name'));
   await view.screenshot({ path: join(artifacts, 'syntax-colored-tags.png') });
-  checks.push('Tag names retain literal markup and intact Unicode/emoji in sidebars, record columns, the Tags table, and tag previews; all four character classes have distinct colors in both themes.');
+  checks.push('Zotero descriptor tag names retain literal markup and intact Unicode/emoji in sidebars, record columns, the Zotero descriptor tags table, and Zotero descriptor tag previews; all four character classes have distinct colors in both themes.');
 
   for (let index = 2; index <= 80; index++) records.push({ key: `NOTE${String(index).padStart(4, '0')}`, version: 1, library,
     data: { itemType: 'note', parentItem: 'PARENT01', note: `<p>Note ${index}</p><p>Full content in the second paragraph.</p>`, tags: [] } });
@@ -149,9 +149,9 @@ export async function verifyWorkbenchPresentation({ page, context, pluginID, art
     const heights = await popupView.locator('.tabulator-row:not(.tabulator-group)').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
     return [...new Set(heights)];
   }).toEqual([32]);
-  await verifyTag(popupView.locator('.zaf-tag-name').filter({ hasText: tag }));
+  await verifyZoteroDescriptorTag(popupView.locator('.zaf-zotero-descriptor-tag-name').filter({ hasText: tag }));
   await popupView.screenshot({ path: join(artifacts, 'compact-child-notes-popout.png') });
-  checks.push('Native Obsidian windows support compact rows and syntax-colored tag names.');
+  checks.push('Native Obsidian windows support compact rows and syntax-colored Zotero descriptor tag names.');
   await page.evaluate(() => {
     for (const leaf of window.app.workspace.getLeavesOfType('zotero-atomic-fusion-comment-workbench')) if (leaf.view.containerEl.ownerDocument !== document) leaf.detach();
   });

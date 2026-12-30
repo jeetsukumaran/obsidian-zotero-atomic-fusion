@@ -1,6 +1,6 @@
 import timers from 'node:timers';
 import { scalarText } from './scalar-text';
-import { parseTagColors } from './tag-colors';
+import { parseZoteroDescriptorTagColors } from './zotero-descriptor-tag-colors';
 import { buildCatalog } from './catalog';
 import { errorMessage, isObject, type Catalog, type Settings, type ZoteroRecord, type QueryContent } from './types';
 
@@ -139,13 +139,13 @@ export class ZoteroClient {
     return catalog;
   }
 
-  async loadTagLibraries(): Promise<import('./types').TagLibrary[]> {
+  async loadZoteroDescriptorTagLibraries(): Promise<import('./types').ZoteroDescriptorTagLibrary[]> {
     const response = await this.send(`${this.prefix}/settings/tagColors`, undefined, true);
     const library = { type: this.settings.libraryType, id: Number(this.settings.libraryID) };
     if (response.status === 404) return [{ library, ...(Object.keys(response.headers).some(key => key.toLowerCase() === 'zotero-server-id') ? { colors: [] } : {}) }];
     const data: unknown = JSON.parse(response.text);
-    if (!isObject(data)) throw new Error('Zotero returned invalid tag color settings.');
-    return [{ library, colors: parseTagColors(data.value) }];
+    if (!isObject(data)) throw new Error('Zotero returned invalid Zotero descriptor tag color settings.');
+    return [{ library, colors: parseZoteroDescriptorTagColors(data.value) }];
   }
 
   private async addCitationKeys(items: ZoteroRecord[], progress: (message: string) => void): Promise<void> {

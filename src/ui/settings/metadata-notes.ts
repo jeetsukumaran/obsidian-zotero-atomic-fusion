@@ -15,11 +15,11 @@ import { propertyPreview } from './property-editor';
 import { propertyTable } from './property-table';
 import { noteRelationshipDefaultsGroup } from './note-relationships';
 
-type MetadataKind = 'tag' | 'collection';
+type MetadataKind = 'descriptor' | 'collection';
 
 export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): SettingDefinitionPage {
-  const key = kind === 'tag' ? 'tagNotes' : 'collectionNotes';
-  const label = kind === 'tag' ? 'Tag' : 'Collection';
+  const key = kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes';
+  const label = kind === 'descriptor' ? 'Descriptor' : 'Collection';
   const read = (): MetadataNoteSettings => ctx.owner.settings[key];
   const save = async (settings: MetadataNoteSettings, update = true): Promise<void> => {
     validateMetadataNoteSettings(settings, kind);
@@ -31,7 +31,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
   const plan = async (draft = read()): Promise<MetadataNotePlan> => {
     await ctx.previews.ensure(kind);
     const node = ctx.previews.metadataNode(kind);
-    if (!node) throw new Error(`No ${kind === 'tag' ? 'tags' : 'collections'} are available in the loaded library.`);
+    if (!node) throw new Error(`No ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'} are available in the loaded library.`);
     const cacheKey = JSON.stringify([draft, ctx.owner.settings.maxFilenameLength]);
     if (lastNode !== node || lastKey !== cacheKey || !lastPlan) {
       lastNode = node; lastKey = cacheKey;
@@ -87,7 +87,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
               fields.empty();
               if (field !== 'body' && draft[`${field}Expression`].mode === 'regex') {
                 const expression = draft[`${field}Expression`];
-                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'tag' ? 'tag.name (the raw Zotero tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
+                fields.createEl('p', { cls: 'setting-item-description', text: `Matches ${kind === 'descriptor' ? 'zoteroDescriptorTag.name (the raw Zotero descriptor tag name)' : 'collection.fullPathName (the full path, with / between parent names)'}. Only matched text is replaced; any unmatched prefix or suffix is kept. Replacement results are not evaluated as Liquid.` });
                 textField(fields, 'Regex pattern', expression.pattern, value => { expression.pattern = value; change(); }, 'JavaScript regular expression without / delimiters. Use ^ and $ to match the entire input.', 3);
                 textField(fields, 'Replacement', expression.replacement, value => { expression.replacement = value; change(); }, 'Use $1, $2, $<name>, $& or $$ for a literal $. Empty replacement removes the match.', 3);
                 textField(fields, 'Regex flags', expression.flags, value => { expression.flags = value; change(); }, 'For example, i ignores case; g replaces every match.');
@@ -117,12 +117,12 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       return binding.dispose;
     },
   });
-  return { type: 'page', name: `${label} notes`, desc: `Create Obsidian notes for Zotero ${kind === 'tag' ? 'tags' : 'collections'}.`, items: [
+  return { type: 'page', name: `${label} notes`, desc: `Create Obsidian notes for ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'}.`, items: [
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
     { type: 'group', heading: 'Filters', items: [
       ...filterRules(ctx, {
-        label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'tag' ? 'tag' : 'fullPathName', allowCustomFields: false,
+        label: `${label} note`, fields: METADATA_NOTE_FILTER_FIELDS[kind], defaultField: kind === 'descriptor' ? 'zoteroDescriptorTag' : 'fullPathName', allowCustomFields: false,
         read: () => read().filters, write: filters => save({ ...read(), filters }),
         validateRule: rule => { compileMetadataNoteFilters({ inclusions: { enabled: true, rules: [rule] }, exclusions: { enabled: false, rules: [] } }, kind); },
       }),
@@ -142,7 +142,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       { name: 'Note properties', render: setting => {
         setting.settingEl.addClass('zaf-property-table-setting');
         return propertyTable(ctx.owner.app, setting.controlEl.createDiv({ cls: 'zaf-settings-properties' }), { read: () => read().properties,
-          write: properties => save({ ...read(), properties }), label: `${label} note properties`, namespace: kind,
+          write: properties => save({ ...read(), properties }), label: `${label} note properties`, namespace: kind === 'descriptor' ? 'zoteroDescriptorTag' : kind,
           openTemplateFields: () => { void ctx.owner.openTemplateFields(); },
           preview: propertyPreview(ctx, kind, async () => {
             const note = await plan();

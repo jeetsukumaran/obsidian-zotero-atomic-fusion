@@ -38,10 +38,10 @@ it('projects a child pool without reading unrelated items and reuses snapshot ta
   const { catalog, settings, source } = itemFixture();
   const snapshot = { catalog, settings, source, references: projectReferences(catalog) }, index = workbenchIndexes(snapshot);
   expect(workbenchIndexes(snapshot)).toBe(index);
-  const tags = index.tagRecords(settings);
-  expect(index.tagRecords(settings)).toBe(tags);
-  const scoped = index.tagRecords(settings, new Set(['user-12345:PARENT01']));
-  for (const tag of scoped) expect(tag.availableRecords).toBe(tags.find(original => original.id === tag.id)!.records);
+  const zoteroDescriptorTags = index.zoteroDescriptorTagRecords(settings);
+  expect(index.zoteroDescriptorTagRecords(settings)).toBe(zoteroDescriptorTags);
+  const scoped = index.zoteroDescriptorTagRecords(settings, new Set(['user-12345:PARENT01']));
+  for (const zoteroDescriptorTag of scoped) expect(zoteroDescriptorTag.availableRecords).toBe(zoteroDescriptorTags.find(original => original.id === zoteroDescriptorTag.id)!.records);
   Object.defineProperty(index.items.get('user-12345:COMMENT2')!.data, 'itemType', { get() { throw new Error('Unrelated item was scanned'); } });
   const rows = await projectItemCatalog({ ...catalog }, 'comments', settings, new Templates(new MemoryVault()), snapshot.references,
     new Set(['user-12345:COMMENT1']), index);
@@ -55,7 +55,7 @@ it('applies empty-query scopes and pools without creating a search worker', asyn
   const search = new WorkbenchSearch(rows, references, vi.fn());
   expect((await search.run({ ...query, pool: [rows[0]!.id] })).matches).toEqual([rows[0]!.id]);
   expect((await search.run({ ...query, libraries: ['group-99:'] })).matches).toEqual([]);
-  expect((await search.run({ ...query, tagIDs: { rows: [], references: [] } })).matches).toEqual([]);
+  expect((await search.run({ ...query, zoteroDescriptorTagIDs: { rows: [], references: [] } })).matches).toEqual([]);
   expect(worker).not.toHaveBeenCalled(); search.dispose();
 });
 

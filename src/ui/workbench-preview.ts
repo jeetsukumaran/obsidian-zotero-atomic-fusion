@@ -9,20 +9,20 @@ import { attachmentAvailability } from '../workbench/attachments';
 import { contextID } from '../workbench/items';
 import type { WorkbenchRow } from '../workbench/model';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import type { TagRow } from '../workbench/tags';
+import type { ZoteroDescriptorTagRow } from '../workbench/zotero-descriptor-tags';
 import { RECORD_WORKBENCH_DEFINITIONS, type WorkbenchKind } from '../workbench/configuration';
 import type { AnnotationImages } from './annotation-images';
 import { colorSwatch } from './workbench-columns';
-import { renderTagText } from './tag-text';
+import { renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 import { isItemContext } from './item-workbench';
 
 type RenderField = (element: HTMLElement, name: string, value: string, embeddedImages?: ReadonlySet<string>) => void;
 
-function previewCard(container: HTMLElement, kind: string, title: string, tag = false): HTMLElement {
+function previewCard(container: HTMLElement, kind: string, title: string, zoteroDescriptorTag = false): HTMLElement {
   const card = container.createEl('section', { cls: 'zaf-preview-card', attr: { 'aria-label': `${kind} identity` } });
   card.createDiv({ cls: 'zaf-preview-kind', text: kind });
   const heading = card.createEl('h3', { cls: 'zaf-preview-title' });
-  if (tag) renderTagText(heading.createSpan({ cls: 'zaf-tag-preview-name' }), title);
+  if (zoteroDescriptorTag) renderZoteroDescriptorTagText(heading.createSpan({ cls: 'zaf-zotero-descriptor-tag-preview-name' }), title);
   else heading.setText(title);
   return card;
 }
@@ -43,8 +43,8 @@ function previewActions(parent: HTMLElement, label: string): HTMLElement {
 function action(parent: HTMLElement, title: string, run: () => void | Promise<void>, disabled = false): void {
   new ButtonComponent(parent).setButtonText(title).setDisabled(disabled).onClick(() => { void run(); });
 }
-function tags(parent: HTMLElement, text: string): void {
-  renderTagText(previewField(previewFields(parent), 'Tags', ''), text || '—');
+function zoteroDescriptorTags(parent: HTMLElement, text: string): void {
+  renderZoteroDescriptorTagText(previewField(previewFields(parent), 'Zotero descriptor tags', ''), text || '—');
 }
 function allFields(parent: HTMLElement, row: WorkbenchRow | undefined, render: RenderField): void {
   const details = parent.createEl('details', { cls: 'zaf-preview-section zaf-preview-all-fields' });
@@ -94,12 +94,12 @@ export function recordPreview(container: HTMLElement, context: NoteLinkContext, 
     const metadata = previewFields(previewSection(container, 'Annotation'));
     previewField(metadata, 'Page', page);
     previewField(metadata, 'Attachment ID', libraryKey({ type: context.zt.libraryType, id: context.zt.libraryID }, context.zt.attachmentKey));
-    tags(container, context.annotation.tagsCombined.string);
+    zoteroDescriptorTags(container, context.annotation.zoteroDescriptorTagsCombined.string);
     if (context.annotation.highlight) render(previewSection(container, 'Highlight').createEl('blockquote'), 'annotation.highlight', context.annotation.highlight);
     if (context.annotation.hasImage && images) previewSection(container, 'Image').append(images.render(context));
     if (context.annotation.comment) render(previewSection(container, 'Comment').createDiv({ cls: 'zaf-preview-comment' }), 'annotation.comment', context.annotation.comment);
   } else if (comment) {
-    tags(container, context.comment.tagsCombined.string);
+    zoteroDescriptorTags(container, context.comment.zoteroDescriptorTagsCombined.string);
     const content = previewSection(container, 'Note').createDiv();
     render(content, 'comment.note', context.comment.note);
     const exporter = new CommentExporter(new ObsidianStore(owner.app, owner.manifest), { ...snapshot.settings, importImages: true, missingImagePolicy: 'export' }, snapshot.catalog, snapshot.source);
@@ -116,21 +116,21 @@ export function recordPreview(container: HTMLElement, context: NoteLinkContext, 
     action(section, 'Open attachment', () => owner.itemOperations.openItems([context], snapshot));
     const annotations = snapshot.catalog.annotations.filter(item => libraryKey(item.raw.attachment.library, item.zt.attachmentKey) === contextID(context));
     action(related, `Annotations (${annotations.length})`, () => owner.openWorkbench({ pool: annotations.map(contextID) }, 'tab', 'annotations'), !annotations.length);
-    tags(container, context.attachment.tagsCombined.string);
+    zoteroDescriptorTags(container, context.attachment.zoteroDescriptorTagsCombined.string);
     if (context.attachment.note) render(previewSection(container, 'Attachment note').createDiv(), 'attachment.note', stringValue(context.attachment.note));
   } else {
     const metadata = previewFields(previewSection(container, 'Reference'));
     previewField(metadata, 'Date added', stringValue(context.reference.dateAdded));
     previewField(metadata, 'Annotations', String(row?.annotationCount ?? 0));
-    tags(container, context.reference.tags?.string || '');
+    zoteroDescriptorTags(container, context.reference.zoteroDescriptorTags?.string || '');
     if (context.reference.abstractNote) render(previewSection(container, 'Abstract').createDiv({ cls: 'zaf-preview-comment' }), 'reference.abstractNote', scalarText(context.reference.abstractNote));
   }
   allFields(container, row, render);
 }
 
-/** Tags use name and library identity, with navigation to all associated References. */
-export function tagPreview(container: HTMLElement, row: TagRow, owner: AtomicFusionPlugin, snapshot: WorkbenchSnapshot): void {
-  const card = previewCard(container, 'Tag', row.name, true);
+/** Zotero descriptor tags use name and library identity, with navigation to all associated References. */
+export function zoteroDescriptorTagPreview(container: HTMLElement, row: ZoteroDescriptorTagRow, owner: AtomicFusionPlugin, snapshot: WorkbenchSnapshot): void {
+  const card = previewCard(container, 'Zotero descriptor tag', row.name, true);
   const fields = previewFields(card);
   previewField(fields, 'Library', row.library);
   previewField(fields, 'Library ID', [...new Set(row.members.map(member => libraryKey(member.library, '').slice(0, -1)))].join(', '));
@@ -141,13 +141,13 @@ export function tagPreview(container: HTMLElement, row: TagRow, owner: AtomicFus
   action(previewActions(card, 'Zotero'), 'Open References in Zotero', () => owner.openZoteroTargets(references, 'references'), !references.length);
   action(previewActions(card, 'Obsidian'), 'Open citation notes', () => owner.referenceOperations.openCitationNotes(references), !references.length);
   action(previewActions(card, 'Workbenches'), 'Show Reference workbench', () => owner.openWorkbench({ pool: row.owners }, 'tab', 'references'), !references.length);
-  const counts = previewFields(previewSection(container, 'Tagged'));
+  const counts = previewFields(previewSection(container, 'Zotero descriptor tag assignments'));
   for (const kind of Object.keys(RECORD_WORKBENCH_DEFINITIONS) as WorkbenchKind[]) previewField(counts, RECORD_WORKBENCH_DEFINITIONS[kind].title, String(row.counts[kind]));
   if (row.members.length > 1 || row.members[0]?.name !== row.name) {
-    const members = previewSection(container, 'Zotero tags').createEl('ul', { cls: 'zaf-tag-preview-members' });
+    const members = previewSection(container, 'Zotero descriptor tags').createEl('ul', { cls: 'zaf-zotero-descriptor-tag-preview-members' });
     for (const member of row.members) {
       const item = members.createEl('li'); item.append(colorSwatch(member.color));
-      renderTagText(item.createSpan({ cls: 'zaf-tag-preview-name' }), member.name);
+      renderZoteroDescriptorTagText(item.createSpan({ cls: 'zaf-zotero-descriptor-tag-preview-name' }), member.name);
     }
   }
   if (references.length) {

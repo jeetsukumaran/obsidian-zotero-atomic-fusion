@@ -11,12 +11,12 @@ import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
 
 describe('default note layout', () => {
-  it.each(['citation', 'annotation', 'comment', 'tag', 'collection'] as const)('starts default %s aliases with the exact title property', async kind => {
+  it.each(['citation', 'annotation', 'comment', 'descriptor', 'collection'] as const)('starts default %s aliases with the exact title property', async kind => {
     const input = itemFixture(), vault = new MemoryVault();
     input.records[0]!.data.title = 'A title: "quoted", with commas\nand another line';
     input.settings.headingTemplate = 'Annotation: "quoted", with commas';
     input.settings.commentTitleTemplate = 'Comment: "quoted", with commas';
-    input.settings.tagNotes.titleTemplate = 'Tag: "quoted", with commas';
+    input.settings.descriptorNotes.titleTemplate = 'Descriptor: "quoted", with commas';
     input.settings.collectionNotes.titleTemplate = 'Collection: "quoted", with commas';
     input.settings.noteRelationships.forEach(row => { row.forwardLink = false; row.createDestination = false; row.backlink = false; });
     const catalog = buildCatalog(input.records, input.collections, input.settings);
@@ -25,7 +25,7 @@ describe('default note layout', () => {
       citation: { kind: 'citation', context: catalog.references[0]! },
       annotation: { kind: 'annotation', context: catalog.annotations[0]! },
       comment: { kind: 'comment', context: projectItemContexts(catalog, input.settings).comments[0]! },
-      tag: { kind: 'tag', id: metadata.tags[0]!.id },
+      descriptor: { kind: 'descriptor', id: metadata.descriptors[0]!.id },
       collection: { kind: 'collection', id: metadata.collections[0]!.id },
     };
     const result = await new NoteOperations(vault, input.settings, catalog, { source: input.source, loadAssets: async () => [] }).execute([roots[kind]]);

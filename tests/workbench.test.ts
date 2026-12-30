@@ -34,16 +34,6 @@ describe('workbench query and selection', () => {
     const malformed = JSON.parse('{"annotationWorkbenchColumns":[{"name":"Custom","template":"text","widthPreference":"huge","wrap":"true"}]}');
     expect(loadSettings(malformed).annotationWorkbenchColumns[0]).toEqual({ name: 'Custom', template: 'text', widthPreference: 'default', wrap: false });
   });
-  it('renames only the former built-in Tags column while preserving presentation', () => {
-    const columns: WorkbenchColumn[] = [{ name: 'Keywords', template: '{{ annotation.tagsCombined.string }}', widthPreference: 'default' as const, wrap: false }];
-    const tags: WorkbenchColumn = columns[0]!;
-    tags.name = 'Tags'; tags.template = '{{ annotation.tagsCombined.string }}'; delete tags.content; tags.widthPreference = 'long'; tags.wrap = true;
-    const custom = { name: 'Tags', template: '{{ annotation.tags.string }}', widthPreference: 'short' as const, wrap: false };
-    columns.push(custom);
-    const loaded = loadSettings({ annotationWorkbenchColumns: columns }).annotationWorkbenchColumns;
-    expect(loaded[0]).toEqual({ ...tags, name: 'Keywords', template: '{{ annotation.tagsCombined.list }}', content: 'list' });
-    expect(loaded.at(-1)).toEqual(custom);
-  });
   it('defaults new and migrated settings to no grouping, preserving an explicit preference', () => {
     expect(defaultSettings().annotationWorkbenchDefaultGroup).toBe('none');
     expect(loadSettings({ annotationsBase: 'existing' }).annotationWorkbenchDefaultGroup).toBe('none');
@@ -227,7 +217,7 @@ describe('reviewed annotation writes', () => {
     await expect(review).rejects.toThrow('Details: net::ERR_EMPTY_RESPONSE');
     expect(calls).toEqual(['GET http://127.0.0.1:23119/api/']);
   });
-  it('accepts equivalent database/API tag representations without ignoring tag changes', async () => {
+  it('accepts equivalent database/API tag representations without ignoring Zotero descriptor tag changes', async () => {
     const api = localAPI(); api.contexts[0]!.raw.annotation.data.tags = [{ type: 0, tag: 'theory' }];
     await expect(api.writer.review([api.contexts[0]!], { kind: 'delete' })).resolves.toHaveProperty('items.length', 1);
     api.contexts[0]!.raw.annotation.data.tags = [{ type: 1, tag: 'theory' }];
@@ -247,7 +237,7 @@ describe('reviewed annotation writes', () => {
   });
   it('preserves unrelated tags, keeps local versions separate from database versions, and reuses remembered authorization', async () => {
     const api = localAPI(); api.contexts[0]!.raw.annotation.version = 999;
-    const review = await api.writer.review(api.contexts, { kind: 'add-tags', tags: ['new', 'theory'] });
+    const review = await api.writer.review(api.contexts, { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new', 'theory'] });
     expect(api.calls.every(call => !isWriteCall(call))).toBe(true);
     const results = await api.writer.apply(review, () => {});
     expect(results.map(result => result.status)).toEqual(['changed', 'changed']);
@@ -274,8 +264,8 @@ describe('reviewed annotation writes', () => {
   });
   it('removes only requested annotation tags and deletes only the reviewed annotation', async () => {
     const api = localAPI();
-    const tags = await api.writer.review([api.contexts[0]!], { kind: 'remove-tags', tags: ['theory'] });
-    await api.writer.apply(tags, () => {}); expect(api.records[2]!.data.tags).toEqual([]);
+    const zoteroDescriptorTags = await api.writer.review([api.contexts[0]!], { kind: 'remove-zotero-descriptor-tags', zoteroDescriptorTags: ['theory'] });
+    await api.writer.apply(zoteroDescriptorTags, () => {}); expect(api.records[2]!.data.tags).toEqual([]);
     const deletion = await api.writer.review([api.contexts[1]!], { kind: 'delete' });
     await api.writer.apply(deletion, () => {});
     expect(api.records.map(record => record.key)).toEqual(['PARENT01', 'ATTACH01', 'ANNOT001']);
@@ -315,7 +305,7 @@ describe('selection documents', () => {
       const vault = new MemoryVault(), settings = defaultSettings(), contexts = fixture().catalog.annotations;
       const exporter = new AnnotationExporter(vault, settings, async () => []);
       const options = { title: 'Selected', base: join(directory, 'nested'), filename: '{{literal}}.html', format: 'html' as const, destination: 'file' as const,
-        formatting: { ...defaultFormatting(), includeComments: false, includeTags: false, includeReference: false, fontSize: 22 } };
+        formatting: { ...defaultFormatting(), includeComments: false, includeZoteroDescriptorTags: false, includeReference: false, fontSize: 22 } };
       const result = await exportDocument(vault, exporter, settings, contexts, options, async () => new Uint8Array());
       expect(result.path).toBe(join(directory, 'nested', '{{literal}}.html'));
       const html = await readFile(result.path, 'utf8');

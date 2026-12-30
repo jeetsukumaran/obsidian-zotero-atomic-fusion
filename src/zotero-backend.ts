@@ -120,7 +120,7 @@ export class ZoteroBackend {
       }),
       queryContent: items => read(() => reader.queryContent(items)),
       attachmentFileURL: item => read(() => reader.attachmentFileURL(item), method === 'http'),
-      loadTagLibraries: () => read(async () => reader instanceof ZoteroDatabase ? (await reader.loadCatalog()).tagLibraries ?? [] : reader.loadTagLibraries()),
+      loadZoteroDescriptorTagLibraries: () => read(async () => reader instanceof ZoteroDatabase ? (await reader.loadCatalog()).zoteroDescriptorTagLibraries ?? [] : reader.loadZoteroDescriptorTagLibraries()),
     };
   }
 

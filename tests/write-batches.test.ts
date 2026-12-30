@@ -1,17 +1,17 @@
-import { LibraryTagWriter } from '../src/workbench/library-tags';
+import { LibraryZoteroDescriptorTagWriter } from '../src/workbench/library-zotero-descriptor-tags';
 import * as batches from '../src/workbench/write-batches';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZoteroRecord } from '../src/types';
 import type { HttpRequest } from '../src/zotero';
 import { AnnotationWriter, RecordWriter } from '../src/workbench/writes';
-import { taggedItems, replaceRecordTags, type TaggedItem } from '../src/workbench/tag-replacement';
+import { taggedItems, replaceRecordZoteroDescriptorTags, type ZoteroDescriptorTaggedItem } from '../src/workbench/zotero-descriptor-tag-replacement';
 import { ZoteroWriteClient } from '../src/workbench/write-client';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { fixture } from './fixtures';
 import { isWriteCall, writeAPI } from './write-api-fixture';
 
-const operation = (items: TaggedItem[], before = 'old', after = 'new') => ({ kind: 'edit-records' as const, fieldsByType: {},
-  patches: Object.fromEntries(items.map(item => [item.zt.stableID, { tags: replaceRecordTags(item.record, [{ before, after }]) }])) });
+const operation = (items: ZoteroDescriptorTaggedItem[], before = 'old', after = 'new') => ({ kind: 'edit-records' as const, fieldsByType: {},
+  patches: Object.fromEntries(items.map(item => [item.zt.stableID, { tags: replaceRecordZoteroDescriptorTags(item.record, [{ before, after }]) }])) });
 const response = (status: number, text = '{}', headers: Record<string, string> = {}) => ({ status, text, headers: { 'Zotero-Server-ID': 'batch-test', ...headers } });
 function setup(count: number, remember = true, interval = 0) {
   const records: ZoteroRecord[] = Array.from({ length: count }, (_, i) => ({ key: `R${String(i).padStart(7, '0')}`, version: 1,
@@ -93,10 +93,10 @@ describe('shared Zotero batch writes', () => {
   it('shares grants and write spacing between different workbench writers', async () => {
     const { records, catalog } = fixture(), api = writeAPI(records, 'batch-test');
     const client = new ZoteroWriteClient('http://localhost:23119', api.request, () => 25);
-    const tags = new RecordWriter(client), annotations = new AnnotationWriter(client);
-    const first = await tags.review(taggedItems(structuredClone(records)), operation(taggedItems(records), 'islands', 'island'));
-    await tags.apply(first, () => {});
-    const second = await annotations.review(catalog.annotations, { kind: 'add-tags', tags: ['new'] });
+    const zoteroDescriptorTags = new RecordWriter(client), annotations = new AnnotationWriter(client);
+    const first = await zoteroDescriptorTags.review(taggedItems(structuredClone(records)), operation(taggedItems(records), 'islands', 'island'));
+    await zoteroDescriptorTags.apply(first, () => {});
+    const second = await annotations.review(catalog.annotations, { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new'] });
     const pending = annotations.apply(second, () => {});
     await vi.advanceTimersByTimeAsync(0); expect(api.calls.filter(isWriteCall)).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(25_000); await pending;
@@ -107,17 +107,17 @@ describe('shared Zotero batch writes', () => {
     const execute = vi.spyOn(batches, 'executeWriteBatches');
     const api = setup(52, false, 25);
     api.records[51]!.data.tags = [{ tag: 'separate' }];
-    const tags = new LibraryTagWriter(api.client);
-    const tagReview = await tags.review([{ tag: { name: 'old', library: api.records[0]!.library! }, kind: 'rename', name: 'new' }]);
+    const zoteroDescriptorTags = new LibraryZoteroDescriptorTagWriter(api.client);
+    const zoteroDescriptorTagReview = await zoteroDescriptorTags.review([{ zoteroDescriptorTag: { name: 'old', library: api.records[0]!.library! }, kind: 'rename', name: 'new' }]);
     const last = api.items().slice(-1);
     const recordReview = await api.writer.review(last, operation(last, 'separate', 'edited'));
-    const tagWrite = tags.apply(tagReview), recordWrite = api.writer.apply(recordReview, () => {});
+    const zoteroDescriptorTagWrite = zoteroDescriptorTags.apply(zoteroDescriptorTagReview), recordWrite = api.writer.apply(recordReview, () => {});
     await vi.advanceTimersByTimeAsync(0);
     expect(api.calls.filter(isWriteCall)).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(25_000);
     expect(api.calls.filter(isWriteCall)).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(25_000);
-    expect((await tagWrite).every(result => result.status === 'changed')).toBe(true);
+    expect((await zoteroDescriptorTagWrite).every(result => result.status === 'changed')).toBe(true);
     expect((await recordWrite).map(result => result.status)).toEqual(['changed']);
     expect(execute).toHaveBeenCalledTimes(2);
     expect(api.calls.filter(isWriteCall).map(call => JSON.parse(call.options!.body!).length)).toEqual([50, 1, 1]);

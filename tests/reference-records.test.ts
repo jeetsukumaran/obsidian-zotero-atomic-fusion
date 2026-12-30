@@ -96,7 +96,7 @@ describe('top-level references', () => {
     expect(note.matches).toEqual(['user-12345:NOTE0001']);
     expect(note.referencesWithoutAnnotations).toEqual(['user-12345:NOTE0001']);
     expect(annotationRows.every(row => row.reference.id === 'user-12345:ATTACH01')).toBe(true);
-    expect(catalog.annotations[0]!.reference.tags?.list).toEqual(['standalone']);
+    expect(catalog.annotations[0]!.reference.zoteroDescriptorTags?.list).toEqual(['standalone']);
     expect(catalog.annotations[0]!.collections.map(collection => collection.key)).toEqual(['COLLECT2']);
   });
 });
@@ -156,7 +156,7 @@ describe('citation notes for every reference', () => {
 
   it('keeps the current column configuration and validates image presentation', () => {
     const settings = defaultSettings();
-    expect(settings.annotationWorkbenchColumns.map(column => column.name)).toEqual(['Reference', 'Annotation', 'Annotation tags', 'Reference tags', 'Created', 'Modified', 'Order']);
+    expect(settings.annotationWorkbenchColumns.map(column => column.name)).toEqual(['Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
     const column = { ...settings.annotationWorkbenchColumns[1]!, name: 'My annotation', imageSize: 160, wrap: true };
     expect(loadSettings({ annotationWorkbenchColumns: [column] }).annotationWorkbenchColumns).toEqual([column]);
     expect(loadSettings({ annotationWorkbenchColumns: [{ ...column, imageSize: -1 }] }).annotationWorkbenchColumns[0]!.imageSize).toBe(96);

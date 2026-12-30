@@ -9,7 +9,7 @@ export function propertyTable(app: App, container: HTMLElement, options: {
   write: (properties: NotePropertyRule[]) => Promise<void>;
   label: string;
   openTemplateFields: () => void;
-  namespace?: 'tag' | 'collection';
+  namespace?: 'zoteroDescriptorTag' | 'collection';
   preview?: PropertyPreview;
   defaults?: () => NotePropertyRule[];
 }): () => void {

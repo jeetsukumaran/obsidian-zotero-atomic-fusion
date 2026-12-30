@@ -49,22 +49,7 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
     checks.push('First opening of references leaves annotation rows unprepared and reads no citation fields through table rendering or status counts.');
   }
   await page.evaluate(() => { window.__referenceSmokeLeaf = window.app.workspace.getMostRecentLeaf(); });
-  await expect(workbench.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['', 'Flag', 'Key', 'Authors', 'Year', 'Title', 'Tags', 'Date added', 'Date modified']);
-  await page.evaluate(async () => {
-    const view = window.__referenceSmokeLeaf.view, state = view.getState();
-    state.referenceWorkbenchColumnsVersion = 2;
-    await view.setState({ ...state, rules: [{ field: 'column.Keywords', mode: 'contains', value: 'islands', negate: false }] }, { history: false });
-  });
-  await expect(status).toContainText('1 filtered');
-  expect(await page.evaluate(() => window.__referenceSmokeLeaf.view.getState())).toMatchObject({
-    referenceWorkbenchColumnsVersion: 3, rules: [{ field: 'column.Tags', mode: 'contains', value: 'islands', negate: false }],
-  });
-  await page.evaluate(async () => {
-    const view = window.__referenceSmokeLeaf.view;
-    await view.setState({ ...view.getState(), rules: [] }, { history: false });
-  });
-  await expect(status).toContainText('2 filtered');
-  checks.push('Saved reference filters using the former Keywords column migrate to Tags and retain their matches.');
+  await expect(workbench.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['', 'Flag', 'Key', 'Authors', 'Year', 'Title', 'Zotero descriptor tags', 'Date added', 'Date modified']);
   await expect(workbench.getByLabel('Group annotations')).toBeHidden();
   await expect(workbench.getByRole('button', { name: 'Groups…', exact: true })).toBeHidden();
   await expect(workbench.locator('.tabulator-row')).toHaveCount(2);
@@ -204,8 +189,8 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Sources/Notes/') && file.name.startsWith('@')).length)).toBe(2);
   checks.push('Opening missing citation notes prompts for creation and preserves existing bodies; explicit generation creates missing notes and regenerates existing notes without another save prompt.');
 
-  await action('Edit tags…', 'Zotero');
-  await modal.getByLabel('New tag name').fill('reviewed-reference');
+  await action('Edit Zotero descriptor tags…', 'Zotero');
+  await modal.getByLabel('New Zotero descriptor tag name').fill('reviewed-reference');
   await modal.getByRole('button', { name: 'Create and assign', exact: true }).click();
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
   await expect(modal.getByRole('button', { name: 'Apply changes', exact: true })).toBeEnabled();
@@ -217,14 +202,14 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
   await expect(status).toContainText('2 filtered');
   expect(mutations.filter(mutation => mutation.method === 'POST').map(mutation => mutation.key).sort()).toEqual(['NOANNOT1', 'PARENT01']);
   expect(records.find(record => record.key === 'ANNOT001').data.tags).toEqual([{ tag: 'theory' }]);
-  await action('Edit tags…', 'Zotero');
-  await modal.getByRole('list', { name: 'Assigned tag list', exact: true }).getByRole('button', { name: 'reviewed-reference', exact: true }).dblclick();
+  await action('Edit Zotero descriptor tags…', 'Zotero');
+  await modal.getByRole('list', { name: 'Assigned Zotero descriptor tag list', exact: true }).getByRole('button', { name: 'reviewed-reference', exact: true }).dblclick();
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
   await modal.getByRole('button', { name: 'Apply changes', exact: true }).click();
   await expect(modal).toContainText('2 changed');
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(status).toContainText('2 filtered');
-  checks.push('Zotero tag review and results apply additions/removals to reference records and preserve annotation tags.');
+  checks.push('Zotero descriptor tag review and results apply additions/removals to reference records and preserve annotation Zotero descriptor tags.');
   await verifyReferenceTitles({ page, pluginID, artifacts, checks, records, mutations });
 
   await search.fill('lewis'); await expect(status).toContainText('1 filtered');

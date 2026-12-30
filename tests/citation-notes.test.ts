@@ -105,7 +105,7 @@ describe('citation notes', () => {
     settings.citationNoteBodySource = 'file'; settings.citationNoteBodyTemplatePath = 'Templates/body.md';
     vault.files.set('Templates/title.md', '{{ reference.citationKey | upcase }}');
     vault.files.set('Templates/filename.md', '/References/{{ citationNote.title }}');
-    vault.files.set('Templates/body.md', '{{ citationNote.title }}\n{{ citationNote.vaultNotePath }}\n{{ reference.tags.string }}\n{{ annotation.key }}');
+    vault.files.set('Templates/body.md', '{{ citationNote.title }}\n{{ citationNote.vaultNotePath }}\n{{ reference.zoteroDescriptorTags.string }}\n{{ annotation.key }}');
     const captured = contexts();
     settings.headingTemplate = '{{ missing | nonexistent_filter }}'; settings.blockIDTemplate = 'invalid ^';
     const before = JSON.stringify(captured);

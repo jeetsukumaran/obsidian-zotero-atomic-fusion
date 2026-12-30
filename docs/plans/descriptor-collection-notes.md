@@ -1,21 +1,21 @@
-# First-class Tag and Collection notes
+# First-class Descriptor and Collection notes
 
 This design replaces shared link profiles. The owner approved implementation
 after reviewing the relationship table, three independent controls, no recursive
-creation and the `reference-tag-notes` and
+creation and the `reference-descriptor-notes` and
 `reference-collection-notes` property names.
 
 ## Scope and settled behavior
 
-- The top-level Metadata settings group contains exactly three pages: Tag notes,
+- The top-level Metadata settings group contains exactly three pages: Descriptor notes,
   Collection notes, and Relationship link property names. They appear after the
   Notes group, which retains Citation, Comment, Annotation, Compilation, and
-  Images and attachments settings. Tag and Collection templates independently
+  Images and attachments settings. Descriptor and Collection templates independently
   define their folder, filename, title, body, and properties.
 - Metadata settings follow Filters, Destination, Content, Properties, and Links
   and related notes.
 - Base directory, filename, and title each select Template or Regular expression
-  independently. Regex mode uses the raw tag name or full collection path and
+  independently. Regex mode uses the raw Zotero descriptor tag name or full collection path and
   retains unmatched input. Replacements support JavaScript captures and remain
   literal text. Each editor retains inactive values and resets only its own
   field.
@@ -24,10 +24,10 @@ creation and the `reference-tag-notes` and
   refreshes the choices. Missing records, failed loads, and mapping exclusions
   produce an explanatory state. Previews never substitute built-in records or
   create notes or copy assets.
-- Tag and Collection note filters use the same text/regex predicates as
+- Descriptor and Collection note filters use the same text/regex predicates as
   Global filters. Inclusion and exclusion sets are independently enabled: any
   inclusion match admits a name, then any exclusion match rejects it; empty
-  inclusions allow all. Filters leave workbench records intact. Tags expose their raw name;
+  inclusions allow all. Filters leave workbench records intact. Zotero descriptor tags expose their raw name;
   Collections expose name, full path, and key.
 - Each of the six note types has a Links and related notes settings group with
   independent forward-link creation/update, missing-destination creation, and
@@ -40,11 +40,11 @@ creation and the `reference-tag-notes` and
   operation draft. They do not save operation choices as new defaults.
 - Explicit roots expand once. Existing scheduled endpoints can be cross-linked;
   writing a backlink never schedules another note. Disabling Citation creation
-  for an Annotation operation cannot be bypassed by its Tag destination.
-- Tag and Collection names are resolved from their own records. Their note
+  for an Annotation operation cannot be bypassed by its Descriptor destination.
+- Descriptor and Collection names are resolved from their own records. Their note
   templates expose explicit member lists rather than an arbitrary Reference.
-  Relationship templates retain the concrete record and original `tag.name`.
-- Several raw tags may resolve to one path. Titles and bodies must agree;
+  Relationship templates retain the concrete record and original `zoteroDescriptorTag.name`.
+- Several raw Zotero descriptor tags may resolve to one path. Titles and bodies must agree;
   conflicting output is reported before writes. Appendable properties and
   independent backlink labels can combine.
 - Existing dependent bodies remain intact. Configured properties and enabled
@@ -58,7 +58,7 @@ creation and the `reference-tag-notes` and
 
 ## Responsible code
 
-`MetadataNotes` in `src/metadata-notes.ts` resolves Tag and Collection identities,
+`MetadataNotes` in `src/metadata-notes.ts` resolves Descriptor and Collection identities,
 members, templates, shared-path conflicts, and metadata-note
 writes. `metadata-note-settings.ts` supplies and validates their settings.
 `MetadataNotes.plan` renders each field through its selected expression mode
@@ -89,8 +89,8 @@ Obsidian vaults and synthetic Zotero libraries, including metadata-note
 settings/actions, general settings, Reference generation, and Child-note and
 compilation workbench actions. Inspect screenshots and actual generated files.
 
-Regressions must exercise Annotation → Tag with Citation disabled, reverse
-Tag → Citation creation, all independent switches, existing body preservation,
+Regressions must exercise Annotation → Descriptor with Citation disabled, reverse
+Descriptor → Citation creation, all independent switches, existing body preservation,
 same-target conflicts, literal replacement values, stable library identity,
 operation overrides, manual links, and compilation contexts.
 UI checks use the real settings and generation dialogs and inspect actual

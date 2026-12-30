@@ -20,28 +20,28 @@ function classifier(settings: Settings) {
   const data = fixture(settings);
   data.records[0]!.data.tags = [{ tag: '~Concept > islands : supports' }, { tag: '~Concept > islands : contradicts' }];
   const catalog = buildCatalog(data.records, data.collections, settings);
-  return buildMetadataNodes(catalog, settings).tags.filter(node => node.name.startsWith('~'));
+  return buildMetadataNodes(catalog, settings).descriptors.filter(node => node.name.startsWith('~'));
 }
 
 function classifierSettings() {
-  const settings = defaultMetadataNoteSettings('tag');
+  const settings = defaultMetadataNoteSettings('descriptor');
   settings.baseDirectory = 'Classifiers';
-  settings.filenameTemplate = "{{ tag.name | split: ' > ' | first | remove: '~' }}/{{ tag.name | split: ' > ' | last | split: ' : ' | first }}";
-  settings.titleTemplate = "{{ tag.name | split: ' > ' | last | split: ' : ' | first }}";
+  settings.filenameTemplate = "{{ zoteroDescriptorTag.name | split: ' > ' | first | remove: '~' }}/{{ zoteroDescriptorTag.name | split: ' > ' | last | split: ' : ' | first }}";
+  settings.titleTemplate = "{{ zoteroDescriptorTag.name | split: ' > ' | last | split: ' : ' | first }}";
   return settings;
 }
 
 describe('first-class metadata notes', () => {
-  it.each(['tag', 'collection'] as const)('identifies a failing related %s filename expression during citation generation', async kind => {
+  it.each(['descriptor', 'collection'] as const)('identifies a failing related %s filename expression during citation generation', async kind => {
     const state = setup();
-    const options = state.settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
+    const options = state.settings[kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'];
     options.filenameExpression = { mode: 'regex', pattern: '.*', replacement: 'invalid/', flags: '' };
     state.settings.noteRelationships = defaultNoteRelationships().map(row => ({ ...row,
       forwardLink: false, backlink: false, createDestination: row.origin === 'citation' && row.destination === kind }));
     const result = await new NoteOperations(state.vault, state.settings, state.catalog)
       .execute([{ kind: 'citation', context: state.catalog.references[0]! }]);
     const error = result.errors.join('\n');
-    expect(error).toContain(kind === 'tag' ? 'Tag note "islands"' : 'Collection note "Island biogeography"');
+    expect(error).toContain(kind === 'descriptor' ? 'Descriptor note "islands"' : 'Collection note "Island biogeography"');
     expect(error).toContain('path:');
     expect(error).toContain('Rendered path: "invalid/"');
     expect(error).toContain(`base directory: "${options.baseDirectory}"`);
@@ -50,32 +50,37 @@ describe('first-class metadata notes', () => {
 
   it('loads independent note defaults and only current settings fields', () => {
     const defaults = defaultSettings();
-    expect(defaults.tagNotes).not.toBe(defaults.collectionNotes);
-    expect(defaults.tagNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
-    expect(defaults.tagNotes.filters).not.toBe(defaults.collectionNotes.filters);
-    const loaded = loadSettings({ tagNotes: { ...defaultMetadataNoteSettings('tag'), baseDirectory: 'Topics' } });
-    expect(loaded.tagNotes.baseDirectory).toBe('Topics');
+    expect(defaults.descriptorNotes).not.toBe(defaults.collectionNotes);
+    expect(defaults.descriptorNotes.baseDirectory).toBe('Sources/Descriptors');
+    expect(defaults.descriptorNotes.filenameTemplate).toContain('zoteroDescriptorTag.name');
+    expect(defaults).not.toHaveProperty('tagNotes');
+    expect(defaults.globalFilters).not.toHaveProperty('tags');
+    expect(defaults.noteRelationships.some(row => row.destination === 'descriptor' && row.forwardProperty === 'reference-descriptor-notes')).toBe(true);
+    expect(defaults.descriptorNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
+    expect(defaults.descriptorNotes.filters).not.toBe(defaults.collectionNotes.filters);
+    const loaded = loadSettings({ descriptorNotes: { ...defaultMetadataNoteSettings('descriptor'), baseDirectory: 'Topics' } });
+    expect(loaded.descriptorNotes.baseDirectory).toBe('Topics');
     expect(loaded.collectionNotes.baseDirectory).toBe('Sources/Collections');
   });
 
   it('applies Tag mapping inclusion OR, exclusion priority, regex flags, and disabled sets to raw names', async () => {
-    const state = setup(), nodes = buildMetadataNodes(state.catalog, state.settings).tags;
+    const state = setup(), nodes = buildMetadataNodes(state.catalog, state.settings).descriptors;
     const islands = nodes.find(node => node.name === 'islands')!, theory = nodes.find(node => node.name === 'theory')!;
-    state.settings.tagNotes.titleTemplate = 'Rendered title';
-    const filters = state.settings.tagNotes.filters;
-    filters.inclusions.rules = [{ field: 'tag', predicate: 'equals', value: '/ISLANDS/gi' }, { field: 'tag', predicate: 'equals', value: 'theory' }];
-    filters.exclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/THEORY/i' }];
+    state.settings.descriptorNotes.titleTemplate = 'Rendered title';
+    const filters = state.settings.descriptorNotes.filters;
+    filters.inclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: '/ISLANDS/gi' }, { field: 'zoteroDescriptorTag', predicate: 'equals', value: 'theory' }];
+    filters.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'contains', value: '/THEORY/i' }];
     expect(await state.notes.plan(islands)).toMatchObject({ title: 'Rendered title' });
     expect(await state.notes.plan(islands)).toBeDefined();
     expect(await state.notes.plan(theory)).toBeUndefined();
     filters.exclusions.enabled = false;
     expect(await state.notes.plan(theory)).toBeDefined();
-    filters.inclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'unmatched' }];
+    filters.inclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: 'unmatched' }];
     expect(await state.notes.plan(islands)).toBeUndefined();
     filters.inclusions.rules = [];
     expect(await state.notes.plan(islands)).toBeDefined();
     filters.inclusions.enabled = false;
-    filters.inclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/[/' }];
+    filters.inclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'contains', value: '/[/' }];
     expect(await state.notes.plan(theory)).toBeDefined();
     expect(state.vault.writes).toBe(0);
   });
@@ -95,11 +100,11 @@ describe('first-class metadata notes', () => {
     expect(await state.notes.plan(child)).toBeDefined();
   });
 
-  it.each(['tag', 'collection'] as const)('filters explicit %s roots and relationship destinations without removing catalog records', async kind => {
+  it.each(['descriptor', 'collection'] as const)('filters explicit %s roots and relationship destinations without removing catalog records', async kind => {
     const state = setup(), index = buildMetadataNodes(state.catalog, state.settings);
-    const node = kind === 'tag' ? index.tags.find(node => node.name === 'islands')! : index.collections.find(node => node.key === 'COLLECT2')!;
-    const settings = state.settings[kind === 'tag' ? 'tagNotes' : 'collectionNotes'];
-    settings.filters.exclusions.rules = [{ field: kind === 'tag' ? 'tag' : 'name', predicate: 'is-not-empty', value: '' }];
+    const node = kind === 'descriptor' ? index.descriptors.find(node => node.name === 'islands')! : index.collections.find(node => node.key === 'COLLECT2')!;
+    const settings = state.settings[kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'];
+    settings.filters.exclusions.rules = [{ field: kind === 'descriptor' ? 'zoteroDescriptorTag' : 'name', predicate: 'is-not-empty', value: '' }];
     settings.bodySource = 'file'; settings.bodyTemplatePath = 'Missing excluded template.md';
     state.settings.noteRelationships = defaultNoteRelationships().map(row => {
       const enabled = row.origin === 'citation' && row.destination === kind;
@@ -112,20 +117,20 @@ describe('first-class metadata notes', () => {
     expect(dependent.errors).toEqual([]);
     expect(dependent.notes.map(note => note.kind)).toEqual(['citation']);
     expect(parseNote(await state.vault.read(dependent.notes[0]!.path)).document.toJS())
-      .not.toHaveProperty(kind === 'tag' ? 'reference-tag-notes' : 'reference-collection-notes');
+      .not.toHaveProperty(kind === 'descriptor' ? 'reference-descriptor-notes' : 'reference-collection-notes');
     expect(buildMetadataNodes(state.catalog, state.settings)).toEqual(index);
   });
 
   it('validates active mapping rules with the global matcher and rejects unsupported fields', () => {
-    const settings = defaultMetadataNoteSettings('tag');
-    settings.filters.inclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/[/' }];
-    expect(() => validateMetadataNoteSettings(settings, 'tag')).toThrow('Invalid filter regex');
+    const settings = defaultMetadataNoteSettings('descriptor');
+    settings.filters.inclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'contains', value: '/[/' }];
+    expect(() => validateMetadataNoteSettings(settings, 'descriptor')).toThrow('Invalid filter regex');
     settings.filters.inclusions.rules = [{ field: 'type', predicate: 'equals', value: '1' }];
-    expect(() => validateMetadataNoteSettings(settings, 'tag')).toThrow('Tag note filters use tag');
+    expect(() => validateMetadataNoteSettings(settings, 'descriptor')).toThrow('Descriptor note filters use zoteroDescriptorTag');
     expect(() => loadSettings({ collectionNotes: { ...defaultMetadataNoteSettings('collection'), filters: settings.filters } }))
       .toThrow('Collection note filters use name, fullPathName, key');
     settings.filters.inclusions.enabled = false;
-    expect(() => validateMetadataNoteSettings(settings, 'tag')).not.toThrow();
+    expect(() => validateMetadataNoteSettings(settings, 'descriptor')).not.toThrow();
   });
 
   it('uses exact tag strings and stable local library identities', () => {
@@ -133,19 +138,19 @@ describe('first-class metadata notes', () => {
     state.records[0]!.data.tags = [{ tag: ' islands ' }, { tag: 'islands' }];
     state.records.forEach((record, index) => { record.local = { itemID: index, libraryID: 7, libraryIdentity: 'local-library-stable' }; });
     const before = buildMetadataNodes(buildCatalog(state.records, state.collections, state.settings), state.settings);
-    expect(before.tags.filter(tag => tag.name.includes('islands')).map(tag => tag.id)).toEqual([
-      'tag:["local-library-stable"," islands "]', 'tag:["local-library-stable","islands"]',
+    expect(before.descriptors.filter(zoteroDescriptorTag => zoteroDescriptorTag.name.includes('islands')).map(zoteroDescriptorTag => zoteroDescriptorTag.id)).toEqual([
+      'descriptor:["local-library-stable"," islands "]', 'descriptor:["local-library-stable","islands"]',
     ]);
     const changed = structuredClone(state.records);
     changed.forEach(record => { record.library!.id = 999; });
     const after = buildMetadataNodes(buildCatalog(changed, [], state.settings), state.settings);
-    expect(after.tags.map(tag => tag.id)).toEqual(before.tags.map(tag => tag.id));
+    expect(after.descriptors.map(zoteroDescriptorTag => zoteroDescriptorTag.id)).toEqual(before.descriptors.map(zoteroDescriptorTag => zoteroDescriptorTag.id));
     expect(before.collections[0]!.libraryIdentity).toBe('local-library-stable');
   });
 
   it('exposes direct assignments and explicit lists without an arbitrary Reference scalar', () => {
     const state = setup(), index = buildMetadataNodes(state.catalog, state.settings);
-    const theory = index.tags.find(tag => tag.name === 'theory')!;
+    const theory = index.descriptors.find(zoteroDescriptorTag => zoteroDescriptorTag.name === 'theory')!;
     expect(theory.memberIDs.references).toEqual([]);
     expect(theory.memberIDs.annotations).toEqual([libraryKey(state.records[2]!.library, 'ANNOT001')]);
     expect(theory.ownerIDs).toEqual([libraryKey(state.records[0]!.library, 'PARENT01')]);
@@ -155,11 +160,11 @@ describe('first-class metadata notes', () => {
   });
 
   it('maps classifier tags to one path while preserving each raw tag', async () => {
-    const state = setup(); state.settings.tagNotes = classifierSettings();
-    state.settings.tagNotes.properties.push({ name: 'predicates', type: 'list', template: "{{ tag.name | split: ' : ' | last }}", ifExists: 'append' });
+    const state = setup(); state.settings.descriptorNotes = classifierSettings();
+    state.settings.descriptorNotes.properties.push({ name: 'predicates', type: 'list', template: "{{ zoteroDescriptorTag.name | split: ' : ' | last }}", ifExists: 'append' });
     const nodes = classifier(state.settings), plans = await Promise.all(nodes.map(node => state.notes.plan(node)));
     expect(plans.map(plan => plan!.path)).toEqual(['Classifiers/Concept/islands.md', 'Classifiers/Concept/islands.md']);
-    expect(plans[0]!.scope).toMatchObject({ tag: { name: '~Concept > islands : supports' }, tagNote: { title: 'islands' } });
+    expect(plans[0]!.scope).toMatchObject({ zoteroDescriptorTag: { name: '~Concept > islands : supports' }, descriptorNote: { title: 'islands' } });
     const writes = await state.notes.prepare(plans.map(plan => plan!), { primaryIDs: new Set(nodes.map(node => node.id)) });
     expect(writes).toHaveLength(1);
     expect(writes[0]!.properties).toMatchObject({ title: 'islands', aliases: ['islands'], predicates: ['supports', 'contradicts'] });
@@ -169,11 +174,11 @@ describe('first-class metadata notes', () => {
   });
 
   it('resolves destinations without content and materializes properties without loading an existing dependency body', async () => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
-    state.settings.tagNotes.bodySource = 'file'; state.settings.tagNotes.bodyTemplatePath = 'Missing body.md';
-    state.settings.tagNotes.properties = [{ name: 'tag-name', type: 'text', template: '{{ tag.name }}' }];
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
+    state.settings.descriptorNotes.bodySource = 'file'; state.settings.descriptorNotes.bodyTemplatePath = 'Missing body.md';
+    state.settings.descriptorNotes.properties = [{ name: 'tag-name', type: 'text', template: '{{ zoteroDescriptorTag.name }}' }];
     const plan = (await state.notes.plan(node, undefined, undefined, { content: false }))!;
-    expect(plan).toMatchObject({ path: 'Sources/Tags/islands.md', body: '', properties: {} });
+    expect(plan).toMatchObject({ path: 'Sources/Descriptors/islands.md', body: '', properties: {} });
     const materialized = await state.notes.content(plan, undefined, undefined, { body: false });
     expect(materialized.properties).toEqual({ 'tag-name': 'islands' });
     expect(materialized.settings).toBe(plan.settings);
@@ -185,7 +190,7 @@ describe('first-class metadata notes', () => {
   });
 
   it.each(['prepare', 'write'] as const)('rejects an existing dependency that disappears before %s instead of creating an empty body', async phase => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
     const destination = (await state.notes.plan(node, undefined, undefined, { content: false }))!;
     const plan = await state.notes.content(destination, undefined, undefined, { body: false });
     expect(plan.bodyPrepared).toBe(false);
@@ -203,10 +208,10 @@ describe('first-class metadata notes', () => {
   });
 
   it.each(['title', 'body', 'property'] as const)('rejects divergent %s values before a shared destination is written', async field => {
-    const state = setup(); state.settings.tagNotes = classifierSettings();
-    if (field === 'title') state.settings.tagNotes.titleTemplate = "{{ tag.name | split: ' : ' | last }}";
-    if (field === 'body') state.settings.tagNotes.bodyTemplate = "{{ tag.name | split: ' : ' | last }}";
-    if (field === 'property') state.settings.tagNotes.properties.push({ name: 'predicate', type: 'text', template: "{{ tag.name | split: ' : ' | last }}" });
+    const state = setup(); state.settings.descriptorNotes = classifierSettings();
+    if (field === 'title') state.settings.descriptorNotes.titleTemplate = "{{ zoteroDescriptorTag.name | split: ' : ' | last }}";
+    if (field === 'body') state.settings.descriptorNotes.bodyTemplate = "{{ zoteroDescriptorTag.name | split: ' : ' | last }}";
+    if (field === 'property') state.settings.descriptorNotes.properties.push({ name: 'predicate', type: 'text', template: "{{ zoteroDescriptorTag.name | split: ' : ' | last }}" });
     const plans = await Promise.all(classifier(state.settings).map(node => state.notes.plan(node)));
     await expect(state.notes.prepare(plans.map(plan => plan!))).rejects.toThrow('conflicting');
     expect(state.vault.writes).toBe(0);
@@ -235,20 +240,20 @@ describe('first-class metadata notes', () => {
 
   it('renders filename, title, and body files with note dependencies', async () => {
     const state = setup();
-    Object.assign(state.settings.tagNotes, { filenameSource: 'file', filenameTemplatePath: 'Templates/path.md',
+    Object.assign(state.settings.descriptorNotes, { filenameSource: 'file', filenameTemplatePath: 'Templates/path.md',
       titleSource: 'file', titleTemplatePath: 'Templates/title.md', bodySource: 'file', bodyTemplatePath: 'Templates/body.md' });
-    state.vault.files.set('Templates/path.md', '{{ tagNote.title }}');
-    state.vault.files.set('Templates/title.md', 'A-{{ tag.name }}');
-    state.vault.files.set('Templates/body.md', '{{ tag.name }} → {{ tagNote.vaultNotePath }}');
-    const plan = await state.notes.plan(buildMetadataNodes(state.catalog, state.settings).tags[0]!);
-    expect(plan).toMatchObject({ path: 'Sources/Tags/A-islands.md', title: 'A-islands', body: 'islands → Sources/Tags/A-islands.md' });
-    state.settings.tagNotes.titleTemplatePath = 'Templates/path.md';
-    await expect(state.notes.plan(buildMetadataNodes(state.catalog, state.settings).tags[0]!)).rejects.toThrow('Circular note-template dependency');
+    state.vault.files.set('Templates/path.md', '{{ descriptorNote.title }}');
+    state.vault.files.set('Templates/title.md', 'A-{{ zoteroDescriptorTag.name }}');
+    state.vault.files.set('Templates/body.md', '{{ zoteroDescriptorTag.name }} → {{ descriptorNote.vaultNotePath }}');
+    const plan = await state.notes.plan(buildMetadataNodes(state.catalog, state.settings).descriptors[0]!);
+    expect(plan).toMatchObject({ path: 'Sources/Descriptors/A-islands.md', title: 'A-islands', body: 'islands → Sources/Descriptors/A-islands.md' });
+    state.settings.descriptorNotes.titleTemplatePath = 'Templates/path.md';
+    await expect(state.notes.plan(buildMetadataNodes(state.catalog, state.settings).descriptors[0]!)).rejects.toThrow('Circular note-template dependency');
   });
 
   it('updates configured properties of existing dependencies while retaining their body', async () => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
-    state.settings.tagNotes.properties.push({ name: 'aliases', type: 'list', template: '{{ tag.name }}', ifExists: 'append' });
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
+    state.settings.descriptorNotes.properties.push({ name: 'aliases', type: 'list', template: '{{ zoteroDescriptorTag.name }}', ifExists: 'append' });
     const plan = (await state.notes.plan(node))!;
     state.vault.files.set(plan.path, '---\naliases: [Old]\ncustom: kept\n---\n\nUser body\n');
     const [write] = await state.notes.prepare([plan]);
@@ -259,11 +264,11 @@ describe('first-class metadata notes', () => {
   });
 
   it('updates primary bodies and applies append/skip policies before dropping unmanaged fields', async () => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
-    state.settings.tagNotes.preserveUnmanagedFields = false;
-    state.settings.tagNotes.properties = [
-      { name: 'aliases', type: 'list', template: '{{ tag.name }}', ifExists: 'append' },
-      { name: 'title', type: 'text', template: '{{ tag.name }}', ifExists: 'skip' },
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
+    state.settings.descriptorNotes.preserveUnmanagedFields = false;
+    state.settings.descriptorNotes.properties = [
+      { name: 'aliases', type: 'list', template: '{{ zoteroDescriptorTag.name }}', ifExists: 'append' },
+      { name: 'title', type: 'text', template: '{{ zoteroDescriptorTag.name }}', ifExists: 'skip' },
     ];
     const plan = (await state.notes.plan(node))!;
     state.vault.files.set(plan.path, '---\naliases: [Old]\ntitle: User title\ncustom: dropped\n---\n\nUser body\n');
@@ -275,8 +280,8 @@ describe('first-class metadata notes', () => {
   });
 
   it('retains centrally managed relationship fields when primary notes drop unmanaged fields', async () => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
-    state.settings.tagNotes.preserveUnmanagedFields = false;
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
+    state.settings.descriptorNotes.preserveUnmanagedFields = false;
     const plan = (await state.notes.plan(node))!;
     state.vault.files.set(plan.path, '---\nreference-citations: ["[[Manual]]"]\ncustom: dropped\n---\nUser body');
     const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });
@@ -286,10 +291,10 @@ describe('first-class metadata notes', () => {
   });
 
   it('writes the captured metadata settings when live settings change after planning', async () => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
     const plan = (await state.notes.plan(node))!;
-    state.settings.tagNotes.bodyTemplate = 'Changed body';
-    state.settings.tagNotes.properties[0]!.template = 'Changed title';
+    state.settings.descriptorNotes.bodyTemplate = 'Changed body';
+    state.settings.descriptorNotes.properties[0]!.template = 'Changed title';
     const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });
     await state.notes.write(write!);
     const result = parseNote(await state.vault.read(plan.path));
@@ -298,10 +303,10 @@ describe('first-class metadata notes', () => {
   });
 
   it('preflights reserved paths and property errors without writing', async () => {
-    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).tags[0]!;
+    const state = setup(), node = buildMetadataNodes(state.catalog, state.settings).descriptors[0]!;
     const plan = (await state.notes.plan(node))!;
     await expect(state.notes.prepare([plan], { reservedPaths: new Set([plan.path]) })).rejects.toThrow('collides');
-    state.settings.tagNotes.properties = [{ name: 'count', type: 'number', template: 'invalid' }];
+    state.settings.descriptorNotes.properties = [{ name: 'count', type: 'number', template: 'invalid' }];
     await expect(state.notes.plan(node, new PropertyProcessing('stop'))).rejects.toThrow('finite number');
     expect(state.vault.writes).toBe(0);
   });

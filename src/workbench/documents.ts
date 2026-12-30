@@ -18,10 +18,10 @@ import { richContentStyles } from '../rich-content-styles';
 export type DocumentFormat = 'markdown' | 'html' | 'slides' | 'pdf' | 'pdf-slides' | 'csv' | 'json';
 export interface DocumentFormatting {
   fontSize: number; font: 'sans-serif' | 'serif'; pageSize: 'A4' | 'Letter'; landscape: boolean;
-  slideRatio: '16:9' | '4:3'; includeReference: boolean; includeComments: boolean; includeTags: boolean; includeImages: boolean;
+  slideRatio: '16:9' | '4:3'; includeReference: boolean; includeComments: boolean; includeZoteroDescriptorTags: boolean; includeImages: boolean;
 }
 export const defaultFormatting = (): DocumentFormatting => ({ fontSize: 18, font: 'sans-serif', pageSize: 'A4', landscape: false,
-  slideRatio: '16:9', includeReference: true, includeComments: true, includeTags: true, includeImages: true });
+  slideRatio: '16:9', includeReference: true, includeComments: true, includeZoteroDescriptorTags: true, includeImages: true });
 export interface DocumentOptions { title: string; base: string; filename: string; format: DocumentFormat; destination?: 'vault' | 'file'; formatting?: DocumentFormatting; fields?: string[]; }
 export const documentExtension = (format: DocumentFormat): string => format === 'csv' || format === 'json' ? format : format === 'markdown' ? 'md' : format === 'pdf' || format === 'pdf-slides' ? 'pdf' : 'html';
 export const escapeHTML = (value: unknown): string => scalarText(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
@@ -90,7 +90,7 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
       ? `<img alt="Annotation image" src="data:image/png;base64,${Buffer.from(bytes).toString('base64')}">`
       : `<a download="${escapeHTML(assetPath.split('/').at(-1))}" href="data:application/octet-stream;base64,${Buffer.from(bytes).toString('base64')}">Original attachment</a>`).join('\n');
     const heading = settings.renderMarkdown ? renderer.renderInline(context.annotation.heading) : escapeHTML(context.annotation.heading);
-    sections.push(`<section><h2 class="zaf-rich-content">${heading}</h2>${formatting.includeReference ? `<p class="reference">${escapeHTML(context.reference.citationKey)} · ${escapeHTML(context.reference.title)} · ${escapeHTML(context.annotation.annotationPageLabel ?? context.annotation.page ?? '')}</p>` : ''}<blockquote>${renderContent(context.annotation.highlight)}</blockquote>${assets}${formatting.includeComments ? `<div class="comment">${renderContent(context.annotation.comment)}</div>` : ''}${formatting.includeTags ? `<p class="tags">${escapeHTML(context.annotation.tagsCombined.string)}</p>` : ''}${formatting.includeReference ? `<a href="${escapeHTML(context.zt.annotationURI)}">Open annotation in Zotero</a>` : ''}</section>`);
+    sections.push(`<section><h2 class="zaf-rich-content">${heading}</h2>${formatting.includeReference ? `<p class="reference">${escapeHTML(context.reference.citationKey)} · ${escapeHTML(context.reference.title)} · ${escapeHTML(context.annotation.annotationPageLabel ?? context.annotation.page ?? '')}</p>` : ''}<blockquote>${renderContent(context.annotation.highlight)}</blockquote>${assets}${formatting.includeComments ? `<div class="comment">${renderContent(context.annotation.comment)}</div>` : ''}${formatting.includeZoteroDescriptorTags ? `<p class="zotero-descriptor-tags">${escapeHTML(context.annotation.zoteroDescriptorTagsCombined.string)}</p>` : ''}${formatting.includeReference ? `<a href="${escapeHTML(context.zt.annotationURI)}">Open annotation in Zotero</a>` : ''}</section>`);
   }
   if (signal?.aborted) throw new Error('Export cancelled.');
   if (options.format === 'markdown') {

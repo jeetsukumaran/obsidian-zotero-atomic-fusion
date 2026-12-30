@@ -60,7 +60,7 @@ not add broad suppressions to make CI pass.
 
 Standalone and embedded tables import `src/ui/tabulator.ts`, which registers
 the Tabulator modules used by the workbenches. Extend that registration when
-adding table features. Existing presentation, sorting, and Tags smoke tests
+adding table features. Existing presentation, sorting, and Zotero descriptor tags smoke tests
 exercise the shared table interactions.
 
 Database snapshots use Node's exclusive file-copy API, requesting a native clone

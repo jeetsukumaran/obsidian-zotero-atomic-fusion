@@ -19,7 +19,7 @@ import { errorMessage, libraryKey, stringValue, type AnnotationContext, type Cat
 export type NoteRoot = { kind: 'annotation'; context: AnnotationContext }
   | { kind: 'comment'; context: CommentContext }
   | { kind: 'citation'; context: ReferenceContext }
-  | { kind: 'tag'; id: string }
+  | { kind: 'descriptor'; id: string }
   | { kind: 'collection'; id: string }
   | { kind: 'compilation'; path: string; title: string; contexts: Array<AnnotationContext | CommentContext>; body: string;
       properties?: Record<string, Json>; assets?: Map<string, Uint8Array> };
@@ -111,7 +111,7 @@ export class NoteOperations {
     this.templates = new Templates(vault, settings);
     this.metadata = new MetadataNotes(vault, this.templates, settings);
     const index = buildMetadataNodes(catalog, settings);
-    this.metadataNodes = [...index.tags, ...index.collections];
+    this.metadataNodes = [...index.descriptors, ...index.collections];
     this.references = catalog.references;
     this.annotations = catalog.annotations;
     this.comments = catalog.comments ?? projectItemContexts(catalog, settings).comments;
@@ -123,14 +123,14 @@ export class NoteOperations {
   }
 
   private rootID(root: NoteRoot): string {
-    if (root.kind === 'tag' || root.kind === 'collection') return root.id;
+    if (root.kind === 'descriptor' || root.kind === 'collection') return root.id;
     if (root.kind === 'compilation') return `compilation:${root.path}`;
     return `${root.kind}:${root.kind === 'citation' ? referenceIdentity(root.context) : root.context.zt.stableID}`;
   }
 
   private describe(root: NoteRoot): string {
     const definition = noteDefinitionLocation(root.kind);
-    if (root.kind === 'tag' || root.kind === 'collection') {
+    if (root.kind === 'descriptor' || root.kind === 'collection') {
       const node = this.metadataNodes.find(node => node.id === root.id);
       return `${definition}, ${JSON.stringify(node?.name ?? root.id)} (${node?.libraryIdentity ?? root.id})`;
     }
@@ -143,7 +143,7 @@ export class NoteOperations {
     this.checkCancelled(signal);
     const id = this.rootID(root), base = primary ? options.baseOverride : undefined;
     let destination: NoteDestination, context: object, metadata: MetadataNotePlan | undefined;
-    if (root.kind === 'tag' || root.kind === 'collection') {
+    if (root.kind === 'descriptor' || root.kind === 'collection') {
       const node = this.metadataNodes.find(node => node.kind === root.kind && node.id === root.id);
       if (!node) throw new Error(`The selected ${root.kind} is no longer in the catalog.`);
       metadata = await this.metadata.plan(node, processing, signal, { content: false });
@@ -179,7 +179,7 @@ export class NoteOperations {
       return this.candidates('annotation' in context ? { kind: 'annotation', context } : { kind: 'comment', context }, destination)
         .map(candidate => ({ ...candidate, context }));
     });
-    if (root.kind === 'tag' || root.kind === 'collection') {
+    if (root.kind === 'descriptor' || root.kind === 'collection') {
       const node = this.metadataNodes.find(node => node.id === root.id)!;
       if (destination === 'citation') return this.references.filter(context => node.ownerIDs.includes(this.ownerID(context)))
         .map(context => ({ request: { kind: 'citation', context }, context }));
@@ -211,7 +211,7 @@ export class NoteOperations {
     const record = origin.kind === 'compilation' ? member ?? {}
       : origin.metadata ? target.metadata ? member ?? {} : target.context : origin.context;
     const fields = target.context as Record<string, unknown>;
-    const field = { annotation: 'annotation', comment: 'comment', citation: 'citationNote', tag: 'tagNote', collection: 'collectionNote', compilation: 'compilation' }[target.kind];
+    const field = { annotation: 'annotation', comment: 'comment', citation: 'citationNote', descriptor: 'descriptorNote', collection: 'collectionNote', compilation: 'compilation' }[target.kind];
     const destinationFields = Object.hasOwn(fields, field) ? { [field]: fields[field] } : {};
     return { ...(target.metadata?.scope ?? {}), ...(origin.metadata?.scope ?? {}), ...record, ...destinationFields,
       ...(origin.kind === 'compilation' ? origin.context : {}),
@@ -239,7 +239,7 @@ export class NoteOperations {
   async plan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
     this.metadata = new MetadataNotes(this.vault, this.templates, this.settings);
     const plan: NoteOperationPlan = { notes: [], roots: [], relationships: [], metadataWrites: [], errors: [], warnings: [], skipped: 0, cancelled: false, options: { ...options },
-      preview: { annotation: 0, comment: 0, citation: 0, tag: 0, collection: 0, compilation: 0, roots: 0, destinations: 0 } };
+      preview: { annotation: 0, comment: 0, citation: 0, descriptor: 0, collection: 0, compilation: 0, roots: 0, destinations: 0 } };
     const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, plan.warnings, this.dependencies.decidePropertyError);
     const resolved = new Map<string, OperationNote | undefined>(), scheduled = new Map<string, OperationNote>();
     try {

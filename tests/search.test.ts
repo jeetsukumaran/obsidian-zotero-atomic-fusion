@@ -80,7 +80,7 @@ describe('shared workbench search contract', () => {
   it('does not change baseline membership when display templates or compiled fields change', async () => {
     const { settings, catalog, references } = await sample();
     settings.annotationWorkbenchColumns = [{ name: 'Injected', template: 'inventedterm' }];
-    settings.annotationWorkbenchSearchFields = [{ name: 'Compiled', template: '{{ reference.compiledTitleAbstractTags }} inventedterm' }];
+    settings.annotationWorkbenchSearchFields = [{ name: 'Compiled', template: '{{ reference.compiledTitleAbstractZoteroDescriptorTags }} inventedterm' }];
     settings.annotationWorkbenchSearchReference = false;
     const rows = await projectAnnotationCatalog(catalog, settings, new Templates(new MemoryVault()), references);
     expect(searchWorkbench(rows, references, query).matches).toHaveLength(2);
@@ -213,7 +213,7 @@ describe('running Zotero search adapter', () => {
 
 it('blocks native search before transport when exclusions could affect matches', async () => {
   const { settings, catalog } = await sample();
-  settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'secret' }];
+  settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: 'secret' }];
   let requests = 0;
   await expect(searchRunningZotero(catalog, settings, async () => { requests++; return response([]); }, 'secret', 'fields')).rejects.toThrow('excluded content');
   expect(requests).toBe(0);

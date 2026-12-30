@@ -1,8 +1,8 @@
 import { scalarText } from '../scalar-text';
-import { recordTagDigest } from '../record-tags';
+import { recordZoteroDescriptorTagDigest } from '../record-zotero-descriptor-tags';
 import { prepareAttachmentRename, type PreparedFileRename } from './attachments';
 import { errorMessage, isObject, type AttachmentContext, type CommentContext, type ZoteroSource, type AnnotationContext, type ReferenceContext, type ZoteroRecord } from '../types';
-import type { TaggedItem } from './tag-replacement';
+import type { ZoteroDescriptorTaggedItem } from './zotero-descriptor-tag-replacement';
 import { isReference, referenceIdentity } from '../reference-records';
 import { parseRecord } from '../zotero';
 import { executeWriteBatches, itemBatches, type WriteBatch } from './write-batches';
@@ -10,26 +10,26 @@ import { ZoteroWriteClient, WriteStoppedError, WriteCancelled, responseHeader, t
 import { recordEditPatch, type RecordEditWrite } from './record-editing';
 import { sentenceCase } from '../sentence-case';
 
-export type TagOrDeleteWrite = { kind: 'add-tags' | 'remove-tags'; tags: string[] } | { kind: 'delete' };
+export type ZoteroDescriptorTagOrDeleteWrite = { kind: 'add-zotero-descriptor-tags' | 'remove-zotero-descriptor-tags'; zoteroDescriptorTags: string[] } | { kind: 'delete' };
 export type ReferenceTitleWrite = { kind: 'set-title'; title: string } | { kind: 'sentence-case' };
-type ReferenceWrite = TagOrDeleteWrite | ReferenceTitleWrite;
+type ReferenceWrite = ZoteroDescriptorTagOrDeleteWrite | ReferenceTitleWrite;
 export type AttachmentTitleWrite = { kind: 'set-attachment-title'; title: string; renameFile: boolean };
 export type ItemWrite = ReferenceWrite | AttachmentTitleWrite | RecordEditWrite;
 export interface ReviewedItem<C = AnnotationContext> { context: C; record: ZoteroRecord; url: string; }
-export interface WriteReview<C = AnnotationContext, O extends ItemWrite = TagOrDeleteWrite> { server: string; items: ReviewedItem<C>[]; operation: O; }
+export interface WriteReview<C = AnnotationContext, O extends ItemWrite = ZoteroDescriptorTagOrDeleteWrite> { server: string; items: ReviewedItem<C>[]; operation: O; }
 export interface WriteOutcome { id: string; action: string; status: 'changed' | 'unchanged' | 'failed' | 'unknown'; detail: string; }
 
 function identity(record: ZoteroRecord): string {
-  const tags = record.originalTagDigest ?? recordTagDigest(record);
-  return JSON.stringify([...['itemType', 'parentItem', 'annotationType', 'annotationText', 'annotationComment', 'annotationPosition', 'annotationSortIndex', 'annotationColor', 'annotationPageLabel', 'dateModified'].map(key => record.data[key] ?? ''), tags]);
+  const zoteroDescriptorTags = record.originalZoteroDescriptorTagDigest ?? recordZoteroDescriptorTagDigest(record);
+  return JSON.stringify([...['itemType', 'parentItem', 'annotationType', 'annotationText', 'annotationComment', 'annotationPosition', 'annotationSortIndex', 'annotationColor', 'annotationPageLabel', 'dateModified'].map(key => record.data[key] ?? ''), zoteroDescriptorTags]);
 }
 
-export function changedTags(record: ZoteroRecord, operation: Exclude<TagOrDeleteWrite, { kind: 'delete' }>): unknown[] {
-  const tags = Array.isArray(record.data.tags) ? record.data.tags : [];
-  const names = new Set(operation.tags.map(tag => tag.trim()).filter(Boolean));
-  if (operation.kind === 'remove-tags') return tags.filter(tag => !isObject(tag) || !names.has(scalarText(tag.tag)));
-  const existing = new Set(tags.flatMap(tag => isObject(tag) ? [scalarText(tag.tag)] : []));
-  return [...tags, ...[...names].filter(tag => !existing.has(tag)).map(tag => ({ tag }))];
+export function changedZoteroDescriptorTags(record: ZoteroRecord, operation: Exclude<ZoteroDescriptorTagOrDeleteWrite, { kind: 'delete' }>): unknown[] {
+  const zoteroDescriptorTags = Array.isArray(record.data.tags) ? record.data.tags : [];
+  const names = new Set(operation.zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.trim()).filter(Boolean));
+  if (operation.kind === 'remove-zotero-descriptor-tags') return zoteroDescriptorTags.filter(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || !names.has(scalarText(zoteroDescriptorTag.tag)));
+  const existing = new Set(zoteroDescriptorTags.flatMap(zoteroDescriptorTag => isObject(zoteroDescriptorTag) ? [scalarText(zoteroDescriptorTag.tag)] : []));
+  return [...zoteroDescriptorTags, ...[...names].filter(zoteroDescriptorTag => !existing.has(zoteroDescriptorTag)).map(zoteroDescriptorTag => ({ tag: zoteroDescriptorTag }))];
 }
 
 /** Uses local API versions exclusively: database versions belong to a different version domain. */
@@ -44,7 +44,7 @@ interface WriteSubject<C> {
 
 interface PreparedItem<C> { item: ReviewedItem<C>; patch?: Record<string, unknown>; rename?: PreparedFileRename; field: string; }
 
-class ItemWriter<C extends { zt: { libraryType: 'user' | 'group'; libraryID: number } }, Allowed extends ItemWrite = TagOrDeleteWrite> {
+class ItemWriter<C extends { zt: { libraryType: 'user' | 'group'; libraryID: number } }, Allowed extends ItemWrite = ZoteroDescriptorTagOrDeleteWrite> {
   constructor(private readonly client: ZoteroWriteClient, private readonly subject: WriteSubject<C>, private readonly fileSource?: ZoteroSource) {}
 
   async review<O extends Allowed>(contexts: C[], operation: O, signal?: AbortSignal, progress?: (done: number, total: number) => void): Promise<WriteReview<C, O>> {
@@ -88,7 +88,7 @@ class ItemWriter<C extends { zt: { libraryType: 'user' | 'group'; libraryID: num
       : operation.kind === 'set-title' || operation.kind === 'set-attachment-title' ? { title: operation.title }
       : operation.kind === 'sentence-case' ? { title: sentenceCase(scalarText(record.data.title ?? '')) }
       : operation.kind === 'edit-records' ? recordEditPatch(record, operation, this.subject.id(item.context))
-      : { tags: changedTags(record, operation) };
+      : { tags: changedZoteroDescriptorTags(record, operation) };
     let rename: PreparedFileRename | undefined;
     if (operation.kind === 'set-attachment-title' && operation.renameFile && record.data.linkMode !== 'linked_url') {
       if (!this.fileSource) throw new Error('Attachment file access is unavailable.');
@@ -96,7 +96,7 @@ class ItemWriter<C extends { zt: { libraryType: 'user' | 'group'; libraryID: num
       Object.assign(patch!, rename.patch);
     }
     const field = operation.kind === 'edit-records' ? Object.keys(patch!).join(', ') : operation.kind === 'set-attachment-title' ? operation.renameFile && record.data.linkMode !== 'linked_url' ? 'title and file' : 'title'
-      : operation.kind === 'set-title' || operation.kind === 'sentence-case' ? 'title' : 'tags';
+      : operation.kind === 'set-title' || operation.kind === 'sentence-case' ? 'title' : 'Zotero descriptor tags';
     return { item, patch, rename, field };
   }
 
@@ -200,12 +200,12 @@ function referenceFingerprint(record: ZoteroRecord): string {
       .sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, canonical(value)]));
     return value;
   };
-  const { version, date, tags, collections, relations, deleted, inPublications, ...fields } = record.data;
-  const normalizedTags = record.originalTagDigest ?? recordTagDigest(record);
+  const { version, date, tags: zoteroDescriptorTags, collections, relations, deleted, inPublications, ...fields } = record.data;
+  const normalizedZoteroDescriptorTags = record.originalZoteroDescriptorTagDigest ?? recordZoteroDescriptorTagDigest(record);
   const normalizedDate = typeof date === 'string' ? date.replace(/^\d{4}-\d{2}-\d{2} /, '') : '';
   const normalizedRelations = isObject(relations) ? Object.fromEntries(Object.entries(relations).map(([predicate, values]) =>
     [predicate, Array.isArray(values) ? [...values].sort() : values])) : {};
-  return JSON.stringify(canonical({ ...fields, date: normalizedDate, tags: normalizedTags, deleted: !!deleted, inPublications: !!inPublications,
+  return JSON.stringify(canonical({ ...fields, date: normalizedDate, tags: normalizedZoteroDescriptorTags, deleted: !!deleted, inPublications: !!inPublications,
     collections: Array.isArray(collections) ? [...collections].sort() : [], relations: normalizedRelations }));
 }
 
@@ -235,7 +235,7 @@ export class CommentWriter extends ItemWriter<CommentContext> {
   }
 }
 
-export class AttachmentWriter extends ItemWriter<AttachmentContext, TagOrDeleteWrite | AttachmentTitleWrite> {
+export class AttachmentWriter extends ItemWriter<AttachmentContext, ZoteroDescriptorTagOrDeleteWrite | AttachmentTitleWrite> {
   constructor(client: ZoteroWriteClient, source: ZoteroSource) {
     super(client, { noun: 'Attachment', id: context => context.zt.stableID, key: context => context.zt.itemKey,
       original: context => context.raw.attachment, fingerprint: referenceFingerprint,
@@ -243,8 +243,8 @@ export class AttachmentWriter extends ItemWriter<AttachmentContext, TagOrDeleteW
   }
 }
 
-/** Field and tag editors retain the same item identity, version, and batch checks as specialized edits. */
-export class RecordWriter extends ItemWriter<TaggedItem, RecordEditWrite> {
+/** Field and Zotero descriptor tag editors retain the same item identity, version, and batch checks as specialized edits. */
+export class RecordWriter extends ItemWriter<ZoteroDescriptorTaggedItem, RecordEditWrite> {
   constructor(client: ZoteroWriteClient) {
     super(client, { noun: 'Item', id: item => item.zt.stableID, key: item => item.record.key,
       original: item => item.record, fingerprint: referenceFingerprint,

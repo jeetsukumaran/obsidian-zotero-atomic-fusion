@@ -1,4 +1,4 @@
-import { LibraryTagWriter } from '../src/workbench/library-tags';
+import { LibraryZoteroDescriptorTagWriter } from '../src/workbench/library-zotero-descriptor-tags';
 import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
@@ -8,7 +8,7 @@ import { ANNOTATION_COLORS } from '../src/annotation-colors';
 import { projectItemContexts } from '../src/workbench/items';
 import { projectQueryGraph } from '../src/workbench/query-data';
 import { projectReferences } from '../src/workbench/reference-search';
-import { taggedItems } from '../src/workbench/tag-replacement';
+import { taggedItems } from '../src/workbench/zotero-descriptor-tag-replacement';
 import { AnnotationWriter, ReferenceWriter } from '../src/workbench/writes';
 import { Templates } from '../src/templates';
 import { AnnotationExporter } from '../src/exporter';
@@ -82,14 +82,14 @@ describe('catalog global filters', () => {
   it('filters tags with both sets without changing their items or exposing removed names', () => {
     const { settings, catalog } = sample();
     const originalKeys = catalog().items.map(item => item.key);
-    settings.globalFilters.tags.inclusions.rules = [
-      { field: 'tag', predicate: 'starts-with', value: 'secret/' },
-      { field: 'tag', predicate: 'equals', value: 'visible' },
+    settings.globalFilters.zoteroDescriptorTags.inclusions.rules = [
+      { field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' },
+      { field: 'zoteroDescriptorTag', predicate: 'equals', value: 'visible' },
     ];
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'contains', value: '/^secret\\//' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'contains', value: '/^secret\\//' }];
     const result = catalog();
     expect(result.items.map(item => item.key)).toEqual(originalKeys);
-    expect(result.annotations[0]!.annotation.tags.list).toEqual(['visible']);
+    expect(result.annotations[0]!.annotation.zoteroDescriptorTags.list).toEqual(['visible']);
     expect(JSON.stringify(result.items)).not.toContain('secret/');
   });
 
@@ -148,14 +148,14 @@ describe('catalog global filters', () => {
   it('filters every tag view, raw records, search indexes, and bulk-tag inputs without changing Zotero records', async () => {
     const { settings, records, catalog } = sample();
     const original = structuredClone(records);
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'secret/' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' }];
     const result = catalog(), items = projectItemContexts(result, settings);
     for (const value of [result, items, projectReferences(result), projectQueryGraph(result, value => value), taggedItems(result.items)]) {
       expect(JSON.stringify(value)).not.toContain('secret/');
     }
     const context = result.annotations[0]!;
     const templates = new Templates(new MemoryVault(), settings);
-    expect(await templates.renderText('{{ raw.annotation.data.tags | map: "tag" | join: "," }}|{{ annotation.tags.string }}|{{ reference.tags.string }}', context))
+    expect(await templates.renderText('{{ raw.annotation.data.tags | map: "tag" | join: "," }}|{{ annotation.zoteroDescriptorTags.string }}|{{ reference.zoteroDescriptorTags.string }}', context))
       .toBe('visible|visible|visible');
     expect(records).toEqual(original);
     expect(context).not.toHaveProperty('tags');
@@ -165,38 +165,38 @@ describe('catalog global filters', () => {
 
   it('applies record rules to original tags before removing excluded tags', () => {
     const { settings, catalog } = sample();
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'secret/' }];
-    settings.globalFilters.annotations.exclusions.rules = [{ field: 'tags.tag', predicate: 'equals', value: 'secret/annotation' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' }];
+    settings.globalFilters.annotations.exclusions.rules = [{ field: 'zoteroDescriptorTags.zoteroDescriptorTag', predicate: 'equals', value: 'secret/annotation' }];
     expect(catalog().annotations.map(context => context.zt.itemKey)).toEqual(['ANNOT002', 'SOLOANN1']);
   });
 
   it('allows group and master disabling only at ingestion, restoring data on the next load', () => {
     const { settings, catalog } = sample();
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'secret/' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' }];
     settings.globalFilters.annotations.exclusions.rules = [{ field: 'annotationType', predicate: 'equals', value: 'image' }];
     expect(catalog().annotations).toHaveLength(2);
-    settings.globalFilters.tags.exclusions.enabled = false;
+    settings.globalFilters.zoteroDescriptorTags.exclusions.enabled = false;
     expect(JSON.stringify(catalog())).toContain('secret/');
     expect(catalog().annotations).toHaveLength(2);
     settings.globalFilters.enabled = false;
     expect(catalog().annotations).toHaveLength(3);
     settings.globalFilters.enabled = true;
     expect(catalog().annotations).toHaveLength(2);
-    expect(settings.globalFilters.tags.exclusions.enabled).toBe(false);
+    expect(settings.globalFilters.zoteroDescriptorTags.exclusions.enabled).toBe(false);
   });
 
   it('filters automatic tags by type and treats missing types as manual', () => {
     const { settings, records, catalog } = sample();
     records[2]!.data.tags = [{ tag: 'automatic', type: 1 }, { tag: 'manual', type: 0 }, { tag: 'untyped' }];
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'type', predicate: 'equals', value: '1' }];
-    expect(catalog().annotations[0]!.annotation.tags.list).toEqual(['manual', 'untyped']);
-    settings.globalFilters.tags.exclusions.rules[0]!.value = '0';
-    expect(catalog().annotations[0]!.annotation.tags.list).toEqual(['automatic']);
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'type', predicate: 'equals', value: '1' }];
+    expect(catalog().annotations[0]!.annotation.zoteroDescriptorTags.list).toEqual(['manual', 'untyped']);
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules[0]!.value = '0';
+    expect(catalog().annotations[0]!.annotation.zoteroDescriptorTags.list).toEqual(['automatic']);
   });
 
-  it('keeps exclusions effective across ordinary properties, Tag notes, links, and exports', async () => {
+  it('keeps exclusions effective across ordinary properties, Descriptor notes, links, and exports', async () => {
     const { settings, catalog } = sample();
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'secret/' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' }];
     settings.properties.push({ name: 'raw-tags', type: 'list', template: '{{ raw.annotation.data.tags | map: "tag" }}' });
     const vault = new MemoryVault();
     const filtered = catalog();
@@ -204,7 +204,7 @@ describe('catalog global filters', () => {
     expect(result.errors).toEqual([]);
     for (const text of vault.files.values()) expect(String(text)).not.toContain('secret/');
     const text = await vault.read(result.notes[0]!.path);
-    expect(text).toContain('[[Sources/Tags/visible]]');
+    expect(text).toContain('[[Sources/Descriptors/visible]]');
     expect(text).toContain('raw-tags:');
   });
 });
@@ -224,47 +224,48 @@ describe('filter conditions', () => {
   });
 
   it('resets regex state and accepts escaped delimiters', () => {
-    const match = compileFilterRule({ field: 'tag', predicate: 'contains', value: '/^private\\//gi' }, 'tags');
+    const match = compileFilterRule({ field: 'zoteroDescriptorTag', predicate: 'contains', value: '/^private\\//gi' }, 'zoteroDescriptorTags');
     expect(match(['Private/a'])).toBe(true); expect(match(['Private/b'])).toBe(true);
   });
 
   it.each(['/unclosed', '/[/', '/x/gg', '/x/q'])('rejects invalid regex %s before constructing a catalog', value => {
-    const { settings, catalog } = sample(); settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'contains', value }];
+    const { settings, catalog } = sample(); settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'contains', value }];
     expect(catalog).toThrow();
-    settings.globalFilters.tags.exclusions.enabled = false;
+    settings.globalFilters.zoteroDescriptorTags.exclusions.enabled = false;
     expect(catalog).not.toThrow();
   });
 
   it('preserves independent settings across save/load and all command variants', async () => {
     let settings = defaultSettings().globalFilters;
-    settings.tags.exclusions.rules = [{ field: 'tag', predicate: 'contains', value: 'secret' }];
+    settings.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'contains', value: 'secret' }];
     const commands = filterCommands(() => settings, async value => { settings = value; });
     expect(commands.map(command => command.name)).toEqual(['Filters: Enable', 'Filters: Disable', 'Filters: Toggle']);
     for (const action of ['disable', 'enable', 'toggle'] as const) {
       await commands.find(command => command.id === `${action}-all-filters`)!.callback();
       expect(settings.enabled).toBe(action === 'enable');
     }
-    expect(settings.tags.exclusions.rules).toHaveLength(1);
+    expect(settings.zoteroDescriptorTags.exclusions.rules).toHaveLength(1);
     expect(loadSettings(JSON.parse(JSON.stringify({ globalFilters: settings }))).globalFilters).toEqual(settings);
+    expect(loadSettings(JSON.parse(JSON.stringify({ globalFilters: { ...settings, tags: settings.zoteroDescriptorTags } }))).globalFilters).not.toHaveProperty('tags');
   });
 });
 
 describe('Zotero writes with excluded tags', () => {
   it.each(['annotation', 'reference', 'replacement'] as const)('preserves tags omitted by inclusion during %s edits after cloning the catalog', async kind => {
     const { settings, records, catalog } = sample();
-    settings.globalFilters.tags.inclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'visible' }];
+    settings.globalFilters.zoteroDescriptorTags.inclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: 'visible' }];
     const result = structuredClone(catalog()), api = writeAPI(structuredClone(records));
     if (kind === 'annotation') {
       const writer = new AnnotationWriter(api.client);
-      const review = await writer.review([result.annotations[0]!], { kind: 'add-tags', tags: ['new'] });
+      const review = await writer.review([result.annotations[0]!], { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new'] });
       expect((await writer.apply(review, () => {}))[0]!.status).toBe('changed');
     } else if (kind === 'reference') {
       const writer = new ReferenceWriter(api.client);
-      const review = await writer.review([result.references[0]!], { kind: 'remove-tags', tags: ['visible'] });
+      const review = await writer.review([result.references[0]!], { kind: 'remove-zotero-descriptor-tags', zoteroDescriptorTags: ['visible'] });
       expect((await writer.apply(review, () => {}))[0]!.status).toBe('changed');
     } else {
-      const writer = new LibraryTagWriter(api.client);
-      const review = await writer.review([{ tag: { library: records[0]!.library!, name: 'visible' }, kind: 'rename', name: 'new' }]);
+      const writer = new LibraryZoteroDescriptorTagWriter(api.client);
+      const review = await writer.review([{ zoteroDescriptorTag: { library: records[0]!.library!, name: 'visible' }, kind: 'rename', name: 'new' }]);
       expect((await writer.apply(review))[0]!.status).toBe('changed');
     }
     const record = api.records.find(record => record.key === (kind === 'reference' ? 'PARENT01' : 'ANNOT001'))!;
@@ -273,9 +274,9 @@ describe('Zotero writes with excluded tags', () => {
 
   it('still rejects changes to an excluded tag before review', async () => {
     const { settings, records, catalog } = sample();
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'secret/' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'secret/' }];
     const context = catalog().annotations[0]!, api = writeAPI(structuredClone(records));
     api.records[2]!.data.tags = [{ tag: 'secret/changed' }, { tag: 'visible' }];
-    await expect(new AnnotationWriter(api.client).review([context], { kind: 'add-tags', tags: ['new'] })).rejects.toThrow('changed');
+    await expect(new AnnotationWriter(api.client).review([context], { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new'] })).rejects.toThrow('changed');
   });
 });

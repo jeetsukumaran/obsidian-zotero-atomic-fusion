@@ -44,6 +44,13 @@ it('queries native fields, computed fields, and standalone Reference membership'
   expect(search('notebook').matches).toEqual(['user-12345:SOLONOTE']);
   expect(() => search('computed.vaultonly:yes')).toThrow('Unknown or unavailable field');
 });
+it('queries Zotero descriptor tags using the current field name', async () => {
+  const { search, graph } = await sample();
+  expect(search('zoteroDescriptorTag:islands').matches).toEqual(['user-12345:PARENT01']);
+  expect(graph.fields).toContain('zoterodescriptortag');
+  expect(graph.fields).not.toContain('tag');
+  expect(() => search('tag:islands')).toThrow('Unknown or unavailable field');
+});
 it('annotation queries bind to the displayed annotation, including nested parent queries', async () => {
   const { search, annotations } = await sample();
   expect(search('annotation:(text:Diversity comment:dispersal)', true).matches).toEqual([annotations[0]!.id]);

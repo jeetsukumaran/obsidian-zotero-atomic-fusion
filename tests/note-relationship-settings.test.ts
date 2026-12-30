@@ -25,7 +25,7 @@ vi.mock('obsidian', () => ({ SettingGroup: class { addSetting() {} }, Notice: cl
 vi.mock('../src/ui/note-relationship-controls', () => ({
   noteRelationshipMatrix: mocks.matrix,
   NOTE_KIND_LABELS: { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
-    tag: 'Tag notes', collection: 'Collection notes', compilation: 'Compilations' },
+    tag: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' },
 }));
 vi.mock('../src/ui/note-relationship-preview', () => ({ noteRelationshipPreview: mocks.preview }));
 vi.mock('../src/ui/settings/editor', () => ({
@@ -61,7 +61,7 @@ function renderRow(group: SettingDefinitionGroup | SettingDefinitionPage, name?:
 }
 
 describe('relationship creation defaults in note settings', () => {
-  it.each<NoteKind>(['citation', 'annotation', 'comment', 'tag', 'collection', 'compilation'])('shows only the %s creation relationships', kind => {
+  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection', 'compilation'])('shows only the %s creation relationships', kind => {
     const { settings, ctx } = setup();
     const group = noteRelationshipDefaultsGroup(ctx, kind);
     expect(group.heading).toBe('Links and related notes');

@@ -29,8 +29,10 @@ project-wide removal of existing compatibility code.
 - **Comment note**: the Obsidian note for a separate Zotero child-note item.
   Annotation-comment text remains part of an Annotation; attachment-stored note
   text remains part of an Attachment. The peer workbenches are References,
-  Child notes, Attachments, Annotations, and Tags, in that order. Use Child notes for
+  Child notes, Attachments, Annotations, and Zotero descriptor tags, in that order. Use Child notes for
   the Zotero items being viewed and Comment notes for generated Obsidian notes.
+- **Zotero descriptor tag**: a label assigned to an item or stored in a Zotero library. Use `zoteroDescriptorTag.*` for template data and retain Zotero’s native `tag` and `tags` names in raw API records.
+- **Descriptor note**: the Obsidian note generated for a Zotero descriptor tag. Use `descriptorNote.*` for its rendered data and `Sources/Descriptors/` as its default base directory.
 - Use `comment.*` for Comment template data and `reference-comments` for
   citation-note backlinks to Comment notes.
 - Use `reference-citation-note` for the default forward link and

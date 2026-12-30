@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { selectPreviewInput } from './preview-input-helper.mjs';
 
 /** Exercise the native settings host against an isolated vault, including persisted values. */
-export async function verifySettings({ page, context, pluginID, vault, artifacts, checks, keywordTags = ['islands', 'evolution', 'theory'] }) {
+export async function verifySettings({ page, context, pluginID, vault, artifacts, checks, keywordZoteroDescriptorTags = ['islands', 'evolution', 'theory'] }) {
   const saved = async () => {
     // Obsidian may truncate data.json while rewriting it; inspect persistence after the queued save finishes.
     await page.evaluate(async id => { await window.app.plugins.plugins[id].saveQueue; }, pluginID);
@@ -44,8 +44,8 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const metadataPages = ['Tag notes', 'Collection notes', 'Relationship link property names'];
-    const homeRows = ['Connection', 'Library snapshot', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
+    const metadataPages = ['Descriptor notes', 'Collection notes', 'Relationship link property names'];
+    const homeRows = ['Connection', 'Library snapshot', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Zotero descriptor tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
     let previousY = -Infinity;
     for (const name of homeRows) {
       await expect(row(name)).toBeVisible();
@@ -74,9 +74,9 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await row('Relationship link property names').scrollIntoViewIfNeeded();
     await settingsPage.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
     await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    for (const [kind, name] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations'], ['tags', 'Tags']]) {
+    for (const [kind, name] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations'], ['zoteroDescriptorTags', 'Zotero descriptor tags']]) {
       await navigate(`${name} workbench`);
-      const headings = ['Display columns', 'Table organization', ...(kind === 'tags' ? [] : ['Search', 'Additional hidden search fields', 'Opening and editing']), 'Shared workbench settings', 'Restore defaults'];
+      const headings = ['Display columns', 'Table organization', ...(kind === 'zoteroDescriptorTags' ? [] : ['Search', 'Additional hidden search fields', 'Opening and editing']), 'Shared workbench settings', 'Restore defaults'];
       let previousTop = -Infinity;
       for (const heading of headings) {
         const label = settingsPage.getByText(heading, { exact: true }).filter({ visible: true });
@@ -87,7 +87,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       // Columns must precede every ordinary setting, including the shared preferences.
       await expect(settingsPage.locator('.setting-item:visible').first().locator('.setting-item-name')).toHaveText('Display columns');
       for (const label of ['Render Markdown and math', 'Maximum default sidebar width', 'Bulk opening warning threshold', 'Restore display columns']) await expect(row(label)).toHaveCount(1);
-      if (kind !== 'tags') for (const label of ['Default search mode', 'Default search target', 'Default reference fields', 'Default search engine', 'Include displayed columns in custom search', 'Include Liquid reference variables in custom search', 'Restore additional hidden search fields']) await expect(row(label)).toHaveCount(1);
+      if (kind !== 'zoteroDescriptorTags') for (const label of ['Default search mode', 'Default search target', 'Default reference fields', 'Default search engine', 'Include displayed columns in custom search', 'Include Liquid reference variables in custom search', 'Restore additional hidden search fields']) await expect(row(label)).toHaveCount(1);
       await settingsPage.getByText('Display columns', { exact: true }).filter({ visible: true }).scrollIntoViewIfNeeded();
       await settingsPage.screenshot({ path: join(artifacts, `settings-${kind}-sections.png`) });
       await settingsPage.setViewportSize({ width: 780, height: 720 });
@@ -138,15 +138,15 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     }
     checks.push('Shared settings persist across workbench pages; Child notes and Attachments restore columns and hidden search fields independently.');
 
-    await navigate('Tags workbench');
+    await navigate('Zotero descriptor tags workbench');
     await expect(listRows('zaf-settings-columns')).toHaveCount(6);
     for (const name of ['Default grouping', 'Default conflation']) {
       await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
-      await editor.getByLabel('LiquidJS template').fill('{{ tag.name | downcase }}');
+      await editor.getByLabel('LiquidJS template').fill('{{ zoteroDescriptorTag.name | downcase }}');
       await editor.getByRole('button', { name: 'Apply', exact: true }).click(); await expect(editor).toHaveCount(0);
     }
-    expect((await saved()).tagWorkbenchGrouping).toMatchObject({ mode: 'template', template: '{{ tag.name | downcase }}' });
-    expect((await saved()).tagWorkbenchConflation).toMatchObject({ mode: 'template', template: '{{ tag.name | downcase }}' });
+    expect((await saved()).zoteroDescriptorTagWorkbenchGrouping).toMatchObject({ mode: 'template', template: '{{ zoteroDescriptorTag.name | downcase }}' });
+    expect((await saved()).zoteroDescriptorTagWorkbenchConflation).toMatchObject({ mode: 'template', template: '{{ zoteroDescriptorTag.name | downcase }}' });
     await edit('zaf-settings-columns', 2, 'column');
     await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('References');
     await expect(editor.getByLabel('Header display', { exact: true })).toHaveValue('icon');
@@ -168,55 +168,55 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(editor.locator('.zaf-column-heading-text')).toHaveText('References');
     await settingsPage.screenshot({ path: join(artifacts, 'settings-column-header.png') });
     await saveEditor();
-    expect((await saved()).tagWorkbenchColumns[2]).toMatchObject({ name: 'References', headerDisplay: 'both', headerIcon: { kind: 'lucide', value: 'lucide-book-open' } });
+    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[2]).toMatchObject({ name: 'References', headerDisplay: 'both', headerIcon: { kind: 'lucide', value: 'lucide-book-open' } });
     await edit('zaf-settings-columns', 2, 'column');
     await expect(editor.getByLabel('Header display', { exact: true })).toHaveValue('both');
     await editor.getByLabel('Header icon type', { exact: true }).selectOption('none');
     await editor.getByLabel('Header display', { exact: true }).selectOption('icon');
     await expect(editor.locator('.zaf-column-heading')).toHaveText('References');
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect((await saved()).tagWorkbenchColumns[2].headerIcon.kind).toBe('lucide');
+    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[2].headerIcon.kind).toBe('lucide');
     checks.push('Shared header editor selects emoji/Lucide and text/icon/both, previews safely, validates Lucide names, persists on Save, and discards Cancel.');
     await edit('zaf-settings-columns', 0, 'column');
     await editor.getByLabel('Name', { exact: true }).fill('Tag label'); await saveEditor();
-    expect((await saved()).tagWorkbenchColumns[0].name).toBe('Tag label');
+    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[0].name).toBe('Tag label');
     await row('Restore display columns').getByRole('button', { name: 'Restore', exact: true }).click();
-    await expect.poll(async () => (await saved()).tagWorkbenchColumns[0].name).toBe('Name');
+    await expect.poll(async () => (await saved()).zoteroDescriptorTagWorkbenchColumns[0].name).toBe('Name');
     await settingsPage.screenshot({ path: join(artifacts, 'settings-tags.png') });
-    checks.push('Tags settings edit and persist columns and virtual group/conflation defaults, and restore all six default columns.');
+    checks.push('Zotero descriptor tags settings edit and persist columns and virtual group/conflation defaults, and restore all six default columns.');
     await navigate('Annotation notes');
     await expect(row('Filename template')).toBeVisible();
     await expect(settingsPage.getByText('Content', { exact: true })).toBeVisible();
     await expect(settingsPage.getByText('Properties', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(settingsPage.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-    await expect(settingsPage.getByRole('checkbox', { name: 'Annotation notes → Tag notes: Create destination if missing', exact: true })).toBeChecked();
+    await expect(settingsPage.getByRole('checkbox', { name: 'Annotation notes → Descriptor notes: Create destination if missing', exact: true })).toBeChecked();
     for (const name of ['Tags and collections', 'Backlinks']) await expect(row(name)).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-annotation-notes.png') });
     await navigate('Relationship link property names');
-    const originalRelationship = (await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag');
-    await row('Annotation notes → Tag notes').getByRole('button', { name: 'Edit', exact: true }).click();
+    const originalRelationship = (await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor');
+    await row('Annotation notes → Descriptor notes').getByRole('button', { name: 'Edit', exact: true }).click();
     const relationshipInput = await page.evaluate(async id => {
       const session = window.app.plugins.plugins[id].settingsTab.context.previews;
       await session.ensure();
-      const context = session.catalog.annotations.find(context => context.annotation.tags.list.includes('theory'));
-      return { label: session.options('annotation').find(option => option.id === context.zt.stableID).label, tags: context.annotation.tags.list, key: context.zt.itemKey };
+      const context = session.catalog.annotations.find(context => context.annotation.zoteroDescriptorTags.list.includes('theory'));
+      return { label: session.options('annotation').find(option => option.id === context.zt.stableID).label, tags: context.annotation.zoteroDescriptorTags.list, key: context.zt.itemKey };
     }, pluginID);
     await selectPreviewInput(settingsPage, editor, relationshipInput.label);
-    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[Sources/Tags/${relationshipInput.tags[0]}]]`);
+    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[Sources/Descriptors/${relationshipInput.tags[0]}]]`);
     expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
-      'reference-tag-notes': relationshipInput.tags.map(tag => `[[Sources/Tags/${tag}]]`),
+      'reference-descriptor-notes': relationshipInput.tags.map(tag => `[[Sources/Descriptors/${tag}]]`),
     });
     expect(await editor.getByLabel('Forward link preview', { exact: true }).innerText()).toMatch(/\n *- /);
-    await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ tag.name }}');
+    await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
     await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText(`|${relationshipInput.tags[0]}]]`);
-    await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ tag.name }} — {{ zt.itemKey }}');
+    await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }} — {{ zt.itemKey }}');
     await expect(editor.getByLabel('Backlink preview', { exact: true })).toContainText(`|${relationshipInput.tags[0]} — ${relationshipInput.key}]]`);
     await expect(editor.getByLabel('Backlink display text result', { exact: true })).toContainText(`${relationshipInput.tags[0]} — ${relationshipInput.key}`);
-    await expect(editor.getByLabel('Example tag name', { exact: true })).toHaveCount(0);
+    await expect(editor.getByLabel('Example Zotero descriptor tag name', { exact: true })).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-relationship-preview.png') });
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')).toEqual(originalRelationship);
-    checks.push('Central relationship templates preview YAML lists through the note planner; tag.name and zt.itemKey use the selected library annotation and its direct tags, while Cancel preserves defaults.');
+    expect((await saved()).noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')).toEqual(originalRelationship);
+    checks.push('Central relationship templates preview YAML lists through the note planner; zoteroDescriptorTag.name and zt.itemKey use the selected library annotation and its direct Zotero descriptor tags, while Cancel preserves defaults.');
 
     await home();
     const helpWindow = context.waitForEvent('page');
@@ -234,7 +234,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(editor).toBeVisible();
     await settingsPage.screenshot({ path: join(artifacts, 'property-editor-variables.png') });
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await navigate('Tag notes');
+    await navigate('Descriptor notes');
     await expect(row('Template variables')).toHaveCount(0);
     await add('zaf-settings-properties', 'property');
     await editor.getByRole('link', { name: 'See available variables', exact: true }).click();
@@ -246,7 +246,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await helpPage.screenshot({ path: join(artifacts, 'liquid-variables-narrow.png') });
     expect(await helpPage.locator('.zaf-template-fields').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await helpPage.close();
-    checks.push('The native home page orders general controls, Policies, Workbenches, Notes, then Metadata; Metadata contains only Tag notes, Collection notes, and Relationship link property names. Notes retains primary notes and Images and attachments; nested pages and the reusable template variables window remain accessible.');
+    checks.push('The native home page orders general controls, Policies, Workbenches, Notes, then Metadata; Metadata contains only Descriptor notes, Collection notes, and Relationship link property names. Notes retains primary notes and Images and attachments; nested pages and the reusable template variables window remain accessible.');
 
     await navigate('Connection');
     const originalConnection = (await current()).connectionMethod;
@@ -435,7 +435,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.getByRole('button', { name: 'Restore defaults', exact: true }).click();
     await expect.poll(async () => (await saved()).properties).toEqual(originalProperties);
 
-    const sampleAnnotationID = await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(context => context.annotation.tags.list.includes('theory')).zt.stableID, pluginID);
+    const sampleAnnotationID = await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(context => context.annotation.zoteroDescriptorTags.list.includes('theory')).zt.stableID, pluginID);
     const exportedProperties = async () => {
       const markdown = await page.evaluate(async ({ id, sampleAnnotationID }) => {
         const plugin = window.app.plugins.plugins[id];
@@ -452,13 +452,13 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await add(properties, 'property');
     await editor.getByLabel('Property name', { exact: true }).fill('Keyword');
     await editor.getByLabel('Property type').selectOption('list');
-    await editor.getByLabel('Value', { exact: true }).fill('{{ annotation.tagsCombined.list }}');
-    await expect.poll(async () => parse(await editor.getByLabel('Rendered property value', { exact: true }).innerText())).toEqual(keywordTags);
+    await editor.getByLabel('Value', { exact: true }).fill('{{ annotation.zoteroDescriptorTagsCombined.list }}');
+    await expect.poll(async () => parse(await editor.getByLabel('Rendered property value', { exact: true }).innerText())).toEqual(keywordZoteroDescriptorTags);
     await expect(editor.getByLabel('Rendered property name', { exact: true })).toHaveText('Keyword');
     expect(await editor.getByLabel('Rendered property value', { exact: true }).innerText()).toMatch(/^- /);
-    expect(parse(await editor.getByLabel('Rendered property', { exact: true }).innerText())).toEqual({ Keyword: keywordTags });
+    expect(parse(await editor.getByLabel('Rendered property', { exact: true }).innerText())).toEqual({ Keyword: keywordZoteroDescriptorTags });
     await saveEditor();
-    expect((await exportedProperties()).Keyword).toEqual(keywordTags);
+    expect((await exportedProperties()).Keyword).toEqual(keywordZoteroDescriptorTags);
     await listRows(properties).last().getByLabel('Delete property', { exact: true }).click();
     for (const [type, value, expected] of [
       ['text', '00123: [[A note]]', '00123: [[A note]]'],
@@ -485,7 +485,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await saveEditor();
     expect((await exportedProperties()).tags).toEqual(['two-words', 'second']);
     await listRows(properties).last().getByLabel('Delete property', { exact: true }).click();
-    checks.push('One Property type and Value editor exports Text, List, Number, Checkbox, Date, Date & time, and Tags with automatic quoting and no YAML or scalar/list mode.');
+    checks.push('One Property type and Value editor exports Text, List, Number, Checkbox, Date, Date & time, and Zotero descriptor tags with automatic quoting and no YAML or scalar/list mode.');
     await navigate('References workbench');
     const originalAnnotationColumns = (await saved()).annotationWorkbenchColumns;
     await expect(listRows('zaf-settings-columns')).toHaveCount(7);
@@ -577,10 +577,10 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await add(properties, 'property');
     await editor.getByLabel('Property name', { exact: true }).fill('keywords');
     await editor.getByLabel('Property type').selectOption('list');
-    await editor.getByLabel('Value', { exact: true }).fill('{{ annotation.tagsCombined.list }}');
+    await editor.getByLabel('Value', { exact: true }).fill('{{ annotation.zoteroDescriptorTagsCombined.list }}');
     await saveEditor();
     await navigate('Global filters');
-    const exclusions = 'zaf-filters-tags';
+    const exclusions = 'zaf-filters-zoteroDescriptorTags';
     await settingsPage.locator(`.${exclusions} .zaf-exclusions-header`).getByLabel('Add filter', { exact: true }).click();
     await editor.getByLabel('Value', { exact: true }).fill('/[/');
     await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();

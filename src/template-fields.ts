@@ -4,7 +4,7 @@ export interface TemplateField { name: string; type: string; description: string
 
 const descriptions: Record<string, string> = {
   sourceKey: 'Reference citation key, falling back to its Zotero item key. Available in all Reference, Annotation, and Comment templates.',
-  annotation: 'The annotation, including native Zotero fields and computed text and tag views.',
+  annotation: 'The annotation, including native Zotero fields and computed text and Zotero descriptor tag views.',
   reference: 'The top-level Zotero item. A standalone attachment or note is itself a reference.',
   citationNote: 'The Obsidian metadata page for the reference, with its rendered title and configured destination.',
   attachment: 'The attachment in an attachment table, or the attachment containing an annotation or child note.',
@@ -14,8 +14,8 @@ const descriptions: Record<string, string> = {
   'comment.title': 'Rendered Comment title template. Used in generated notes and filenames.',
   'comment.vaultNotePath': 'Configured destination for the generated Comment note. Does not imply the file exists.',
   'commentsBase': 'Rendered base folder for Comment notes.',
-  'comment.tags': 'Retained tags belonging to the child note, with .raw, .list, and .string views.',
-  'comment.tagsCombined': 'Child-note and owning Reference tags, deduplicated by name.',
+  'comment.zoteroDescriptorTags': 'Retained Zotero descriptor tags belonging to the child note, with .raw, .list, and .string views.',
+  'comment.zoteroDescriptorTagsCombined': 'Child-note and owning Reference Zotero descriptor tags, deduplicated by name.',
   'zt.itemURI': 'Zotero selection link for a child note or attachment.',
   'raw.comment': 'Zotero child-note record.',
   'comment.note': 'Child notes workbench columns: full Zotero note content, rendered with Markdown and HTML formatting when enabled.',
@@ -52,7 +52,7 @@ const descriptions: Record<string, string> = {
   'annotation.heading': 'Rendered Heading template from settings; available after heading rendering.',
   'annotation.annotationSortIndex': 'Native Zotero text sort key for reading order within the attachment, preserved unchanged.',
   'annotation.page': 'One-based page from annotationPosition.pageIndex, or null.',
-  'annotation.tagsCombined': 'Combined retained Reference and annotation tags, unique by name. Reference tags come first; first source record wins.',
+  'annotation.zoteroDescriptorTagsCombined': 'Combined retained Reference and annotation Zotero descriptor tags, unique by name. Reference Zotero descriptor tags come first; first source record wins.',
   'reference.key': 'Zotero item key of the top-level reference.',
   'reference.version': 'Zotero version number of the top-level reference.',
   'reference.itemType': 'Zotero item type of the top-level reference, including journalArticle, book, attachment, or note.',
@@ -83,7 +83,7 @@ const descriptions: Record<string, string> = {
   'reference.collectionNames': 'List of names of the reference’s collections.',
   'reference.compiledTitleAbstract': 'Title and abstractNote, trimmed and joined with a newline; empty components are omitted.',
   'reference.compiledTitleAbstractCreators': 'Title, abstractNote, and all creator names (comma-separated), joined with newlines; empty components are omitted.',
-  'reference.compiledTitleAbstractTags': 'Title, abstractNote, and native reference tag names (comma-separated), joined with newlines; empty components are omitted.',
+  'reference.compiledTitleAbstractZoteroDescriptorTags': 'Title, abstractNote, and native reference Zotero descriptor tag names (comma-separated), joined with newlines; empty components are omitted.',
   'reference.compiledTitleAbstractCollectionNames': 'Title, abstractNote, and direct collection names (comma-separated), joined with newlines; empty components are omitted.',
   'reference.citationKey': 'Native citation key, then Better BibTeX (when enabled), then Citation Key in Extra. Empty if unavailable.',
   'reference.citation': 'Citation forms computed from Zotero metadata. Select .apaLong, .apaShort, or .bibtex.',
@@ -166,14 +166,14 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
     }
   }
   for (const name of ['annotation.compiledText', 'reference.compiledTitleAbstract', 'reference.compiledTitleAbstractCreators',
-    'reference.compiledTitleAbstractTags', 'reference.compiledTitleAbstractCollectionNames']) add(name, 'Text');
-  for (const prefix of ['comment.tags', 'comment.tagsCombined', 'reference.authors', 'reference.creators', 'reference.authorCreators', 'reference.tags', 'annotation.tags', 'annotation.tagsCombined']) {
+    'reference.compiledTitleAbstractZoteroDescriptorTags', 'reference.compiledTitleAbstractCollectionNames']) add(name, 'Text');
+  for (const prefix of ['comment.zoteroDescriptorTags', 'comment.zoteroDescriptorTagsCombined', 'attachment.zoteroDescriptorTags', 'attachment.zoteroDescriptorTagsCombined', 'reference.authors', 'reference.creators', 'reference.authorCreators', 'reference.zoteroDescriptorTags', 'annotation.zoteroDescriptorTags', 'annotation.zoteroDescriptorTagsCombined']) {
     const creators = ['reference.authors', 'reference.creators', 'reference.authorCreators'].includes(prefix);
-    add(prefix, 'Object', creators ? 'Creator names and source records.' : 'Tag names and source records.');
+    add(prefix, 'Object', creators ? 'Creator names and source records.' : 'Zotero descriptor tag names and source records.');
     add(prefix + '.raw', 'List', creators ? 'Native creator records, including creatorType and firstName/lastName or name.'
-      : prefix.endsWith('Processed') ? 'Retained tag records with transformed tag names and original metadata such as type.' : 'Native tag records with tag and type when present.');
+      : 'Native Zotero descriptor tag records with Zotero’s tag and type fields when present.');
     add(prefix + '.string', 'Text', 'Names joined with comma and space.');
-    add(prefix + '.list', 'List', 'Names as separate strings. Choose the List property type and use a direct expression such as {{ annotation.tagsCombined.list }} to preserve the items.');
+    add(prefix + '.list', 'List', 'Names as separate strings. Choose the List property type and use a direct expression such as {{ annotation.zoteroDescriptorTagsCombined.list }} to preserve the items.');
   }
   for (const field of ['raw', 'kind', 'text', 'year', 'month', 'day', 'value']) {
     const name = 'reference.date.' + field;
@@ -185,31 +185,32 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
   add('annotationsBase', 'Text', 'Resolved annotation base folder; available after rendering the base-folder template.');
   add('citationNotesBase', 'Text', 'Resolved citation-note base directory. Available in annotation and citation-note templates when a parent reference exists.');
   add('citationNote.vaultNotePath', 'Text', 'Configured vault-relative citation note destination, including .md, whether or not the note exists. Available in annotation and citation-note templates, workbench fields, and Liquid-enabled settings. Circular destination dependencies report an error.');
-  add('tag', 'Object', 'Tags workbench: current tag or virtual union row. Tag note and relationship templates: the original Zotero tag with its library identity.');
-  add('tag.name', 'Text', 'Tags workbench: displayed tag name or conflation label. Tag note and relationship templates: the exact original Zotero tag name after global filtering, including any classifier predicate.');
-  add('tag.names', 'List', 'Tags workbench: distinct original Zotero tag names represented by the row.');
-  add('tag.color', 'Text', 'Tags workbench: hex color, empty when uncolored, Mixed for different union member colors, or Unavailable when the reader cannot supply colors.');
-  add('tag.library', 'Text or object', 'Tags workbench: library display name, or qualified identity when unnamed. Tag notes and relationships: library object with type, id, and optional name.');
-  add('tag.libraries', 'List', 'Tags workbench: stable library identities for the row. Conflation stays within each library.');
-  add('tag.members', 'List', 'Tags workbench: original tags, each with name, color, and a library object containing type, id, and optional name.');
-  add('tag.counts', 'Object', 'Tags workbench: distinct direct assignments in the current scope. No inherited assignments.');
-  for (const kind of ['references', 'comments', 'attachments', 'annotations']) add(`tag.counts.${kind}`, 'Number', `Tags workbench: directly assigned ${kind === 'comments' ? 'Child notes' : kind}. Standalone attachments count in both References and Attachments.`);
+  add('zoteroDescriptorTag', 'Object', 'Zotero descriptor tags workbench: current Zotero descriptor tag or virtual union row. Descriptor note and relationship templates: the original Zotero descriptor tag with its library identity.');
+  add('zoteroDescriptorTag.name', 'Text', 'Zotero descriptor tags workbench: displayed Zotero descriptor tag name or conflation label. Descriptor note and relationship templates: the exact original Zotero descriptor tag name after global filtering, including any classifier predicate.');
+  add('zoteroDescriptorTag.names', 'List', 'Zotero descriptor tags workbench: distinct original Zotero descriptor tag names represented by the row.');
+  add('zoteroDescriptorTag.color', 'Text', 'Zotero descriptor tags workbench: hex color, empty when uncolored, Mixed for different union member colors, or Unavailable when the reader cannot supply colors.');
+  add('zoteroDescriptorTag.library', 'Text or object', 'Zotero descriptor tags workbench: library display name, or qualified identity when unnamed. Descriptor notes and relationships: library object with type, id, and optional name.');
+  add('zoteroDescriptorTag.libraries', 'List', 'Zotero descriptor tags workbench: stable library identities for the row. Conflation stays within each library.');
+  add('zoteroDescriptorTag.members', 'List', 'Zotero descriptor tags workbench: original Zotero descriptor tags, each with name, color, and a library object containing type, id, and optional name.');
+  add('zoteroDescriptorTag.counts', 'Object', 'Zotero descriptor tags workbench: distinct direct assignments in the current scope. No inherited assignments.');
+  for (const kind of ['references', 'comments', 'attachments', 'annotations']) add(`zoteroDescriptorTag.counts.${kind}`, 'Number', `Zotero descriptor tags workbench: directly assigned ${kind === 'comments' ? 'Child notes' : kind}. Standalone attachments count in both References and Attachments.`);
   add('collection', 'Object', 'Collection note and relationship templates: the collection with its native fields and fullPathName.');
   add('collection.name', 'Text', 'Current Collection note or relationship collection name, or a collection loop value.');
   add('collection.fullPathName', 'Text', 'Current collection name preceded by all parent collection names, separated by /.');
-  for (const kind of ['tag', 'collection']) {
-    add(`${kind}Note.title`, 'Text', `Rendered ${kind === 'tag' ? 'Tag' : 'Collection'} note title.`);
-    add(`${kind}Note.vaultNotePath`, 'Text', `Resolved ${kind === 'tag' ? 'Tag' : 'Collection'} note path, including .md. Does not imply the note exists.`);
-    add(`${kind}.id`, 'Text', `Stable ${kind === 'tag' ? 'Tag' : 'Collection'} identity qualified by library; independent of the generated note path.`);
-    add(`${kind}.libraryIdentity`, 'Text', 'Stable local library identity when available, otherwise the library type and identifier.');
+  for (const kind of ['descriptor', 'collection']) {
+    const entity = kind === 'descriptor' ? 'zoteroDescriptorTag' : kind;
+    add(`${kind}Note.title`, 'Text', `Rendered ${kind === 'descriptor' ? 'Descriptor' : 'Collection'} note title.`);
+    add(`${kind}Note.vaultNotePath`, 'Text', `Resolved ${kind === 'descriptor' ? 'Descriptor' : 'Collection'} note path, including .md. Does not imply the note exists.`);
+    add(`${entity}.id`, 'Text', `Stable ${kind === 'descriptor' ? 'Descriptor' : 'Collection'} identity qualified by library; independent of the generated note path.`);
+    add(`${entity}.libraryIdentity`, 'Text', 'Stable local library identity when available, otherwise the library type and identifier.');
   }
   add('collection.key', 'Text', 'Native Zotero collection key.');
   add('collection.library', 'Object', 'Library object for this collection, with type, id, and optional name.');
-  add('members', 'Object or list', 'Tag and Collection note templates: explicit member context lists. Compilation relationship templates: selected Annotation or Comment contexts as a list. Metadata note templates do not select an arbitrary scalar Reference.');
-  add('members.references', 'List', 'Tag notes: directly tagged Reference contexts. Collection notes: directly contained Reference contexts. Each entry exposes reference.*, citationNote.*, zt.*, and raw.* when available.');
-  add('members.annotations', 'List', 'Tag notes: directly tagged Annotation contexts. Collection notes: Annotation contexts owned by contained References. Each entry exposes annotation.*, reference.*, and zt.*.');
-  add('members.comments', 'List', 'Tag notes: directly tagged child-note contexts. Collection notes: child-note contexts owned by contained References. Each entry exposes comment.*, reference.*, and zt.*.');
-  add('members.attachments', 'List', 'Tag notes: directly tagged Attachment contexts. Collection notes: Attachment contexts owned by contained References. Each entry exposes attachment.*, reference.*, and zt.*. Standalone attachments also appear in members.references.');
+  add('members', 'Object or list', 'Descriptor and Collection note templates: explicit member context lists. Compilation relationship templates: selected Annotation or Comment contexts as a list. Metadata note templates do not select an arbitrary scalar Reference.');
+  add('members.references', 'List', 'Descriptor notes: Reference contexts with directly assigned Zotero descriptor tags. Collection notes: directly contained Reference contexts. Each entry exposes reference.*, citationNote.*, zt.*, and raw.* when available.');
+  add('members.annotations', 'List', 'Descriptor notes: Annotation contexts with directly assigned Zotero descriptor tags. Collection notes: Annotation contexts owned by contained References. Each entry exposes annotation.*, reference.*, and zt.*.');
+  add('members.comments', 'List', 'Descriptor notes: child-note contexts with directly assigned Zotero descriptor tags. Collection notes: child-note contexts owned by contained References. Each entry exposes comment.*, reference.*, and zt.*.');
+  add('members.attachments', 'List', 'Descriptor notes: Attachment contexts with directly assigned Zotero descriptor tags. Collection notes: Attachment contexts owned by contained References. Each entry exposes attachment.*, reference.*, and zt.*. Standalone attachments also appear in members.references.');
   for (const endpoint of ['origin', 'destination']) {
     add(`${endpoint}.kind`, 'Text', 'Note kind for this relationship endpoint.');
     add(`${endpoint}.title`, 'Text', 'Rendered title of this relationship endpoint.');

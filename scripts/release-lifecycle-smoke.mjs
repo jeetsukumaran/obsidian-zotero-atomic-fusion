@@ -38,7 +38,7 @@ export async function verifyReleaseLifecycle({ page, pluginID, data, artifacts, 
   expect(await page.evaluate(id => Object.keys(window.app.commands.commands).filter(key => key.startsWith(`${id}:`)).length, pluginID)).toBe(0);
   checks.push('A blocked fixture profile check does not delay command registration; disabling the plugin unregisters commands and prevents pending discovery from changing unloaded state.');
   await page.evaluate(id => window.app.plugins.enablePlugin(id), pluginID);
-  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'tags']) {
+  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags']) {
     await page.evaluate(async ({ id, kind }) => { await window.app.plugins.plugins[id].openWorkbench({}, 'tab', kind); }, { id: pluginID, kind });
     await expect(page.locator('.zaf-workbench:visible .zaf-workbench-status')).toBeVisible();
   }
@@ -48,7 +48,7 @@ export async function verifyReleaseLifecycle({ page, pluginID, data, artifacts, 
     await window.app.plugins.enablePlugin(id);
     await window.app.workspace.changeLayout(layout);
   }, { id: pluginID, layout });
-  for (const type of ['zotero-atomic-fusion-reference-workbench', 'zotero-atomic-fusion-comment-workbench', 'zotero-atomic-fusion-attachment-workbench', 'zotero-atomic-fusion-annotation-workbench', 'zotero-atomic-fusion-tags-workbench']) {
+  for (const type of ['zotero-atomic-fusion-reference-workbench', 'zotero-atomic-fusion-comment-workbench', 'zotero-atomic-fusion-attachment-workbench', 'zotero-atomic-fusion-annotation-workbench', 'zotero-atomic-fusion-zotero-descriptor-tags-workbench']) {
     await page.evaluate(async type => {
       const leaf = window.app.workspace.getLeavesOfType(type)[0];
       if (!leaf) throw new Error(`Missing restored view: ${type}`);

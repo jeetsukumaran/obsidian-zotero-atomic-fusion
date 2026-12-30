@@ -2,10 +2,10 @@ import { scalarText } from '../scalar-text';
 import { ButtonComponent, Modal, TextComponent, type App } from 'obsidian';
 import type { Fields } from '../types';
 import { commonEditableFields, fieldEditPatches, recordEditPatch } from '../workbench/record-editing';
-import type { TaggedItem } from '../workbench/tag-replacement';
+import type { ZoteroDescriptorTaggedItem } from '../workbench/zotero-descriptor-tag-replacement';
 
 export class RecordFieldsDialog extends Modal {
-  constructor(app: App, private readonly items: TaggedItem[], private readonly fieldsByType: Record<string, string[]>,
+  constructor(app: App, private readonly items: ZoteroDescriptorTaggedItem[], private readonly fieldsByType: Record<string, string[]>,
     private readonly label: string, private readonly submit: (patches: Record<string, Fields>) => Promise<void>) { super(app); }
 
   override onOpen(): void {

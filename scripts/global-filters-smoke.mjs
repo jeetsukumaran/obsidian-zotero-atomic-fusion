@@ -13,8 +13,8 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
     'open-references-workbench': 'References: Open workbench', 'create-citation-note': 'References: Create citation note',
     'open-comments-workbench': 'Child notes: Open workbench', 'create-comment-note': 'Child notes: Create commentary note',
     'open-attachments-workbench': 'Attachments: Open workbench', 'open-annotations-workbench': 'Annotations: Open workbench',
-    'create-annotation-note': 'Annotations: Create annotation note', 'open-tags-workbench': 'Tag labels: Open workbench',
-    'create-tag-note': 'Tag labels: Create tag note', 'find-and-replace-zotero-tags': 'Tag labels: Find and replace in Zotero',
+    'create-annotation-note': 'Annotations: Create annotation note', 'open-zotero-descriptor-tags-workbench': 'Zotero descriptor tags: Open workbench',
+    'create-descriptor-note': 'Zotero descriptor tags: Create descriptor note', 'find-and-replace-zotero-descriptor-tags': 'Zotero descriptor tags: Find and replace in Zotero',
     'create-collection-note': 'Collections: Create collection note', 'enable-all-filters': 'Filters: Enable',
     'disable-all-filters': 'Filters: Disable', 'toggle-all-filters': 'Filters: Toggle', 'browse-template-fields': 'Templates: See variables',
   };
@@ -58,24 +58,24 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
     if (field) await editor.getByLabel('Field', { exact: true }).selectOption(field);
     await editor.getByLabel('Value', { exact: true }).fill(value); await save();
   };
-  for (const [kind, name] of Object.entries({ references: 'Reference', comments: 'Child notes', annotations: 'Annotations', tags: 'Tags', collections: 'Collections' })) {
+  for (const [kind, name] of Object.entries({ references: 'Reference', comments: 'Child notes', annotations: 'Annotations', zoteroDescriptorTags: 'Zotero descriptor tags', collections: 'Collections' })) {
     await expect(group(kind).getByText(name, { exact: true })).toBeVisible();
     for (const mode of ['Inclusion', 'Exclusion']) await expect(group(kind).getByRole('checkbox', { name: `${name} ${mode.toLowerCase()} filters enabled`, exact: true })).toBeChecked();
   }
   await settingsPage.screenshot({ path: join(artifacts, 'global-filters-empty.png') });
-  await add('tags', 'inclusions');
+  await add('zoteroDescriptorTags', 'inclusions');
   await editor.getByLabel('Value', { exact: true }).fill('/[/');
   await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await editor.getByLabel('Value', { exact: true }).fill('/^(theory|islands)$/i'); await save();
   expect([...(await state()).tags].sort()).toEqual(['islands', 'theory']);
   expect((await state()).items).toEqual(original.items);
-  await textRule('tags', 'exclusions', '/^THEORY$/i');
+  await textRule('zoteroDescriptorTags', 'exclusions', '/^THEORY$/i');
   expect((await state()).tags).toEqual(['islands']);
-  const tagInclusions = group('tags').getByRole('checkbox', { name: 'Tags inclusion filters enabled', exact: true });
-  await tagInclusions.uncheck(); await ready();
+  const zoteroDescriptorTagInclusions = group('zoteroDescriptorTags').getByRole('checkbox', { name: 'Zotero descriptor tags inclusion filters enabled', exact: true });
+  await zoteroDescriptorTagInclusions.uncheck(); await ready();
   expect((await state()).tags).toContain('evolution');
   expect((await state()).tags).not.toContain('theory');
-  await tagInclusions.check(); await ready();
+  await zoteroDescriptorTagInclusions.check(); await ready();
   expect((await state()).tags).toEqual(['islands']);
   await page.evaluate(id => { window.filterPreviousSnapshot = window.app.plugins.plugins[id].session.snapshot; }, pluginID);
   await add('annotations', 'inclusions');
@@ -111,7 +111,7 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
   await settingsPage.setViewportSize({ width: 1200, height: 1400 });
   await settingsPage.screenshot({ path: join(artifacts, 'global-filters-settings.png') });
   await settingsPage.setViewportSize({ width: 780, height: 900 });
-  for (const kind of ['references', 'comments', 'annotations', 'tags', 'collections']) {
+  for (const kind of ['references', 'comments', 'annotations', 'zoteroDescriptorTags', 'collections']) {
     expect(await group(kind).evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   }
   await settingsPage.screenshot({ path: join(artifacts, 'global-filters-settings-narrow.png') });

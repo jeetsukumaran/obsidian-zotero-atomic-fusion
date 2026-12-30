@@ -29,7 +29,7 @@ export async function verifyQueryFilters({ page, pluginID, artifacts, checks }) 
   await expect(view.locator('.zaf-search-help, .zaf-query-builder')).toHaveCount(0);
   await view.getByRole('button', { name: 'Search help', exact: true }).click();
   let help = page.locator('.zaf-search-guide:visible');
-  await expect(help).toContainText('Start with a word to find it in a highlight, comment, or Zotero tag');
+  await expect(help).toContainText('Start with a word to find it in a highlight, comment, or Zotero descriptor tag');
   await expect(help).toContainText('Find annotations from a particular author');
   await page.screenshot({ path: join(artifacts, 'search-help-annotations.png') });
   await help.locator('.zaf-search-example').filter({ hasText: 'reference:(author:Darwin)' }).getByRole('button').click();

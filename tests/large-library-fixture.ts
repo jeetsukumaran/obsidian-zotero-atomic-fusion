@@ -16,7 +16,7 @@ export function largeLibraryFixture(settings: Settings = defaultSettings()) {
       date: '2024-05-01', publicationTitle: 'Fixture Journal', creators: [
         { creatorType: 'author', firstName: 'Ada', lastName: 'Lovelace' },
         { creatorType: 'author', firstName: 'Charles', lastName: 'Darwin' },
-      ], extra: `Citation Key: fixture${index}`, tags: Array.from({ length: 6 }, (_, tag) => ({ tag: `topic-${(index + tag) % 200}` })),
+      ], extra: `Citation Key: fixture${index}`, tags: Array.from({ length: 6 }, (_, zoteroDescriptorTag) => ({ tag: `topic-${(index + zoteroDescriptorTag) % 200}` })),
       collections: [key('C', index % collections.length)], ...timestamps,
     },
   }));

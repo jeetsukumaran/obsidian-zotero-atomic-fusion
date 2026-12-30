@@ -5,16 +5,16 @@ import { referenceOwners } from '../reference-records';
 import { isObject, libraryKey, stringValue, type Catalog } from '../types';
 
 export interface QueryGraph { nodes: QueryRecord[]; fields: string[]; }
-const relations = ['creator', 'tag', 'collection', 'note', 'comment', 'attachment', 'annotation', 'parent', 'reference', 'related'];
+const relations = ['creator', 'zoterodescriptortag', 'collection', 'note', 'comment', 'attachment', 'annotation', 'parent', 'reference', 'related'];
 const roles = ['author', 'editor', 'translator', 'contributor', 'bookAuthor', 'seriesEditor', 'reviewedAuthor', 'interviewee', 'interviewer', 'director', 'producer', 'artist', 'performer'];
 
 /** Field help must not allocate a search graph when opening a workbench. */
 export function queryGraphFields(catalog: Pick<Catalog, 'items' | 'queryFields' | 'queryFieldsByType' | 'queryFieldMappings'>): string[] {
-  const fields = new Set(fieldNames(catalog.queryFields ?? [], roles));
+  const fields = new Set([...fieldNames(catalog.queryFields ?? [], roles).filter(name => !['tag', 'tags'].includes(canonical(name))), 'zoterodescriptortag']);
   for (const names of Object.values(catalog.queryFieldsByType ?? {})) for (const name of names) fields.add(canonical(name));
   for (const mappings of Object.values(catalog.queryFieldMappings ?? {})) for (const name of Object.values(mappings)) fields.add(canonical(name));
   for (const item of catalog.items) {
-    for (const name of Object.keys(item.data)) fields.add(canonical(name));
+    for (const name of Object.keys(item.data)) if (name !== 'tags') fields.add(canonical(name));
     for (const creator of Array.isArray(item.data.creators) ? item.data.creators : []) {
       if (isObject(creator) && typeof creator.creatorType === 'string') fields.add(canonical(creator.creatorType));
     }
@@ -27,7 +27,7 @@ export function projectQueryGraph(catalog: Pick<Catalog, 'items' | 'collections'
   const owners = referenceOwners(catalog.items);
   const nodes: QueryRecord[] = [];
   const byID = new Map<string, QueryRecord>();
-  const available = new Set<string>(fieldNames(catalog.queryFields ?? [], roles));
+  const available = new Set<string>([...fieldNames(catalog.queryFields ?? [], roles).filter(name => !['tag', 'tags'].includes(canonical(name))), 'zoterodescriptortag']);
   const add = (node: QueryRecord, name: string, value: unknown): void => {
     const field = canonical(name); available.add(field); node.fields[field] = [scalarText(value ?? '')];
     if (dateFields.has(field) && !['dateadded', 'datemodified', 'accessdate'].includes(field)) node.dates![field] = [/^(\d{4}-\d{2}-\d{2})(?: |$)/.exec(scalarText(value ?? ''))?.[1] ?? scalarText(value ?? '')];
@@ -54,7 +54,7 @@ export function projectQueryGraph(catalog: Pick<Catalog, 'items' | 'collections'
     node.dates!.date = [/^\d{4}-\d{2}-\d{2}/.exec(rawDate)?.[0] || /^\d{4}(?:-\d{2})?/.exec(rawDate)?.[0] || ''];
     add(node, 'year', /^\d{4}/.exec(rawDate)?.[0] || '');
     if (type === 'journalArticle') add(node, 'journal', item.data.publicationTitle);
-    // Annotation bare text uses its own highlight, comment, and tags.
+    // Annotation bare text uses its own highlight, comment, and Zotero descriptor tags.
     if (type === 'annotation') {
       for (const [short, full] of Object.entries({ text: 'annotationText', comment: 'annotationComment', color: 'annotationColor', page: 'annotationPageLabel' })) add(node, short, item.data[full]);
       const color = ANNOTATION_COLORS[stringValue(item.data.annotationColor)]?.toLowerCase(); if (color) node.fields.color!.push(color);
@@ -71,10 +71,10 @@ export function projectQueryGraph(catalog: Pick<Catalog, 'items' | 'collections'
       const role = canonical(stringValue(person.creatorType)); if (role && role !== 'creator') { link(node, role, child.id); available.add(role); }
       (node.textFields.creator ??= []).push(name);
     }
-    for (const tag of Array.isArray(item.data.tags) ? item.data.tags : []) {
-      if (!isObject(tag)) continue;
-      const text = stringValue(tag.tag); synthetic(node, 'tag', text, { tag: [text] });
-      (node.textFields.tag ??= []).push(text);
+    for (const zoteroDescriptorTag of Array.isArray(item.data.tags) ? item.data.tags : []) {
+      if (!isObject(zoteroDescriptorTag)) continue;
+      const text = stringValue(zoteroDescriptorTag.tag); synthetic(node, 'zoterodescriptortag', text, { zoterodescriptortag: [text] });
+      (node.textFields.zoterodescriptortag ??= []).push(text);
     }
     for (const key of Array.isArray(item.data.collections) ? item.data.collections : []) {
       const collection = collectionMap.get(libraryKey(item.library, scalarText(key))); if (!collection) continue;
@@ -89,7 +89,7 @@ export function projectQueryGraph(catalog: Pick<Catalog, 'items' | 'collections'
     }
     if (type === 'note' || type === 'attachment') {
       const text = plainText(stringValue(item.data.note));
-      if (type === 'note') { add(node, 'text', text); add(node, 'note', text); node.textFields = { note: [text], tag: node.textFields.tag ?? [] }; link(node, 'note', id); link(node, 'comment', id); }
+      if (type === 'note') { add(node, 'text', text); add(node, 'note', text); node.textFields = { note: [text], zoterodescriptortag: node.textFields.zoterodescriptortag ?? [] }; link(node, 'note', id); link(node, 'comment', id); }
       else if (text) { synthetic(node, 'note', text); node.textFields.note = [text]; }
     }
     if (type === 'attachment') { link(node, 'attachment', id); node.fields.content = []; node.unavailable = ['content', 'indexed', 'indexstate']; }

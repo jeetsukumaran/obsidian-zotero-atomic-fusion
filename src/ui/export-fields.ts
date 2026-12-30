@@ -20,7 +20,7 @@ export function exportFields(container: HTMLElement, table: ExportTable, changed
     const match = prepareFuzzySearch(query.trim());
     list.empty();
     for (const field of fields.filter(field => !query.trim() || match(field))) {
-      const label = list.createEl('label', { cls: 'zaf-tag-row' });
+      const label = list.createEl('label', { cls: 'zaf-zotero-descriptor-tag-row' });
       const input = label.createEl('input', { type: 'checkbox', attr: { 'aria-label': field } });
       input.checked = included.has(field); label.createSpan({ text: field });
       input.addEventListener('change', () => { if (input.checked) included.add(field); else included.delete(field); update(); });

@@ -35,15 +35,15 @@ describe('one-hop note operations', () => {
     expect(rows.every(row => row.forwardLink && row.createDestination && row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
     expect(rows.some(row => String(row.destination) === 'compilation')).toBe(false);
     expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
-    expect(rows.find(row => row.origin === 'tag' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
+    expect(rows.find(row => row.origin === 'descriptor' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
   });
 
   it('creates only direct destinations; a generated Tag cannot request a Citation through its defaults', async () => {
     const { settings, data, vault, operation, root } = setup();
-    configure(settings, [['annotation', 'tag'], ['tag', 'citation']]);
+    configure(settings, [['annotation', 'descriptor'], ['descriptor', 'citation']]);
     const plan = await operation().plan([root]);
     expect(plan.errors).toEqual([]);
-    expect(plan.preview).toMatchObject({ annotation: 1, tag: 1, citation: 0, roots: 1, destinations: 1 });
+    expect(plan.preview).toMatchObject({ annotation: 1, descriptor: 1, citation: 0, roots: 1, destinations: 1 });
     const result = await operation().executePlan(plan);
     expect(result.errors).toEqual([]);
     expect(vault.markdownFiles()).toHaveLength(2);
@@ -53,15 +53,15 @@ describe('one-hop note operations', () => {
 
   it('cross-links already scheduled Citation and Tag dependencies without applying reciprocal settings to the explicit root', async () => {
     const { settings, vault, operation, root } = setup();
-    configure(settings, [['annotation', 'tag'], ['annotation', 'citation'], ['citation', 'tag'], ['tag', 'citation'], ['citation', 'annotation']]);
+    configure(settings, [['annotation', 'descriptor'], ['annotation', 'citation'], ['citation', 'descriptor'], ['descriptor', 'citation'], ['citation', 'annotation']]);
     const citationRow = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation')!;
     citationRow.forwardLink = false; citationRow.backlink = false;
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]);
-    const citation = result.notes.find(note => note.kind === 'citation')!, tag = result.notes.find(note => note.kind === 'tag')!;
+    const citation = result.notes.find(note => note.kind === 'citation')!, zoteroDescriptorTag = result.notes.find(note => note.kind === 'descriptor')!;
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, citation.path)['reference-tag-notes']).toEqual([link(tag.path)]);
-    expect(properties(vault, tag.path)['reference-citations']).toEqual([link(citation.path)]);
+    expect(properties(vault, citation.path)['reference-descriptor-notes']).toEqual([link(zoteroDescriptorTag.path)]);
+    expect(properties(vault, zoteroDescriptorTag.path)['reference-citations']).toEqual([link(citation.path)]);
     expect(properties(vault, annotation.path)).not.toHaveProperty('reference-citation-note');
     expect(properties(vault, citation.path)).not.toHaveProperty('reference-annotations');
     expect(result.notes.filter(note => note.kind === 'annotation')).toHaveLength(1);
@@ -96,12 +96,12 @@ describe('one-hop note operations', () => {
 
   it('updates existing metadata properties when destination creation is off without replacing its body', async () => {
     const { settings, vault, operation, root } = setup();
-    configure(settings, [['annotation', 'tag']]);
-    const row = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')!;
+    configure(settings, [['annotation', 'descriptor']]);
+    const row = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')!;
     row.createDestination = false;
-    settings.tagNotes.properties = [{ name: 'reviewed', template: 'true', type: 'checkbox', ifExists: 'overwrite' }];
+    settings.descriptorNotes.properties = [{ name: 'reviewed', template: 'true', type: 'checkbox', ifExists: 'overwrite' }];
     const plan = await operation().plan([root]);
-    const target = plan.relationships.flatMap(relation => relation.targets).find(target => target.note.kind === 'tag')!.note.path;
+    const target = plan.relationships.flatMap(relation => relation.targets).find(target => target.note.kind === 'descriptor')!.note.path;
     vault.files.set(target, '---\nreviewed: false\n---\n# Handwritten Tag body');
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]);
@@ -159,39 +159,39 @@ describe('one-hop note operations', () => {
 
   it('uses Tag direct members for Annotation/Comment rows and owning References for Citation rows', async () => {
     const { settings, data, vault, operation } = setup();
-    configure(settings, [['tag', 'citation'], ['tag', 'annotation'], ['tag', 'comment']]);
+    configure(settings, [['descriptor', 'citation'], ['descriptor', 'annotation'], ['descriptor', 'comment']]);
     const index = buildMetadataNodes(data.catalog, settings);
-    const theory = index.tags.find(tag => tag.name === 'theory')!;
-    const result = await operation().execute([{ kind: 'tag', id: theory.id }]);
+    const theory = index.descriptors.find(zoteroDescriptorTag => zoteroDescriptorTag.name === 'theory')!;
+    const result = await operation().execute([{ kind: 'descriptor', id: theory.id }]);
     expect(result.errors).toEqual([]);
-    expect(result.notes.map(note => note.kind).sort()).toEqual(['annotation', 'citation', 'tag']);
+    expect(result.notes.map(note => note.kind).sort()).toEqual(['annotation', 'citation', 'descriptor']);
     expect(result.notes.find(note => note.kind === 'annotation')!.context).toMatchObject({ zt: { itemKey: 'ANNOT001' } });
     expect(vault.markdownFiles()).toHaveLength(3);
   });
 
   it('inherits Collection membership for child notes and relates Tags through containing References', async () => {
     const { settings, data, operation } = setup();
-    configure(settings, [['collection', 'citation'], ['collection', 'annotation'], ['collection', 'comment'], ['collection', 'tag']]);
+    configure(settings, [['collection', 'citation'], ['collection', 'annotation'], ['collection', 'comment'], ['collection', 'descriptor']]);
     const collection = buildMetadataNodes(data.catalog, settings).collections.find(node => node.key === 'COLLECT2')!;
     const plan = await operation().plan([{ kind: 'collection', id: collection.id }]);
     expect(plan.errors).toEqual([]);
-    expect(plan.preview).toMatchObject({ collection: 1, citation: 1, annotation: 2, comment: 2, tag: 4 });
+    expect(plan.preview).toMatchObject({ collection: 1, citation: 1, annotation: 2, comment: 2, descriptor: 4 });
   });
 
-  it('conflates raw tags to one file while retaining raw tag text in relationship templates', async () => {
+  it('conflates raw tags to one file while retaining raw Zotero descriptor tag text in relationship templates', async () => {
     const settings = defaultSettings(); settings.importImages = false;
-    configure(settings, [['annotation', 'tag']]);
-    settings.tagNotes.baseDirectory = 'Tags'; settings.tagNotes.filenameTemplate = "{{ tag.name | split: '.' | last }}";
-    settings.tagNotes.titleTemplate = "{{ tag.name | split: '.' | last }}"; settings.tagNotes.bodyTemplate = '# {{ tagNote.title }}';
-    const row = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')!;
-    row.forwardTitle = '{{ tag.name }}'; row.backlinkTitle = "{{ tag.name | split: '.' | first }} {{ zt.itemKey }}";
+    configure(settings, [['annotation', 'descriptor']]);
+    settings.descriptorNotes.baseDirectory = 'Tags'; settings.descriptorNotes.filenameTemplate = "{{ zoteroDescriptorTag.name | split: '.' | last }}";
+    settings.descriptorNotes.titleTemplate = "{{ zoteroDescriptorTag.name | split: '.' | last }}"; settings.descriptorNotes.bodyTemplate = '# {{ descriptorNote.title }}';
+    const row = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')!;
+    row.forwardTitle = '{{ zoteroDescriptorTag.name }}'; row.backlinkTitle = "{{ zoteroDescriptorTag.name | split: '.' | first }} {{ zt.itemKey }}";
     const records = fixture(settings).records; records[2]!.data.tags = [{ tag: 'supports.islands' }, { tag: 'contradicts.islands' }];
     const catalog = buildCatalog(records, [], settings), vault = new MemoryVault();
     const operation = new NoteOperations(vault, settings, catalog, { loadAssets: async () => [] });
     const result = await operation.execute([{ kind: 'annotation', context: catalog.annotations[0]! }]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(2);
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, annotation.path)['reference-tag-notes']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
+    expect(properties(vault, annotation.path)['reference-descriptor-notes']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
     expect(properties(vault, 'Tags/islands.md')['reference-annotations']).toEqual([
       `[[${annotation.path.slice(0, -3)}|supports ANNOT001]]`, `[[${annotation.path.slice(0, -3)}|contradicts ANNOT001]]`,
     ]);
@@ -225,18 +225,18 @@ describe('one-hop note operations', () => {
 
   it('leaves existing roots unchanged in links-only operations while creating requested destinations', async () => {
     const { settings, vault, operation, root } = setup();
-    configure(settings, [['annotation', 'tag']]);
+    configure(settings, [['annotation', 'descriptor']]);
     const path = (await operation().plan([root])).roots[0]!.path;
     vault.files.set(path, '# My origin body');
     const result = await operation().execute([root], { linksOnly: true });
     expect(result.errors).toEqual([]); expect(result.created).toBe(1); expect(result.updated).toBe(1);
     expect(parseNote(await vault.read(path)).body.trim()).toBe('# My origin body');
-    expect(properties(vault, path)['reference-tag-notes']).toHaveLength(1);
+    expect(properties(vault, path)['reference-descriptor-notes']).toHaveLength(1);
   });
 
   it('returns cancellation without writes and does not create dependents of a failed root', async () => {
     const { settings, vault, operation, root } = setup();
-    configure(settings, [['annotation', 'tag']]);
+    configure(settings, [['annotation', 'descriptor']]);
     const controller = new AbortController(); controller.abort();
     expect((await operation().execute([root], {}, undefined, controller.signal)).cancelled).toBe(true);
     expect(vault.writes).toBe(0);
@@ -246,15 +246,15 @@ describe('one-hop note operations', () => {
   });
   it('reports a metadata note created while cancellation is requested and stops subsequent writes', async () => {
     const { settings, data, vault } = setup(); configure(settings, []);
-    const tags = buildMetadataNodes(data.catalog, settings).tags;
+    const zoteroDescriptorTags = buildMetadataNodes(data.catalog, settings).descriptors;
     const controller = new AbortController(), create = vault.create.bind(vault);
     vault.create = async (path, content) => { await create(path, content); controller.abort(); };
     const result = await new NoteOperations(vault, settings, data.catalog)
-      .execute(tags.map(tag => ({ kind: 'tag' as const, id: tag.id })), {}, undefined, controller.signal);
+      .execute(zoteroDescriptorTags.map(zoteroDescriptorTag => ({ kind: 'descriptor' as const, id: zoteroDescriptorTag.id })), {}, undefined, controller.signal);
     expect(result.cancelled).toBe(true); expect(result.created).toBe(1);
     expect(result.notes).toHaveLength(1);
     const [note] = result.notes;
-    expect(parseNote(await vault.read(note!.path)).body.trim()).toBe(`# ${tags[0]!.name}`);
+    expect(parseNote(await vault.read(note!.path)).body.trim()).toBe(`# ${zoteroDescriptorTags[0]!.name}`);
     expect(vault.writes).toBe(1); expect(vault.linkState).toBeUndefined();
   });
 
@@ -267,15 +267,15 @@ describe('one-hop note operations', () => {
     expect(vault.writes).toBe(0);
   });
 
-  it.each(['tag', 'collection'] as const)('preserves Tag data when %s is the relationship origin', async kind => {
+  it.each(['descriptor', 'collection'] as const)('preserves Tag data when %s is the relationship origin', async kind => {
     const settings = defaultSettings(); settings.importImages = false;
-    configure(settings, [[kind, kind === 'tag' ? 'collection' : 'tag']]);
-    settings.tagNotes.filenameTemplate = "{{ tag.name | split: '.' | last }}"; settings.tagNotes.titleTemplate = "{{ tag.name | split: '.' | last }}";
-    const row = settings.noteRelationships.find(row => row.origin === kind && row.destination === (kind === 'tag' ? 'collection' : 'tag'))!;
-    row.forwardTitle = "{{ tag.name | split: '.' | first }}:{{ tag.name }}:{{ zt.referenceKey }}";
+    configure(settings, [[kind, kind === 'descriptor' ? 'collection' : 'descriptor']]);
+    settings.descriptorNotes.filenameTemplate = "{{ zoteroDescriptorTag.name | split: '.' | last }}"; settings.descriptorNotes.titleTemplate = "{{ zoteroDescriptorTag.name | split: '.' | last }}";
+    const row = settings.noteRelationships.find(row => row.origin === kind && row.destination === (kind === 'descriptor' ? 'collection' : 'descriptor'))!;
+    row.forwardTitle = "{{ zoteroDescriptorTag.name | split: '.' | first }}:{{ zoteroDescriptorTag.name }}:{{ zt.referenceKey }}";
     const input = fixture(settings); input.records[2]!.data.tags = [{ tag: 'supports.islands' }];
     const catalog = buildCatalog(input.records, input.collections, settings), vault = new MemoryVault();
-    const nodes = buildMetadataNodes(catalog, settings), node = kind === 'tag' ? nodes.tags.find(tag => tag.name === 'supports.islands')! : nodes.collections.find(collection => collection.key === 'COLLECT2')!;
+    const nodes = buildMetadataNodes(catalog, settings), node = kind === 'descriptor' ? nodes.descriptors.find(zoteroDescriptorTag => zoteroDescriptorTag.name === 'supports.islands')! : nodes.collections.find(collection => collection.key === 'COLLECT2')!;
     const result = await new NoteOperations(vault, settings, catalog, { loadAssets: async () => [] }).execute([{ kind, id: node.id }]);
     expect(result.errors).toEqual([]);
     const origin = result.notes.find(note => note.kind === kind)!;
@@ -305,21 +305,21 @@ describe('one-hop note operations', () => {
   });
 
   it('does not read missing-destination body templates when creation is disabled', async () => {
-    const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'tag']]);
-    settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')!.createDestination = false;
-    settings.tagNotes.bodySource = 'file'; settings.tagNotes.bodyTemplatePath = 'Missing tag template.md';
+    const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'descriptor']]);
+    settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')!.createDestination = false;
+    settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
-    expect(properties(vault, result.notes[0]!.path)['reference-tag-notes']).toEqual(['[[Sources/Tags/theory]]']);
+    expect(properties(vault, result.notes[0]!.path)['reference-descriptor-notes']).toEqual(['[[Sources/Descriptors/theory]]']);
   });
 
   it('does not evaluate an existing Tag dependency body and rejects a disappeared destination without creating it', async () => {
-    const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'tag']]);
-    settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag')!.createDestination = false;
-    settings.tagNotes.bodySource = 'file'; settings.tagNotes.bodyTemplatePath = 'Missing tag template.md';
-    vault.files.set('Sources/Tags/theory.md', '# Existing Tag');
+    const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'descriptor']]);
+    settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')!.createDestination = false;
+    settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
+    vault.files.set('Sources/Descriptors/theory.md', '# Existing Tag');
     const coordinator = operation(), plan = await coordinator.plan([root]); expect(plan.errors).toEqual([]);
-    vault.files.delete('Sources/Tags/theory.md');
+    vault.files.delete('Sources/Descriptors/theory.md');
     const result = await coordinator.executePlan(plan);
     expect(result.errors.join()).toContain('disappeared'); expect(vault.writes).toBe(0); expect(vault.files.size).toBe(0);
   });

@@ -8,7 +8,7 @@ import { defaultSettings } from '../src/defaults';
 import { openSnapshot } from '../src/database-snapshot';
 import { readDatabaseRecords, ZoteroDatabase } from '../src/zotero-database';
 import { RecordWriter } from '../src/workbench/writes';
-import { taggedItems } from '../src/workbench/tag-replacement';
+import { taggedItems } from '../src/workbench/zotero-descriptor-tag-replacement';
 import { writeAPI } from './write-api-fixture';
 import { parsePreferences, parseProfiles, resolveZoteroLocation, type ZoteroLocation } from '../src/zotero-profile';
 import { selectAnnotations, selectionRows } from '../src/selection';
@@ -99,19 +99,19 @@ describe('database catalog and assets', () => {
     } finally { writer.close(); }
   });
 
-  it('reads ordered tag colors using local library IDs and exposes only the selected libraries', async () => {
+  it('reads ordered Zotero descriptor tag colors using local library IDs and exposes only the selected libraries', async () => {
     const directory = await temporary(), db = createDatabaseFixture(join(directory, 'zotero.sqlite'));
     try {
       const colors = [{ name: 'theory', color: '#FF0000' }, { name: 'unused', color: '#0000FF' }];
       db.prepare('INSERT INTO syncedSettings VALUES (?, ?, ?, ?)').run('tagColors', 1, JSON.stringify(colors), 8);
       db.prepare('INSERT INTO syncedSettings VALUES (?, ?, ?, ?)').run('tagColors', 3, JSON.stringify([{ name: 'theory', color: '#00FF00' }]), 9);
-      const all = readDatabaseRecords(db, 'all').tagLibraries;
+      const all = readDatabaseRecords(db, 'all').zoteroDescriptorTagLibraries;
       expect(all).toEqual([
         { library: { type: 'user', id: 12345, name: 'My library' }, colors: [{ name: 'theory', color: '#ff0000' }, { name: 'unused', color: '#0000ff' }] },
         { library: { type: 'group', id: 77, name: 'Group research' }, colors: [{ name: 'theory', color: '#00ff00' }] },
       ]);
-      expect(readDatabaseRecords(db, 'group-77').tagLibraries).toEqual([all[1]]);
-      expect((await new ZoteroDatabase(defaultSettings(), location(directory), 'copy').loadCatalog()).tagLibraries).toEqual(all);
+      expect(readDatabaseRecords(db, 'group-77').zoteroDescriptorTagLibraries).toEqual([all[1]]);
+      expect((await new ZoteroDatabase(defaultSettings(), location(directory), 'copy').loadCatalog()).zoteroDescriptorTagLibraries).toEqual(all);
     } finally { db.close(); }
   });
 
@@ -119,7 +119,7 @@ describe('database catalog and assets', () => {
     const directory = await temporary(), writer = createDatabaseFixture(join(directory, 'zotero.sqlite'));
     try {
       const settings = defaultSettings();
-      settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'is-not-empty', value: '' }];
+      settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'is-not-empty', value: '' }];
       const source = new ZoteroDatabase(settings, location(directory), 'copy');
       const catalog = await source.loadCatalog();
       expect(catalog.items.some(item => Array.isArray(item.data.tags) && item.data.tags.length > 0)).toBe(false);

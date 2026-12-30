@@ -120,7 +120,7 @@ export class AnnotationActionDialog extends Modal {
         new Setting(container).setName('Page size').addDropdown(dropdown => dropdown.addOptions({ A4: 'A4', Letter: 'Letter' }).setValue(formatting.pageSize).onChange(value => { formatting.pageSize = value as typeof formatting.pageSize; }));
         new Setting(container).setName('Landscape').addToggle(toggle => toggle.setValue(formatting.landscape).onChange(value => { formatting.landscape = value; }));
       }
-      for (const [key, label] of [['includeReference', 'Include reference details'], ['includeComments', 'Include comments'], ['includeTags', 'Include tags'], ['includeImages', 'Include images']] as const) {
+      for (const [key, label] of [['includeReference', 'Include reference details'], ['includeComments', 'Include comments'], ['includeZoteroDescriptorTags', 'Include Zotero descriptor tags'], ['includeImages', 'Include images']] as const) {
         new Setting(container).setName(label).addToggle(toggle => { toggle.setValue(formatting[key]).onChange(value => { formatting[key] = value; }); toggle.toggleEl.setAttribute('aria-label', label); });
       }
     };
@@ -140,7 +140,7 @@ export function confirmCreateAnnotationNote(app: App, paths: string[], settings:
     for (const path of paths) list.createEl('p', { text: path, cls: 'zaf-note-path' });
     const relationships = structuredClone(settings.noteRelationships);
     noteRelationshipControls(modal.contentEl, relationships, ['annotation']);
-    const label = modal.contentEl.createEl('label', { cls: 'zaf-tag-toggle' });
+    const label = modal.contentEl.createEl('label', { cls: 'zaf-zotero-descriptor-tag-toggle' });
     const checkbox = label.createEl('input', { type: 'checkbox' });
     label.createSpan({ text: 'Always automatically create an annotation note if it does not exist' });
     modal.contentEl.createEl('p', { text: 'You can change this preference in Settings → Annotation workbench.' });

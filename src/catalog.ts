@@ -4,6 +4,7 @@ import { isReference, referenceOwners } from './reference-records';
 import { parseReferenceDate } from './reference-date';
 import { referenceCitationKey, referenceCitations } from './reference-citations';
 import { filterCollections, filterRecords } from './catalog-filters';
+import { withoutZoteroDescriptorTags } from './record-zotero-descriptor-tags';
 import { localDateFields } from './date-time';
 import { combinedHighlightImageComment } from './annotation-content';
 
@@ -73,8 +74,8 @@ export function buildCatalog(sourceItems: ZoteroRecord[], sourceCollections: Zot
     const roles = [reference.primaryCreatorType, 'editor', 'director', 'contributor'];
     const primaryRole = roles.find(role => role && creatorObjects.some(creator => creator.creatorType === role));
     const authors = names(creatorObjects.filter(creator => primaryRole && creator.creatorType === primaryRole), creatorName);
-    const referenceTags = objects(referenceData.tags);
-    const referenceTagValues = names(referenceTags, tag => stringValue(tag.tag));
+    const referenceZoteroDescriptorTags = objects(referenceData.tags);
+    const referenceZoteroDescriptorTagValues = names(referenceZoteroDescriptorTags, zoteroDescriptorTag => stringValue(zoteroDescriptorTag.tag));
     const citationKey = referenceCitationKey(reference);
     const collectionKeys = Array.isArray(referenceData.collections) ? referenceData.collections : [];
     const memberships: Fields[] = collectionKeys.flatMap(key => {
@@ -84,15 +85,15 @@ export function buildCatalog(sourceItems: ZoteroRecord[], sourceCollections: Zot
     const collectionNames = memberships.map(collection => stringValue(collection.name));
     const compiledTitleAbstract = compileText(stringValue(referenceData.title), stringValue(referenceData.abstractNote));
     const context: ReferenceContext = {
-      reference: { ...localDateFields(referenceData), key: reference.key, version: reference.version,
+      reference: { ...withoutZoteroDescriptorTags(localDateFields(referenceData)), key: reference.key, version: reference.version,
         citationKey, citation: referenceCitations(reference, error => {
           warnings.push(`Reference ${reference.key}: citations could not be formatted: ${String(error)}`);
         }), authors, creators,
         authorCreators: names(creatorObjects.filter(creator => creator.creatorType === 'author'), creatorName),
         date: parseReferenceDate(stringValue(referenceData.date), stringValue(reference.meta?.parsedDate)),
-        tags: referenceTagValues, collectionNames, compiledTitleAbstract,
+        zoteroDescriptorTags: referenceZoteroDescriptorTagValues, collectionNames, compiledTitleAbstract,
         compiledTitleAbstractCreators: compileText(compiledTitleAbstract, creators.string),
-        compiledTitleAbstractTags: compileText(compiledTitleAbstract, referenceTagValues.string),
+        compiledTitleAbstractZoteroDescriptorTags: compileText(compiledTitleAbstract, referenceZoteroDescriptorTagValues.string),
         compiledTitleAbstractCollectionNames: compileText(compiledTitleAbstract, collectionNames.join(', ')) },
       collections: memberships,
       zt: { library: { type: libraryType, id: libraryID, ...reference.library as Fields }, libraryType, libraryID, libraryIdentity,
@@ -121,10 +122,10 @@ export function buildCatalog(sourceItems: ZoteroRecord[], sourceCollections: Zot
     const libraryIdentity = item.local?.libraryIdentity || `${libraryType}-${libraryID}`;
     const stableID = `zotero-${libraryIdentity}-${item.key}`;
     const referenceContext = contextFor(reference);
-    const referenceTags = objects(reference?.data.tags);
-    const annotationTags = objects(item.data.tags);
-    const tagName = (tag: Fields) => stringValue(tag.tag);
-    const combinedTags = [...referenceTags, ...annotationTags].filter((tag, index, all) => all.findIndex(other => other.tag === tag.tag) === index);
+    const referenceZoteroDescriptorTags = objects(reference?.data.tags);
+    const annotationZoteroDescriptorTags = objects(item.data.tags);
+    const zoteroDescriptorTagName = (zoteroDescriptorTag: Fields) => stringValue(zoteroDescriptorTag.tag);
+    const combinedZoteroDescriptorTags = [...referenceZoteroDescriptorTags, ...annotationZoteroDescriptorTags].filter((zoteroDescriptorTag, index, all) => all.findIndex(other => other.tag === zoteroDescriptorTag.tag) === index);
     const highlight = stringValue(item.data.annotationText);
     const comment = stringValue(item.data.annotationComment);
     const hasImage = ['image', 'ink'].includes(scalarText(item.data.annotationType));
@@ -137,13 +138,13 @@ export function buildCatalog(sourceItems: ZoteroRecord[], sourceCollections: Zot
     const query = new URLSearchParams({ annotation: item.key });
     if (pageIndex !== undefined) query.set('page', String(pageIndex + 1));
     annotations.push({
-      annotation: { ...localDateFields(item.data), key: item.key, version: item.version,
+      annotation: { ...withoutZoteroDescriptorTags(localDateFields(item.data)), key: item.key, version: item.version,
         highlight, comment, compiledText: compileText(highlight, comment),
         combinedHighlightImageComment: combinedHighlightImageComment({ highlight, comment, hasImage }),
         hasImage, image: null,
         heading: '', page: pageIndex === undefined ? null : pageIndex + 1,
-        tags: names(annotationTags, tagName), tagsCombined: names(combinedTags, tagName) },
-      attachment: { ...localDateFields(attachment.data), key: attachment.key, version: attachment.version },
+        zoteroDescriptorTags: names(annotationZoteroDescriptorTags, zoteroDescriptorTagName), zoteroDescriptorTagsCombined: names(combinedZoteroDescriptorTags, zoteroDescriptorTagName) },
+      attachment: { ...withoutZoteroDescriptorTags(localDateFields(attachment.data)), key: attachment.key, version: attachment.version },
       reference: referenceContext.reference,
       collections: referenceContext.collections,
       zt: { library: { type: libraryType, id: libraryID, ...item.library as Fields }, libraryType, libraryID, libraryIdentity, itemKey: item.key, attachmentKey: attachment.key, referenceKey: reference.key, stableID, blockID: '',

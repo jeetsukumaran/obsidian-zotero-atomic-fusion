@@ -29,19 +29,19 @@ function setup(loaded = true) {
 }
 
 describe('live library note preview session', () => {
-  it('renders custom tag text through the metadata planner without loading a library or changing settings', async () => {
+  it('renders custom Zotero descriptor tag text through the metadata planner without loading a library or changing settings', async () => {
     const state = setup(false), before = structuredClone(state.settings);
     state.load.mockRejectedValue(new Error('Offline'));
     const text = '~Concept > custom islands : supports';
-    state.previews.setCustomText('tag', text);
-    const node = state.previews.metadataNode('tag')!;
+    state.previews.setCustomText('descriptor', text);
+    const node = state.previews.metadataNode('descriptor')!;
     expect(node.name).toBe(text);
     expect(node.ownerIDs).toEqual([]);
-    expect(node.scope).toEqual({ tag: { name: text }, members: { references: [], annotations: [], comments: [], attachments: [] }, zt: {} });
-    const scope = await state.previews.scope('tag');
-    expect(scope).toMatchObject({ tag: { name: text }, tagNote: { title: text } });
+    expect(node.scope).toEqual({ zoteroDescriptorTag: { name: text }, members: { references: [], annotations: [], comments: [], attachments: [] }, zt: {} });
+    const scope = await state.previews.scope('descriptor');
+    expect(scope).toMatchObject({ zoteroDescriptorTag: { name: text }, descriptorNote: { title: text } });
     const templates = new Templates(vault, state.settings);
-    expect(await templates.renderText('{{ tag.name }}|{{ members.references.size }}|{{ zt.libraryID }}', scope)).toBe(`${text}|0|`);
+    expect(await templates.renderText('{{ zoteroDescriptorTag.name }}|{{ members.references.size }}|{{ zt.libraryID }}', scope)).toBe(`${text}|0|`);
     expect(state.load).not.toHaveBeenCalled(); expect(state.settings).toEqual(before);
     expect(vault.writes).toBe(0); state.previews.dispose();
   });
@@ -58,40 +58,40 @@ describe('live library note preview session', () => {
 
   it('keeps custom inputs independent, invalidates edited text, and restores real records with their members', async () => {
     const state = setup(), { previews } = state;
-    const libraryTag = previews.options('tag').find(option => option.label === 'theory')!;
+    const libraryZoteroDescriptorTag = previews.options('descriptor').find(option => option.label === 'theory')!;
     const reference = previews.selection('citation');
-    previews.setCustomText('tag', 'First');
-    const first = previews.scope('tag');
+    previews.setCustomText('descriptor', 'First');
+    const first = previews.scope('descriptor');
     // Let the first request capture its input before changing it.
     await Promise.resolve();
-    previews.setCustomText('tag', 'Second');
-    const second = previews.scope('tag');
-    await expect(first).resolves.toMatchObject({ tag: { name: 'First' } });
-    await expect(second).resolves.toMatchObject({ tag: { name: 'Second' } });
+    previews.setCustomText('descriptor', 'Second');
+    const second = previews.scope('descriptor');
+    await expect(first).resolves.toMatchObject({ zoteroDescriptorTag: { name: 'First' } });
+    await expect(second).resolves.toMatchObject({ zoteroDescriptorTag: { name: 'Second' } });
     previews.setCustomText('collection', 'Research/Projects');
     await previews.refresh();
-    expect(previews.customText('tag')).toBe('Second'); expect(previews.isCustom('tag')).toBe(true);
+    expect(previews.customText('descriptor')).toBe('Second'); expect(previews.isCustom('descriptor')).toBe(true);
     expect(previews.isCustom('collection')).toBe(true); expect(previews.selection('citation')).toEqual(reference);
-    previews.select('tag', libraryTag.id);
-    expect(previews.isCustom('tag')).toBe(false);
-    expect(previews.metadataNode('tag')!.memberIDs.annotations).toHaveLength(1);
-    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'theory' } });
-    expect(previews.customText('tag')).toBe('Second');
+    previews.select('descriptor', libraryZoteroDescriptorTag.id);
+    expect(previews.isCustom('descriptor')).toBe(false);
+    expect(previews.metadataNode('descriptor')!.memberIDs.annotations).toHaveLength(1);
+    expect(await previews.scope('descriptor')).toMatchObject({ zoteroDescriptorTag: { name: 'theory' } });
+    expect(previews.customText('descriptor')).toBe('Second');
     expect(vault.writes).toBe(0); previews.dispose();
   });
 
   it('reports blank custom text and requires real records for related-note checks without loading', async () => {
     const state = setup(false), { previews } = state;
     state.load.mockRejectedValue(new Error('Offline'));
-    previews.setCustomText('tag', ' ');
-    await expect(previews.scope('tag')).rejects.toThrow('Enter a custom tag name');
-    previews.setCustomText('tag', 'example');
-    await expect(noteOperationPreview(state.owner, state.settings, 'tag', previews)).rejects.toThrow('Choose a library record');
-    const relation = state.settings.noteRelationships.find(row => row.origin === 'tag')!;
+    previews.setCustomText('descriptor', ' ');
+    await expect(previews.scope('descriptor')).rejects.toThrow('Enter a custom Zotero descriptor tag name');
+    previews.setCustomText('descriptor', 'example');
+    await expect(noteOperationPreview(state.owner, state.settings, 'descriptor', previews)).rejects.toThrow('Choose a library record');
+    const relation = state.settings.noteRelationships.find(row => row.origin === 'descriptor')!;
     await expect(noteRelationshipPreview(state.owner, state.settings, relation, previews)).rejects.toThrow('Choose a library record');
     expect(state.load).not.toHaveBeenCalled();
     await expect(previews.scope('citation')).rejects.toThrow('Offline');
-    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'example' } });
+    expect(await previews.scope('descriptor')).toMatchObject({ zoteroDescriptorTag: { name: 'example' } });
     expect(state.load).toHaveBeenCalledOnce(); expect(vault.writes).toBe(0); previews.dispose();
   });
 
@@ -115,14 +115,14 @@ describe('live library note preview session', () => {
     await previews.ensure(); await previews.ensure();
     expect(state.load).not.toHaveBeenCalled();
     expect(previews.catalog).toBe(state.data.catalog);
-    const theory = previews.options('tag').find(option => option.label === 'theory')!;
-    previews.select('tag', theory.id);
-    const node = previews.metadataNode('tag')!;
+    const theory = previews.options('descriptor').find(option => option.label === 'theory')!;
+    previews.select('descriptor', theory.id);
+    const node = previews.metadataNode('descriptor')!;
     expect(node.memberIDs.annotations).toHaveLength(1);
     expect(node.ownerIDs).toHaveLength(1);
     expect((node.scope.members as Record<string, unknown[]>).annotations).toHaveLength(1);
-    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'theory' }, tagNote: { title: 'theory' }, members: node.scope.members });
-    expect(previews.metadataNode('tag')).toBe(node);
+    expect(await previews.scope('descriptor')).toMatchObject({ zoteroDescriptorTag: { name: 'theory' }, descriptorNote: { title: 'theory' }, members: node.scope.members });
+    expect(previews.metadataNode('descriptor')).toBe(node);
     expect(previews.templateExample().annotation).toBe(state.data.catalog.annotations[0]);
     expect(previews.templateExample().asset).toMatchObject({ key: 'ATTACH01', kind: 'attachment', extension: 'pdf' });
     expect(vault.writes).toBe(0);
@@ -131,15 +131,15 @@ describe('live library note preview session', () => {
 
   it('omits personal-library suffixes from metadata previews while distinguishing group libraries', async () => {
     const state = setup();
-    expect(state.previews.options('tag').map(option => option.label)).toContain('islands');
+    expect(state.previews.options('descriptor').map(option => option.label)).toContain('islands');
     expect(state.previews.options('collection').map(option => option.label)).toContain('Ecology/Island biogeography');
-    expect(state.previews.options('tag').some(option => option.label.includes('My library'))).toBe(false);
+    expect(state.previews.options('descriptor').some(option => option.label.includes('My library'))).toBe(false);
     const groupLibrary = { type: 'group' as const, id: 42, name: 'Shared research' };
     const records = structuredClone(state.data.records); records.forEach(record => { record.library = groupLibrary; });
     const collections = structuredClone(state.data.collections); collections.forEach(collection => { collection.library = groupLibrary; });
     state.setSnapshot({ ...state.session.snapshot!, catalog: buildCatalog([...state.data.records, ...records], [...state.data.collections, ...collections], state.settings) });
     await state.previews.refresh();
-    for (const [kind, name] of [['tag', 'islands'], ['collection', 'Ecology/Island biogeography']] as const) {
+    for (const [kind, name] of [['descriptor', 'islands'], ['collection', 'Ecology/Island biogeography']] as const) {
       const options = state.previews.options(kind);
       const personal = options.find(option => option.label === name)!, group = options.find(option => option.label === `${name} · Shared research`)!;
       expect(personal.id).not.toBe(group.id);
@@ -195,12 +195,12 @@ describe('live library note preview session', () => {
 
   it('publishes settings changes without reloading the catalog or replacing selections', async () => {
     const state = setup(), listener = vi.fn();
-    const node = state.previews.metadataNode('tag');
+    const node = state.previews.metadataNode('descriptor');
     state.previews.subscribe(listener);
-    state.settings.tagNotes.baseDirectory = 'Changed'; state.previews.invalidate();
+    state.settings.descriptorNotes.baseDirectory = 'Changed'; state.previews.invalidate();
     expect(listener).toHaveBeenCalledOnce(); expect(state.load).not.toHaveBeenCalled();
-    expect(state.previews.metadataNode('tag')).toBe(node);
-    expect(await state.previews.scope('tag')).toMatchObject({ tagNote: { vaultNotePath: 'Changed/islands.md' } });
+    expect(state.previews.metadataNode('descriptor')).toBe(node);
+    expect(await state.previews.scope('descriptor')).toMatchObject({ descriptorNote: { vaultNotePath: 'Changed/islands.md' } });
     state.previews.dispose();
   });
 
@@ -225,20 +225,20 @@ describe('live library note preview session', () => {
       return new Promise<void>(resolve => pending.push(resolve)).then(() => plan.apply(this, args));
     });
     try {
-      state.settings.tagNotes.baseDirectory = 'Topics';
-      state.settings.tagNotes.filenameTemplate = '{{ tagNote.title }}';
-      const first = state.previews.scope('tag');
+      state.settings.descriptorNotes.baseDirectory = 'Topics';
+      state.settings.descriptorNotes.filenameTemplate = '{{ descriptorNote.title }}';
+      const first = state.previews.scope('descriptor');
       await vi.waitFor(() => expect(planning).toHaveBeenCalledTimes(1));
-      state.previews.select('tag', state.previews.options('tag').find(option => option.label === 'theory')!.id);
-      const second = state.previews.scope('tag');
+      state.previews.select('descriptor', state.previews.options('descriptor').find(option => option.label === 'theory')!.id);
+      const second = state.previews.scope('descriptor');
       await vi.waitFor(() => expect(planning).toHaveBeenCalledTimes(2));
-      state.settings.tagNotes.titleTemplate = 'Changed {{ tag.name }}';
-      const third = state.previews.scope('tag');
+      state.settings.descriptorNotes.titleTemplate = 'Changed {{ zoteroDescriptorTag.name }}';
+      const third = state.previews.scope('descriptor');
       await vi.waitFor(() => expect(planning).toHaveBeenCalledTimes(3));
       pending.forEach(resolve => resolve());
-      await expect(first).resolves.toMatchObject({ tagNote: { title: 'islands', vaultNotePath: 'Topics/islands.md' } });
-      await expect(second).resolves.toMatchObject({ tagNote: { title: 'theory', vaultNotePath: 'Topics/theory.md' } });
-      await expect(third).resolves.toMatchObject({ tagNote: { title: 'Changed theory', vaultNotePath: 'Topics/Changed theory.md' } });
+      await expect(first).resolves.toMatchObject({ descriptorNote: { title: 'islands', vaultNotePath: 'Topics/islands.md' } });
+      await expect(second).resolves.toMatchObject({ descriptorNote: { title: 'theory', vaultNotePath: 'Topics/theory.md' } });
+      await expect(third).resolves.toMatchObject({ descriptorNote: { title: 'Changed theory', vaultNotePath: 'Topics/Changed theory.md' } });
       expect(vault.writes).toBe(0);
     } finally { planning.mockRestore(); state.previews.dispose(); }
   });
@@ -257,13 +257,13 @@ describe('live library note preview session', () => {
 
   it('keeps filtered-out mapping inputs selectable and exposes the selected real record', async () => {
     const state = setup(), { previews } = state;
-    state.settings.tagNotes.filters.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'islands' }];
-    const option = previews.options('tag').find(option => option.label === 'islands')!;
-    previews.select('tag', option.id);
-    await expect(previews.scope('tag')).rejects.toThrow('excluded by the filters');
-    expect(previews.options('tag')).toContainEqual(option);
-    state.settings.tagNotes.filters.exclusions.enabled = false;
-    expect(await previews.scope('tag')).toMatchObject({ tag: { name: 'islands' } });
+    state.settings.descriptorNotes.filters.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: 'islands' }];
+    const option = previews.options('descriptor').find(option => option.label === 'islands')!;
+    previews.select('descriptor', option.id);
+    await expect(previews.scope('descriptor')).rejects.toThrow('excluded by the filters');
+    expect(previews.options('descriptor')).toContainEqual(option);
+    state.settings.descriptorNotes.filters.exclusions.enabled = false;
+    expect(await previews.scope('descriptor')).toMatchObject({ zoteroDescriptorTag: { name: 'islands' } });
     expect(vault.writes).toBe(0); previews.dispose();
   });
 });

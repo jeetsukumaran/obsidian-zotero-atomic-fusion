@@ -1,13 +1,13 @@
 import type AtomicFusionPlugin from '../main';
 import { errorMessage, type Fields, type NoteLinkContext } from '../types';
-import { editableItems, editValue, TagEditorDraft, type RecordEditWrite } from '../workbench/record-editing';
+import { editableItems, editValue, ZoteroDescriptorTagEditorDraft, type RecordEditWrite } from '../workbench/record-editing';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import type { TaggedItem } from '../workbench/tag-replacement';
+import type { ZoteroDescriptorTaggedItem } from '../workbench/zotero-descriptor-tag-replacement';
 import { RecordWriter, type WriteReview } from '../workbench/writes';
 import { RecordEditorData } from '../workbench/record-editor-data';
 import { loadWithProgress } from './loading-dialog';
 import { RecordFieldsDialog } from './record-fields-dialog';
-import { TagEditorDialog } from './tag-editor-dialog';
+import { ZoteroDescriptorTagEditorDialog } from './zotero-descriptor-tag-editor-dialog';
 import { reviewOperation, type ReviewCell } from './review-dialog';
 
 export class RecordOperations {
@@ -29,23 +29,23 @@ export class RecordOperations {
       patches => this.review(snapshot, loaded.selected, patches, 'Review Zotero field changes', label)).open();
   }
 
-  async editTags(targets: NoteLinkContext[], snapshot: WorkbenchSnapshot, label: string): Promise<void> {
+  async editZoteroDescriptorTags(targets: NoteLinkContext[], snapshot: WorkbenchSnapshot, label: string): Promise<void> {
     const data = new RecordEditorData(this.owner.writeClient(snapshot.settings.endpoint));
-    const loaded = await loadWithProgress(this.owner.app, 'Loading Zotero tags', (signal, progress) => this.owner.session.run(async () => {
+    const loaded = await loadWithProgress(this.owner.app, 'Loading Zotero descriptor tags', (signal, progress) => this.owner.session.run(async () => {
       this.assertSnapshot(snapshot);
       return data.open(editableItems(targets), true, signal, progress);
     }));
     if (!loaded) return;
-    const draft = new TagEditorDraft([...loaded.selected], loaded.selected.map(item => item.zt.stableID), loaded.names);
-    new TagEditorDialog(this.owner, draft, label,
-      patches => this.review(snapshot, draft.items, patches, 'Review Zotero tag changes', label),
+    const draft = new ZoteroDescriptorTagEditorDraft([...loaded.selected], loaded.selected.map(item => item.zt.stableID), loaded.names);
+    new ZoteroDescriptorTagEditorDialog(this.owner, draft, label,
+      patches => this.review(snapshot, draft.items, patches, 'Review Zotero descriptor tag changes', label),
       (name, signal, progress) => this.owner.session.run(async () => {
         this.assertSnapshot(snapshot);
-        return data.tagItems(loaded.selected, name, signal, progress);
+        return data.zoteroDescriptorTagItems(loaded.selected, name, signal, progress);
       })).open();
   }
 
-  private async review(snapshot: WorkbenchSnapshot, allItems: TaggedItem[], patches: Record<string, Fields>, title: string, label: string): Promise<void> {
+  private async review(snapshot: WorkbenchSnapshot, allItems: ZoteroDescriptorTaggedItem[], patches: Record<string, Fields>, title: string, label: string): Promise<void> {
     const items = allItems.filter(item => Object.hasOwn(patches, item.zt.stableID));
     if (!items.length) return;
     let refresh = false;
@@ -54,7 +54,7 @@ export class RecordOperations {
         this.assertSnapshot(snapshot);
         const writer = new RecordWriter(this.owner.writeClient(snapshot.settings.endpoint));
         const operation: RecordEditWrite = { kind: 'edit-records', patches, fieldsByType: snapshot.catalog.queryFieldsByType ?? {} };
-        await reviewOperation<WriteReview<TaggedItem, RecordEditWrite>>(this.owner.app, {
+        await reviewOperation<WriteReview<ZoteroDescriptorTaggedItem, RecordEditWrite>>(this.owner.app, {
           title, summary: `${items.length} items will change · ${label}`,
           description: 'Review every affected item and field. Only the changes shown here will be applied.',
           confirmLabel: 'Apply changes',

@@ -44,14 +44,14 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
         } },
       ] },
       { type: 'group', heading: 'Workbenches', items:
-        (['references', 'comments', 'attachments', 'annotations', 'tags'] as const).map(kind => workbenchPage(ctx, kind)),
+        (['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags'] as const).map(kind => workbenchPage(ctx, kind)),
       },
       { type: 'group', heading: 'Notes', items: [
         citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
         compilationsPage(ctx), assetsPage(ctx),
       ] },
       { type: 'group', heading: 'Metadata', items: [
-        metadataNotesPage(ctx, 'tag'), metadataNotesPage(ctx, 'collection'), noteRelationshipsPage(ctx),
+        metadataNotesPage(ctx, 'descriptor'), metadataNotesPage(ctx, 'collection'), noteRelationshipsPage(ctx),
       ] },
     ];
   }

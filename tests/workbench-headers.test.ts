@@ -8,16 +8,16 @@ import { queryRows } from '../src/workbench/query';
 import { renderTabular } from '../src/workbench/tabular';
 import { fixture, MemoryVault } from './fixtures';
 
-const columnKeys = ['referenceWorkbenchColumns', 'commentWorkbenchColumns', 'attachmentWorkbenchColumns', 'annotationWorkbenchColumns', 'tagWorkbenchColumns'] as const;
+const columnKeys = ['referenceWorkbenchColumns', 'commentWorkbenchColumns', 'attachmentWorkbenchColumns', 'annotationWorkbenchColumns', 'zoteroDescriptorTagWorkbenchColumns'] as const;
 
 describe('workbench header preferences', () => {
   it('defaults only the four Tags count headings to icons, with emojis available on every default display column', () => {
     const settings = defaultSettings();
     for (const key of columnKeys) for (const [index, column] of settings[key].entries()) {
       expect(column.headerIcon).toMatchObject({ kind: 'emoji', value: expect.any(String) });
-      expect(column.headerDisplay).toBe(key === 'tagWorkbenchColumns' && index >= 2 ? 'icon' : 'text');
+      expect(column.headerDisplay).toBe(key === 'zoteroDescriptorTagWorkbenchColumns' && index >= 2 ? 'icon' : 'text');
     }
-    expect(settings.tagWorkbenchColumns.slice(2).map(column => column.name)).toEqual(['References', 'Child notes', 'Attachments', 'Annotations']);
+    expect(settings.zoteroDescriptorTagWorkbenchColumns.slice(2).map(column => column.name)).toEqual(['References', 'Child notes', 'Attachments', 'Annotations']);
   });
 
   it.each(columnKeys)('retains emoji, Lucide and display choices for renamed/reordered columns in %s', key => {
@@ -40,7 +40,7 @@ describe('workbench header preferences', () => {
     ];
     expect(loadSettings({ [key]: columns })[key]).toMatchObject(columns);
     expect(columns.map(column => columnRendersMarkdown({ ...column, textFormat: 'markdown' }, true))).toEqual([false, false]);
-    expect(defaultSettings().tagWorkbenchColumns.map(column => column.content)).toEqual(['text', 'color', 'number', 'number', 'number', 'number']);
+    expect(defaultSettings().zoteroDescriptorTagWorkbenchColumns.map(column => column.content)).toEqual(['text', 'color', 'number', 'number', 'number', 'number']);
   });
 
   it('uses the full column name for field search and CSV/JSON despite icon-only presentation', async () => {

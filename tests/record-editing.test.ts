@@ -3,9 +3,9 @@ import type { Fields } from '../src/types';
 import { buildCatalog } from '../src/catalog';
 import { loadSettings, defaultSettings } from '../src/defaults';
 import { associatedItems } from '../src/workbench/associated-items';
-import { commonEditableFields, editableItems, fieldEditPatches, recordEditPatch, TagEditorDraft, type RecordEditWrite } from '../src/workbench/record-editing';
+import { commonEditableFields, editableItems, fieldEditPatches, recordEditPatch, ZoteroDescriptorTagEditorDraft, type RecordEditWrite } from '../src/workbench/record-editing';
 import type { WorkbenchSnapshot } from '../src/workbench/session';
-import { taggedItems } from '../src/workbench/tag-replacement';
+import { taggedItems } from '../src/workbench/zotero-descriptor-tag-replacement';
 import { RecordWriter } from '../src/workbench/writes';
 import { itemFixture } from './item-fixtures';
 import { isWriteCall, writeAPI } from './write-api-fixture';
@@ -84,7 +84,7 @@ describe('combined tag editing', () => {
     records[1]!.data.tags = [{ tag: 'shared', type: 1 }, { tag: 'merge' }];
     records[2]!.data.tags = [{ tag: 'keep', type: 1 }];
     const items = taggedItems(records), selected = items.slice(1).map(item => item.zt.stableID);
-    return { draft: new TagEditorDraft(items, selected), items };
+    return { draft: new ZoteroDescriptorTagEditorDraft(items, selected), items };
   }
   it('assigns partial tags to all selections, unassigns without deleting vocabulary, and creates normalized tags', () => {
     const { draft: editor, items } = draft();
@@ -113,7 +113,7 @@ describe('combined tag editing', () => {
     expect(editor.names()).not.toContain('shared');
   });
   it('remembers the hide-assigned preference and defaults to showing assigned tags', () => {
-    expect(defaultSettings().tagEditorHideAssigned).toBe(false);
-    expect(loadSettings({ tagEditorHideAssigned: true }).tagEditorHideAssigned).toBe(true);
+    expect(defaultSettings().zoteroDescriptorTagEditorHideAssigned).toBe(false);
+    expect(loadSettings({ zoteroDescriptorTagEditorHideAssigned: true }).zoteroDescriptorTagEditorHideAssigned).toBe(true);
   });
 });

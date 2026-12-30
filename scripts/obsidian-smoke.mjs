@@ -41,7 +41,7 @@ if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
   records.find(record => record.key === 'ANNOT001').data.annotationText = `${'a'.repeat(119)}\\lambda = 1`;
 }
 records.push({ ...structuredClone(records[0]), key: 'NOANNOT1', data: { itemType: 'book', title: 'Lewis without annotations', creators: [{ name: 'Lewis', creatorType: 'author' }], tags: [], collections: [] } });
-if (process.env.OBSIDIAN_TAGS_ONLY === '1') {
+if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAGS_ONLY === '1') {
   for (const record of records.slice(0, 4)) record.data.tags = [{ tag: 'Topic/A' }, { tag: 'topic/a', type: 1 }];
   const library = records[0].library;
   records.push(
@@ -87,14 +87,14 @@ await writeFile(join(data, 'cache/library/ANNOT002.png'), png);
 const mutations = [];
 const writeControls = { remember: true, grant: false, authorizationRequests: 0, rejectAuthorizations: 0, retryAfter: 2, batches: [] };
 let writeVersion = 1;
-const tagColors = { value: [{ name: 'Topic/A', color: '#ff0000' }], version: 1 };
+const zoteroDescriptorTagColors = { value: [{ name: 'Topic/A', color: '#ff0000' }], version: 1 };
 let dropAPIConnections = false;
 let holdAPIReview;
 let releaseSearch;
 let nativeSearchRecords;
 const searches = [];
 const editorReads = [];
-let holdTagLoad;
+let holdZoteroDescriptorTagLoad;
 let holdCatalog;
 let holdSnapshotPage;
 const server = createServer(async (request, response) => {
@@ -105,7 +105,7 @@ const server = createServer(async (request, response) => {
   }
   const url = new URL(request.url, 'http://localhost');
   if (request.method === 'GET') editorReads.push(url.toString());
-  if (url.pathname.endsWith('/tags') && holdTagLoad) await holdTagLoad;
+  if (url.pathname.endsWith('/tags') && holdZoteroDescriptorTagLoad) await holdZoteroDescriptorTagLoad;
   if (url.pathname === '/api/' && holdAPIReview) await holdAPIReview;
   if (url.pathname === '/api/schema' && holdCatalog) await holdCatalog;
   const start = Number(url.searchParams.get('start'));
@@ -125,13 +125,13 @@ const server = createServer(async (request, response) => {
   else if (url.pathname === '/api/schema') response.end(JSON.stringify(schema));
   else if (url.pathname.endsWith('/settings/tagColors')) {
     if (writeControls.colorsUnsupported) { response.statusCode = 404; response.removeHeader('Zotero-Server-ID'); response.end('No endpoint found'); return; }
-    if (request.method === 'GET') { response.end(JSON.stringify(tagColors)); return; }
+    if (request.method === 'GET') { response.end(JSON.stringify(zoteroDescriptorTagColors)); return; }
     if (request.headers['zotero-api-key'] !== 'A'.repeat(32) || !writeControls.grant) { response.statusCode = 401; response.end('{}'); return; }
     if (!writeControls.remember) writeControls.grant = false;
     let body = ''; for await (const chunk of request) body += chunk;
     const input = body ? JSON.parse(body) : undefined;
-    if ((request.method === 'DELETE' ? Number(request.headers['if-unmodified-since-version']) : input.version) !== tagColors.version) { response.statusCode = 412; response.end('{}'); return; }
-    tagColors.value = request.method === 'DELETE' ? [] : input.value; tagColors.version = ++writeVersion;
+    if ((request.method === 'DELETE' ? Number(request.headers['if-unmodified-since-version']) : input.version) !== zoteroDescriptorTagColors.version) { response.statusCode = 412; response.end('{}'); return; }
+    zoteroDescriptorTagColors.value = request.method === 'DELETE' ? [] : input.value; zoteroDescriptorTagColors.version = ++writeVersion;
     mutations.push({ method: request.method, key: 'tagColors', body }); response.setHeader('Last-Modified-Version', String(writeVersion)); response.statusCode = 204; response.end();
   }
   else if (url.pathname.endsWith('/items') && ['POST', 'DELETE'].includes(request.method)) {
@@ -251,7 +251,7 @@ try {
   for (const candidate of context.pages()) if (candidate !== page) await candidate.close();
   const execute = command => page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
   const commands = await page.evaluate(id => Object.keys(window.app.commands.commands).filter(command => command.startsWith(`${id}:`)), pluginID);
-  expect(commands.sort()).toEqual(['open-tags-workbench', 'open-annotations-workbench', 'open-references-workbench', 'open-comments-workbench', 'open-attachments-workbench', 'browse-template-fields', 'create-citation-note', 'create-comment-note', 'create-annotation-note', 'create-tag-note', 'create-collection-note', 'find-and-replace-zotero-tags', ...['enable', 'disable', 'toggle'].map(action => `${action}-all-filters`)].map(command => `${pluginID}:${command}`).sort());
+  expect(commands.sort()).toEqual(['open-zotero-descriptor-tags-workbench', 'open-annotations-workbench', 'open-references-workbench', 'open-comments-workbench', 'open-attachments-workbench', 'browse-template-fields', 'create-citation-note', 'create-comment-note', 'create-annotation-note', 'create-descriptor-note', 'create-collection-note', 'find-and-replace-zotero-descriptor-tags', ...['enable', 'disable', 'toggle'].map(action => `${action}-all-filters`)].map(command => `${pluginID}:${command}`).sort());
   checks.push('The command palette registers the requested workbenches, note actions, global filters, and template variables.');
   if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
     const { verifyCitationPaths } = await import('./citation-paths-smoke.mjs');
@@ -321,11 +321,11 @@ try {
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'workbench-presentation-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
-  } else if (process.env.OBSIDIAN_TAGS_ONLY === '1') {
-    const { verifyTagsWorkbench } = await import('./tags-workbench-smoke.mjs');
-    await verifyTagsWorkbench({ page, pluginID, artifacts, checks, records, mutations, tagColors, writeControls });
+  } else if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAGS_ONLY === '1') {
+    const { verifyZoteroDescriptorTagsWorkbench } = await import('./zotero-descriptor-tags-workbench-smoke.mjs');
+    await verifyZoteroDescriptorTagsWorkbench({ page, pluginID, artifacts, checks, records, mutations, zoteroDescriptorTagColors, writeControls });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
-    await writeFile(join(artifacts, 'tags-workbench-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
+    await writeFile(join(artifacts, 'zotero-descriptor-tags-workbench-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_GLOBAL_FILTERS_ONLY === '1') {
     const { verifyGlobalFilters } = await import('./global-filters-smoke.mjs');
@@ -333,17 +333,17 @@ try {
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'global-filters-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
-  } else if (process.env.OBSIDIAN_TAG_SIDEBAR_ONLY === '1') {
-    const { verifyTagSidebar } = await import('./tag-sidebar-smoke.mjs');
-    await verifyTagSidebar({ page, context, pluginID, artifacts, checks, records, mutations });
+  } else if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAG_SIDEBAR_ONLY === '1') {
+    const { verifyZoteroDescriptorTagSidebar } = await import('./zotero-descriptor-tag-sidebar-smoke.mjs');
+    await verifyZoteroDescriptorTagSidebar({ page, context, pluginID, artifacts, checks, records, mutations });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
-    await writeFile(join(artifacts, 'tag-sidebar-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
+    await writeFile(join(artifacts, 'zotero-descriptor-tag-sidebar-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
-  } else if (process.env.OBSIDIAN_TAG_REPLACEMENT_ONLY === '1') {
-    const { verifyTagReplacement } = await import('./tag-replacement-smoke.mjs');
-    await verifyTagReplacement({ page, context, pluginID, artifacts, checks, records, mutations, writeControls });
+  } else if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAG_REPLACEMENT_ONLY === '1') {
+    const { verifyZoteroDescriptorTagReplacement } = await import('./zotero-descriptor-tag-replacement-smoke.mjs');
+    await verifyZoteroDescriptorTagReplacement({ page, context, pluginID, artifacts, checks, records, mutations, writeControls });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
-    await writeFile(join(artifacts, 'tag-replacement-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
+    await writeFile(join(artifacts, 'zotero-descriptor-tag-replacement-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_CHILDREN_ONLY === '1') {
     const { verifyReferenceChildFilters } = await import('./reference-child-filters-smoke.mjs');
@@ -359,9 +359,9 @@ try {
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_MENUS_ONLY === '1') {
     const { verifyWorkbenchMenus } = await import('./workbench-menus-smoke.mjs');
-    await verifyWorkbenchMenus({ page, pluginID, artifacts, checks, records, mutations, editorReads, holdTags: () => {
-      let release; holdTagLoad = new Promise(resolve => { release = resolve; });
-      return () => { holdTagLoad = undefined; release(); };
+    await verifyWorkbenchMenus({ page, pluginID, artifacts, checks, records, mutations, editorReads, holdZoteroDescriptorTags: () => {
+      let release; holdZoteroDescriptorTagLoad = new Promise(resolve => { release = resolve; });
+      return () => { holdZoteroDescriptorTagLoad = undefined; release(); };
     } });
     expect(errors).toEqual([]);
     await writeFile(join(artifacts, 'workbench-menus-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
@@ -434,7 +434,7 @@ try {
   const workbench = page.locator('.zaf-workbench:visible').last();
   const status = workbench.locator('.zaf-workbench-status');
   const summary = workbench.locator('.zaf-workbench-summary');
-  const zoteroLabels = ['Edit fields…', 'Edit tags…', 'Open annotations in Zotero', 'Open references in Zotero', 'Delete annotations in Zotero…'];
+  const zoteroLabels = ['Edit fields…', 'Edit Zotero descriptor tags…', 'Open annotations in Zotero', 'Open references in Zotero', 'Delete annotations in Zotero…'];
   const openZoteroMenu = async () => {
     await page.locator('.menu-item').filter({ has: page.getByText('Zotero', { exact: true }) }).hover();
     await expect(page.locator('.menu-item').filter({ has: page.getByText(zoteroLabels[0], { exact: true }) })).toBeVisible();
@@ -534,8 +534,8 @@ try {
   await fieldsPage.getByLabel('Filter template variables').fill('reference.title');
   await expect(fieldsPage.locator('tbody tr').filter({ has: fieldsPage.getByText('reference.title', { exact: true }) })).toContainText('Title of the top-level reference.');
   await fieldsPage.screenshot({ path: join(artifacts, 'liquid-variables.png') });
-  await fieldsPage.getByLabel('Filter template variables').fill('annotation.tagsCombined');
-  await expect(fieldsPage.getByText('annotation.tagsCombined.list', { exact: true })).toBeVisible();
+  await fieldsPage.getByLabel('Filter template variables').fill('annotation.zoteroDescriptorTagsCombined');
+  await expect(fieldsPage.getByText('annotation.zoteroDescriptorTagsCombined.list', { exact: true })).toBeVisible();
   await searchSettings(workbench, dialog => dialog.getByLabel('Search target', { exact: true }).selectOption('annotations'));
   await workbench.getByLabel('Search Zotero', { exact: true }).fill('dispersal');
   await expect(status).toContainText('1 filtered');
@@ -551,7 +551,7 @@ try {
   }, pluginID);
   await fieldsPage.getByRole('button', { name: 'Refresh template variables', exact: true }).click();
   await expect(fieldsPage.getByRole('status')).toContainText('Offline glossary check');
-  await expect(fieldsPage.getByText('annotation.tagsCombined.list', { exact: true })).toBeVisible();
+  await expect(fieldsPage.getByText('annotation.zoteroDescriptorTagsCombined.list', { exact: true })).toBeVisible();
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id];
     plugin.templateContexts = plugin.templateContextsBeforeSmoke; delete plugin.templateContextsBeforeSmoke;
@@ -571,7 +571,7 @@ try {
   await expect(workbench.locator('.tabulator-group')).toHaveCount(0);
   await expect(workbench.locator('.zaf-workbench-footer button')).toHaveCount(0);
   await expect(workbench.getByRole('button', { name: 'Groups…', exact: true })).toBeHidden();
-  expect(await workbench.locator('.tabulator-col:visible .tabulator-col-title').allTextContents()).toEqual(['Flag', 'Reference', 'Annotation', 'Annotation tags', 'Reference tags', 'Created', 'Modified', 'Order']);
+  expect(await workbench.locator('.tabulator-col:visible .tabulator-col-title').allTextContents()).toEqual(['Flag', 'Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
   const imageCell = rows.last().locator('.tabulator-cell[tabulator-field=c1]');
   const highlightCell = rows.first().locator('.tabulator-cell[tabulator-field=c1]');
   const thumbnail = imageCell.locator('img');
@@ -913,7 +913,7 @@ try {
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
   expect(await page.evaluate(() => window.app.vault.getFiles().length)).toBe(0);
   await expect(status).toContainText('0 flagged');
-  for (const label of ['Export annotations to file…', 'Edit tags…']) {
+  for (const label of ['Export annotations to file…', 'Edit Zotero descriptor tags…']) {
     await rowAction(label); await expect(modal).toContainText(/mouse-selected/i);
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
@@ -1006,8 +1006,8 @@ try {
   await rowAction('Generate annotation notes to clipboard');
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT002');
   expect(await page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
-  for (const label of ['Generate atomic annotation notes', 'Export annotations to file…', 'Edit tags…']) {
-    await rowAction(label); await expect(modal).toContainText(label === 'Edit tags…' ? /2 selected items · mouse-selected/i : /2 annotations · mouse-selected/i);
+  for (const label of ['Generate atomic annotation notes', 'Export annotations to file…', 'Edit Zotero descriptor tags…']) {
+    await rowAction(label); await expect(modal).toContainText(label === 'Edit Zotero descriptor tags…' ? /2 selected items · mouse-selected/i : /2 annotations · mouse-selected/i);
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
   await rowAction('Delete annotations in Zotero…');
@@ -1286,14 +1286,14 @@ try {
   await searchSettings(workbench, dialog => dialog.getByLabel('Search target', { exact: true }).selectOption('annotations'));
   await workbench.getByLabel('Search Zotero', { exact: true }).fill('dispersal');
   await expect(status).toContainText('1 filtered');
-  await action('Edit tags…');
+  await action('Edit Zotero descriptor tags…');
   await expect(modal.getByRole('button', { name: 'Review changes', exact: true })).toBeDisabled();
-  await modal.getByLabel('New tag name', { exact: true }).fill('workbench-test');
+  await modal.getByLabel('New Zotero descriptor tag name', { exact: true }).fill('workbench-test');
   await modal.getByRole('button', { name: 'Create and assign', exact: true }).click();
   await modal.getByLabel('Filter existing tags', { exact: true }).fill('theory');
   await expect(modal).toContainText('1 item with staged changes');
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
-  await expect(modal).toContainText('Review Zotero tag changes');
+  await expect(modal).toContainText('Review Zotero descriptor tag changes');
   await expect(page.locator('.modal:visible')).toHaveCount(1);
   await expect(modal).toContainText('theory, workbench-test');
   await page.screenshot({ path: join(artifacts, 'tag-change-review.png') });
@@ -1304,10 +1304,10 @@ try {
   await expect(status).toContainText('1 filtered');
   expect(mutations.map(write => write.key)).toEqual(['ANNOT001']);
   expect(records.find(record => record.key === 'ANNOT001').data.tags).toEqual([{ tag: 'theory' }, { tag: 'workbench-test' }]);
-  await action('Edit tags…');
+  await action('Edit Zotero descriptor tags…');
   await expect(modal.getByRole('button', { name: 'Review changes', exact: true })).toBeDisabled();
   await modal.getByLabel('Filter assigned tags', { exact: true }).fill('wbt');
-  await modal.getByRole('list', { name: 'Assigned tag list', exact: true }).getByRole('button', { name: 'workbench-test', exact: true }).dblclick();
+  await modal.getByRole('list', { name: 'Assigned Zotero descriptor tag list', exact: true }).getByRole('button', { name: 'workbench-test', exact: true }).dblclick();
   await page.screenshot({ path: join(artifacts, 'delete-tags.png') });
   await modal.getByRole('button', { name: 'Review changes', exact: true }).click();
   await modal.getByRole('button', { name: 'Apply changes', exact: true }).click();
@@ -1333,7 +1333,7 @@ try {
   await popout.evaluate(() => require('@electron/remote').getCurrentWindow().close());
   await expect.poll(() => popout.isClosed()).toBe(true);
   expect(await readFile(join(vault, annotationNotePath), 'utf8')).toBe(first);
-  checks.push('Reviewed tag/untag/delete affect only the captured filtered selection, preserve other tags and parent records, refresh tabs, and leave generated notes intact.');
+  checks.push('Reviewed Zotero descriptor tag/untag/delete affect only the captured filtered selection, preserve other Zotero descriptor tags and parent records, refresh tabs, and leave generated notes intact.');
 
   // Exercise database reads in the actual host with the HTTP service unavailable.
   const port = server.address().port;
@@ -1401,7 +1401,7 @@ try {
   expect(await readFile(join(vault, 'database-annotations/_assets/native2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
   await page.screenshot({ path: join(artifacts, 'database-workbench.png') });
   checks.push('Offline database workbenches read committed WAL edits, preserve group-library identity, and export notes and images.');
-  await verifySettings({ page, context, pluginID, vault, artifacts, checks, keywordTags: ['theory'] });
+  await verifySettings({ page, context, pluginID, vault, artifacts, checks, keywordZoteroDescriptorTags: ['theory'] });
   await workbench.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(status).toContainText('3 filtered');
   const configuredWidths = await workbench.locator('.tabulator-col[tabulator-field^=c]').evaluateAll(columns => columns.map(column => column.getBoundingClientRect().width));

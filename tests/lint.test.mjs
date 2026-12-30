@@ -15,7 +15,7 @@ test('source lint rejects every source-warning category from the directory revie
     const host = globalThis;
     const element = document.createElement('span');
     [1].forEach(() => new ButtonComponent(element));
-    export { desktop, host, element };`, { filePath: 'src/ui/library-tag-operations.ts' });
+    export { desktop, host, element };`, { filePath: 'src/ui/library-zotero-descriptor-tag-operations.ts' });
   const rules = result.messages.map(message => message.ruleId);
   for (const rule of ['@typescript-eslint/no-require-imports', 'obsidianmd/prefer-window-timers',
     'obsidianmd/no-global-this', 'no-restricted-syntax', '@typescript-eslint/no-misused-promises']) {

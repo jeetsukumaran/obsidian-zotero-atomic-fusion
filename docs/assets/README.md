@@ -5,7 +5,7 @@ These images capture Zotero Atomic Fusion running in the official Obsidian 1.15.
 The isolated capture vault uses an approved selection from the project owner's Zotero library: six References, six PDF attachments, 16 annotations, and one child note. The annotation examples come from five journal papers:
 
 - Kong et al., *Classes of explicit phylogenetic networks and their biological and mathematical significance* (2022): definitions, mathematical notation, comments, and a network figure.
-- Lewis et al., *Estimating Bayesian phylogenetic information content* (2016): prior and posterior distributions, entropy, concept tags, and the owner's research question.
+- Lewis et al., *Estimating Bayesian phylogenetic information content* (2016): prior and posterior distributions, entropy, concept Zotero descriptor tags, and the owner's research question.
 - Smith, *Information theoretic generalized Robinson–Foulds metrics for comparing phylogenetic trees* (2020): interpretation and comparison of tree distances.
 - Meilă, *Comparing clusterings—an information based distance* (2007): variation of information, mutual information, and partitions.
 - Kuchta and Wake, *Wherefore and whither the ring species?* (2016): species concepts, gene flow, and the owner's comments.
@@ -16,19 +16,19 @@ The selected Zotero content is unchanged, and capture operations do not modify t
 
 | Asset | Content |
 | --- | --- |
-| `workbench-tour.gif` | References, expanded related records, Child notes, Attachments, Annotations with comments and an image, and Tags. |
+| `workbench-tour.gif` | References, expanded related records, Child notes, Attachments, Annotations with comments and an image, and Zotero descriptor tags. |
 | `annotation-to-notes.gif` | Filter and select annotations, generate linked notes, and open the results. |
 | `references.png` | An expanded paper Reference with its attachment and annotations. |
 | `child-notes.png` | Felsenstein's formatted contents note and its record preview. |
 | `attachments.png` | Attachment metadata and local file availability. |
-| `annotations.png` | Passages, annotation comments, tags, and a preview. |
-| `tags.png` | Tag assignment counts and expanded assigned annotations. |
+| `annotations.png` | Passages, annotation comments, Zotero descriptor tags, and a preview. |
+| `zotero-descriptor-tags.png` | Zotero descriptor tag assignment counts and expanded assigned annotations. |
 | `generate-notes.png` | Annotation-note generation options, including corresponding Citation notes. |
 | `generated-note.png` | An Annotation note with the passage, the owner's research question, Zotero links, and mapped concept links. |
 
-The generation example selects three annotations from Lewis and Meilă. It maps Lewis's existing `~Concept > … :mention` annotation tags to prior probability, posterior probability, and phylogenetic entropy notes under `Concepts/`. It creates links from Annotation notes to those concept notes and `reference-annotations` links back to the Annotation notes. The other selected papers have no annotation tags; none are invented for the captures.
+The generation example selects three annotations from Lewis and Meilă. It maps Lewis's existing `~Concept > … :mention` annotation Zotero descriptor tags to prior probability, posterior probability, and phylogenetic entropy notes under `Concepts/`. It creates links from Annotation notes to those concept notes and `reference-annotations` links back to the Annotation notes. The other selected papers have no annotation Zotero descriptor tags; none are invented for the captures.
 
-The configured title template uses the first concept tag when available, otherwise an excerpt of the annotation comment or passage with an ellipsis. The full passage and comment remain in the generated note.
+The configured title template uses the first concept Zotero descriptor tag when available, otherwise an excerpt of the annotation comment or passage with an ellipsis. The full passage and comment remain in the generated note.
 
 ## Regeneration
 
@@ -51,10 +51,10 @@ node scripts/capture-readme.mjs
 | `files` | An object mapping attachment keys to absolute paths of copied local PDFs. |
 | `dataDirectory` | An isolated directory containing copied annotation images at `cache/library/<annotation-key>.png`. |
 | `referenceKey`, `attachmentKey`, `childNoteKey`, `annotationKey`, `imageAnnotationKey` | Records to select in the workbench captures. |
-| `tagName` | The tag whose assigned records are expanded. |
+| `zoteroDescriptorTagName` | The Zotero descriptor tag whose assigned records are expanded. |
 | `query`, `flowKeys` | Search text and the annotation keys selected for note generation. |
 | `generatedKey`, `expectedExcerpt` | The generated Annotation note to open and text that must appear in it. |
-| `tagColors` | Optional tag-color settings returned by the API. Omit when unavailable. |
+| `zoteroDescriptorTagColors` | Optional Zotero descriptor tag color settings returned by the API. Omit when unavailable. |
 
 Prepare and review the snapshot before capture, including any personal content that should be omitted. Keep its JSON, copied PDFs, and cached images outside the repository. `README_CAPTURE_THEME` must contain the installed theme's `manifest.json` and `theme.css`.
 

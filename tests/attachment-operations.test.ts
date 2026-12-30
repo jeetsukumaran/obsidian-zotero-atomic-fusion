@@ -85,7 +85,7 @@ it('continues copying eligible files after missing and URL attachments, without 
 
 it('reviews tags and deletion against the Comment item rather than its owning Reference', async () => {
   const input = await setup(), writer = new CommentWriter(input.client), parent = structuredClone(input.records[0]!);
-  const review = await writer.review([input.comments[0]!], { kind: 'add-tags', tags: ['new-tag'] });
+  const review = await writer.review([input.comments[0]!], { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new-tag'] });
   expect((await writer.apply(review, () => {}))[0]?.status).toBe('changed');
   expect(input.records[0]).toEqual(parent);
   const deletion = await writer.review([input.comments[1]!], { kind: 'delete' });

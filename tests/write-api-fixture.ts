@@ -49,16 +49,16 @@ export function writeAPI(records: ZoteroRecord[], server = 'test-instance', reme
     if (path.endsWith('/settings/tagColors')) return { status: 404, text: 'No endpoint found', headers: {} };
     if (path.endsWith('/tags')) {
       const names = [...new Set(records.filter(record => prefix(record) === path.replace(/\/tags$/, '/items')).flatMap(record =>
-        (record.data.tags as { tag: string }[] ?? []).map(tag => tag.tag)))];
-      return response(200, names.map(tag => ({ tag })), { 'Total-Results': String(names.length) });
+        (record.data.tags as { tag: string }[] ?? []).map(zoteroDescriptorTag => zoteroDescriptorTag.tag)))];
+      return response(200, names.map(zoteroDescriptorTag => ({ tag: zoteroDescriptorTag })), { 'Total-Results': String(names.length) });
     }
     if (path.endsWith('/items')) {
       const headers = { 'Last-Modified-Version': String(versions.get(path) ?? 1) };
       if (parsed.searchParams.get('format') === 'versions') return response(200, {}, headers);
       const keys = parsed.searchParams.get('itemKey')?.split(',');
-      const tag = parsed.searchParams.get('tag')?.replace(/^\\-/, '-');
+      const zoteroDescriptorTag = parsed.searchParams.get('tag')?.replace(/^\\-/, '-');
       const matches = library.filter(record => (!record.data.deleted || parsed.searchParams.get('includeTrashed') === '1') && (!keys || keys.includes(record.key))
-        && (!tag || (record.data.tags as { tag: string }[] ?? []).some(value => value.tag === tag)));
+        && (!zoteroDescriptorTag || (record.data.tags as { tag: string }[] ?? []).some(value => value.tag === zoteroDescriptorTag)));
       const result = response(200, matches, { ...headers, 'Total-Results': String(matches.length) });
       if (parsed.searchParams.get('format') === 'keys') result.text = matches.map(record => record.key).join('\n');
       return result;

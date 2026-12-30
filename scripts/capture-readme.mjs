@@ -60,7 +60,7 @@ const server = createServer((request, response) => {
   let result;
   if (url.pathname === '/api/') result = {};
   else if (url.pathname.endsWith('/schema')) result = schema;
-  else if (url.pathname.endsWith('/settings/tagColors')) result = capture.tagColors;
+  else if (url.pathname.endsWith('/settings/tagColors')) result = capture.zoteroDescriptorTagColors;
   else if (url.pathname.endsWith('/collections')) result = collections;
   else if (url.pathname.endsWith('/tags')) result = [...new Set(records.flatMap(r => (r.data.tags || []).map(t => t.tag)))].map(tag => ({ tag }));
   else if (url.pathname.endsWith('/items')) {
@@ -76,12 +76,12 @@ const server = createServer((request, response) => {
 await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
 Object.assign(settings, { connectionMethod: 'http', endpoint: `http://127.0.0.1:${server.address().port}`, libraryID: String(capture.libraryID),
   zoteroDataDirectory: capture.dataDirectory, maximumDefaultSidebarWidth: 260 });
-settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.filter(c => ['Authors', 'Year', 'Title', 'Tags'].includes(c.name));
+settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.filter(c => ['Authors', 'Year', 'Title', 'Zotero descriptor tags'].includes(c.name));
 settings.referenceWorkbenchColumns[0].widthPreference = 'short';
 settings.referenceWorkbenchColumns[2].widthPreference = 'long';
 settings.referenceWorkbenchColumns[2].wrap = true;
 settings.referenceWorkbenchColumns[3].wrap = true;
-settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.filter(c => ['Reference', 'Annotation', 'Annotation tags'].includes(c.name));
+settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.filter(c => ['Reference', 'Annotation', 'Annotation Zotero descriptor tags'].includes(c.name));
 settings.annotationWorkbenchColumns[0].wrap = true;
 settings.annotationWorkbenchColumns[1].widthPreference = 'long';
 settings.annotationWorkbenchColumns[1].wrap = true;
@@ -92,19 +92,19 @@ settings.commentTitleTemplate = "{{ comment.note | split: '</h1>' | first | stri
 settings.commentWorkbenchColumns.forEach(column => { column.wrap = true; });
 settings.attachmentWorkbenchColumns = settings.attachmentWorkbenchColumns.slice(0, 3);
 settings.attachmentWorkbenchColumns.forEach(column => { column.wrap = true; });
-settings.tagWorkbenchColumns[0].widthPreference = 'long';
-settings.tagWorkbenchColumns[0].wrap = true;
-settings.headingTemplate = "{% if annotation.tags.list.size > 0 %}{{ annotation.tags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
+settings.zoteroDescriptorTagWorkbenchColumns[0].widthPreference = 'long';
+settings.zoteroDescriptorTagWorkbenchColumns[0].wrap = true;
+settings.headingTemplate = "{% if annotation.zoteroDescriptorTags.list.size > 0 %}{{ annotation.zoteroDescriptorTags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
 settings.properties = settings.properties.filter(property => ['reference-citation-note', 'annotation-key', 'annotation-page-label'].includes(property.name));
-Object.assign(settings.tagNotes, {
+Object.assign(settings.descriptorNotes, {
   baseDirectory: 'Concepts',
-  filenameTemplate: "{{ tag.name | split: ' > ' | last | split: ' :' | first | strip | sanitizeFilepath }}",
-  titleTemplate: "{{ tag.name | split: ' > ' | last | split: ' :' | first | strip }}",
-  filters: { inclusions: { enabled: true, rules: [{ field: 'tag', predicate: 'starts-with', value: '~Concept >' }] }, exclusions: { enabled: true, rules: [] } },
-  properties: [{ name: 'title', type: 'text', template: '{{ tagNote.title }}', ifExists: 'overwrite' },
-    { name: 'aliases', type: 'list', template: '{{ tagNote.title }}', ifExists: 'append' }],
+  filenameTemplate: "{{ zoteroDescriptorTag.name | split: ' > ' | last | split: ' :' | first | strip | sanitizeFilepath }}",
+  titleTemplate: "{{ zoteroDescriptorTag.name | split: ' > ' | last | split: ' :' | first | strip }}",
+  filters: { inclusions: { enabled: true, rules: [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: '~Concept >' }] }, exclusions: { enabled: true, rules: [] } },
+  properties: [{ name: 'title', type: 'text', template: '{{ descriptorNote.title }}', ifExists: 'overwrite' },
+    { name: 'aliases', type: 'list', template: '{{ descriptorNote.title }}', ifExists: 'append' }],
 });
-settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'tag').forwardProperty = 'concepts';
+settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor').forwardProperty = 'concepts';
 for (const asset of ['main.js', 'manifest.json', 'styles.css']) await cp(join('dist', pluginID, asset), join(pluginDirectory, asset));
 await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify(settings));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));
@@ -181,16 +181,16 @@ try {
   await selectRecord(capture.imageAnnotationKey);
   await expect(workbench.locator('img').first()).toBeVisible();
   tour.push([await frame('tour-image-annotation'), 3]);
-  workbench = await open('tags');
-  const evidence = workbench.locator('.zaf-tags-table > .tabulator-tableholder > .tabulator-table > .tabulator-row').filter({ has: page.locator('[tabulator-field="c0"]', { hasText: capture.tagName }) });
+  workbench = await open('zoteroDescriptorTags');
+  const evidence = workbench.locator('.zaf-zotero-descriptor-tags-table > .tabulator-tableholder > .tabulator-table > .tabulator-row').filter({ has: page.locator('[tabulator-field="c0"]', { hasText: capture.zoteroDescriptorTagName }) });
   await evidence.locator('[tabulator-field="c0"]').click();
   await evidence.getByRole('button', { name: 'Expand assigned records', exact: true }).click();
   await evidence.evaluate(element => {
     const holder = element.closest('.tabulator-tableholder');
     holder.scrollTop += element.getBoundingClientRect().top - holder.getBoundingClientRect().top;
   });
-  await shot('tags');
-  tour.push([await frame('tour-tags'), 3]);
+  await shot('zotero-descriptor-tags');
+  tour.push([await frame('tour-zotero-descriptor-tags'), 3]);
   workbench = await open('annotations');
   const flow = [[await frame('flow-all'), 2]];
   const query = workbench.getByLabel('Search Zotero', { exact: true });
@@ -208,8 +208,8 @@ try {
   await generateAction.click();
   const modal = page.locator('.modal:visible').last();
   await expect(modal).toContainText(`${capture.flowKeys.length} annotations`);
-  const corresponding = modal.getByLabel('Create or update corresponding citation notes', { exact: true });
-  if (!await corresponding.evaluate(element => element.classList.contains('is-enabled'))) await corresponding.click();
+  const corresponding = modal.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Create destination if missing', exact: true });
+  await corresponding.check();
   await shot('generate-notes');
   flow.push([await frame('flow-generate'), 3]);
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
@@ -244,7 +244,7 @@ try {
   const failures = errors.filter(e => !e.includes('ResizeObserver loop'));
   if (failures.length) throw new Error(failures.join('\n'));
   await mkdir(output, { recursive: true });
-  for (const name of ['references', 'child-notes', 'attachments', 'annotations', 'tags', 'generate-notes', 'generated-note']) await cp(join(staged, `${name}.png`), join(output, `${name}.png`));
+  for (const name of ['references', 'child-notes', 'attachments', 'annotations', 'zotero-descriptor-tags', 'generate-notes', 'generated-note']) await cp(join(staged, `${name}.png`), join(output, `${name}.png`));
   for (const name of ['workbench-tour', 'annotation-to-notes']) await cp(join(staged, `${name}.gif`), join(output, `${name}.gif`));
   await writeFile(join(temporary, 'capture.json'), JSON.stringify({ output, theme: theme.name, mode: 'dark', generated, errors }, null, 2));
   console.log(JSON.stringify({ output, temporary, generatedNotes: generated.length, screenshots: 7, animations: 2 }, null, 2));

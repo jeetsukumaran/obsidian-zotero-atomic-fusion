@@ -69,7 +69,7 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await action('Generate atomic annotation notes');
   const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
   await expect(relationships).toBeVisible();
-  await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Tag notes', 'Collection notes']);
+  await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Descriptor notes', 'Collection notes']);
   await expect(relationships.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Create destination if missing', exact: true })).toBeChecked();
   await page.screenshot({ path: join(artifacts, 'standalone-citation-relationship.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();

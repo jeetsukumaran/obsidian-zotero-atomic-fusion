@@ -2,7 +2,7 @@ import { SEARCH_TARGETS } from './reference-search';
 import type { Settings } from '../types';
 
 export type WorkbenchKind = 'annotations' | 'references' | 'comments' | 'attachments';
-export type WorkbenchViewKind = WorkbenchKind | 'tags';
+export type WorkbenchViewKind = WorkbenchKind | 'zoteroDescriptorTags';
 export type WorkbenchTableKind = WorkbenchKind;
 export const WORKBENCH_PREFIXES = { annotations: 'annotationWorkbench', references: 'referenceWorkbench', attachments: 'attachmentWorkbench', 'comments': 'commentWorkbench' } as const;
 export const WORKBENCH_ITEM_FIELDS = { annotations: 'annotation', references: 'reference', attachments: 'attachment', 'comments': 'comment' } as const;
@@ -37,5 +37,5 @@ export const RECORD_WORKBENCH_DEFINITIONS = {
   annotations: { title: 'Annotations', noun: 'annotation', icon: 'highlighter', view: 'zotero-atomic-fusion-annotation-workbench' },
 } as const;
 export const WORKBENCH_DEFINITIONS = { ...RECORD_WORKBENCH_DEFINITIONS,
-  tags: { title: 'Tags', noun: 'tag', icon: 'tags', view: 'zotero-atomic-fusion-tags-workbench' },
+  zoteroDescriptorTags: { title: 'Zotero descriptor tags', noun: 'Zotero descriptor tag', icon: 'tags', view: 'zotero-atomic-fusion-zotero-descriptor-tags-workbench' },
 } as const;

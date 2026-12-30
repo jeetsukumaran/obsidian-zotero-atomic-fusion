@@ -1,5 +1,5 @@
-/** Transient selection in the displayed tag order, separate from filter conditions. */
-export class TagSelection {
+/** Transient selection in the displayed Zotero descriptor tag order, separate from filter conditions. */
+export class ZoteroDescriptorTagSelection {
   private selected = new Set<string>();
   private anchor?: string;
 
@@ -23,7 +23,7 @@ export class TagSelection {
     }
   }
 
-  /** Hidden tags cannot remain implicit targets of a bulk action. */
+  /** Hidden Zotero descriptor tags cannot remain implicit targets of a bulk action. */
   retain(visible: readonly string[]): void {
     const available = new Set(visible);
     this.selected = new Set([...this.selected].filter(name => available.has(name)));

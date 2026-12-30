@@ -68,9 +68,9 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
     .toEqual([firstPath, secondPath, citationPath].sort());
   const commentProperties = parse((await readFile(join(vault, firstPath), 'utf8')).split('---\n')[1]);
   expect(commentProperties['reference-citation-note']).toEqual([`[[${citationPath.slice(0, -3)}]]`]);
-  expect(commentProperties['reference-tag-notes']).toEqual(['[[Sources/Tags/questions]]']);
-  const tagProperties = parse((await readFile(join(vault, 'Sources/Tags/questions.md'), 'utf8')).split('---\n')[1]);
-  expect(tagProperties['reference-comments']).toContain(`[[${firstPath.slice(0, -3)}]]`);
+  expect(commentProperties['reference-descriptor-notes']).toEqual(['[[Sources/Descriptors/questions]]']);
+  const zoteroDescriptorTagProperties = parse((await readFile(join(vault, 'Sources/Descriptors/questions.md'), 'utf8')).split('---\n')[1]);
+  expect(zoteroDescriptorTagProperties['reference-comments']).toContain(`[[${firstPath.slice(0, -3)}]]`);
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Comment notes').hover(); await menu('Generate aggregate comment note').click();
   await modal.getByRole('button', { name: 'Export', exact: true }).click();
@@ -82,7 +82,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const aggregate = await readFile(join(vault, 'Sources/Compilations/Zotero export.md'), 'utf8');
   expect(aggregate).toContain('First **research** question'); expect(aggregate).toContain('Second hypothesis');
-  checks.push('Comment generation creates its direct Citation, Tag, and Collection notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
+  checks.push('Comment generation creates its direct Citation, Zotero descriptor tag, and Collection notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
 
   workbench = await open('annotations');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();

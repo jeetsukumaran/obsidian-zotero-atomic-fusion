@@ -3,7 +3,7 @@ import type { NoteKind } from '../types';
 
 export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
   citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
-  tag: 'Tag notes', collection: 'Collection notes', compilation: 'Compilations',
+  descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations',
 };
 
 type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';

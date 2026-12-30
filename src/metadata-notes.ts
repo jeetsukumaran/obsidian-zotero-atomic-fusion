@@ -1,4 +1,4 @@
-import { buildTagRecords } from './workbench/tags';
+import { buildZoteroDescriptorTagRecords } from './workbench/zotero-descriptor-tags';
 import { projectItemContexts } from './workbench/items';
 import { derivedFields } from './note-destinations';
 import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
@@ -62,8 +62,8 @@ function metadataLibraryIdentity(library: Library, identities: ReadonlyMap<strin
   return identities.get(libraryKey(library, '')) ?? `${library.type}-${library.id}`;
 }
 
-/** Direct Tag assignments and Collection membership supply explicit lists, never an arbitrary Reference scalar. */
-export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags: MetadataNode[]; collections: MetadataNode[] } {
+/** Direct Zotero descriptor tag assignments and Collection membership supply explicit lists, never an arbitrary Reference scalar. */
+export function buildMetadataNodes(catalog: Catalog, settings: Settings): { descriptors: MetadataNode[]; collections: MetadataNode[] } {
   const projected = projectItemContexts(catalog, settings);
   const libraryIdentities = new Map<string, string>();
   for (const item of catalog.items) {
@@ -79,13 +79,13 @@ export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags
   const members = (ids: MemberIDs): Record<MemberKind, unknown[]> => Object.fromEntries(memberKinds.map(kind => [kind,
     ids[kind].flatMap(id => { const context = contexts[kind].get(id); return context ? [context] : []; })])) as Record<MemberKind, unknown[]>;
   const zt = (library: Library, identity: string) => ({ library, libraryType: library.type, libraryID: library.id, libraryIdentity: identity });
-  const tags = buildTagRecords(catalog, settings).map((tag): MetadataNode => {
-    const libraryIdentity = metadataLibraryIdentity(tag.library, libraryIdentities);
-    const id = metadataNoteID('tag', libraryIdentity, tag.name);
-    const memberIDs = { ...tag.records };
-    return { id, kind: 'tag', name: tag.name, library: tag.library, libraryIdentity, memberIDs, ownerIDs: tag.owners,
-      scope: { tag: { id, name: tag.name, library: tag.library, libraryIdentity, color: tag.color },
-        members: members(memberIDs), zt: zt(tag.library, libraryIdentity) } };
+  const descriptors = buildZoteroDescriptorTagRecords(catalog, settings).map((zoteroDescriptorTag): MetadataNode => {
+    const libraryIdentity = metadataLibraryIdentity(zoteroDescriptorTag.library, libraryIdentities);
+    const id = metadataNoteID('descriptor', libraryIdentity, zoteroDescriptorTag.name);
+    const memberIDs = { ...zoteroDescriptorTag.records };
+    return { id, kind: 'descriptor', name: zoteroDescriptorTag.name, library: zoteroDescriptorTag.library, libraryIdentity, memberIDs, ownerIDs: zoteroDescriptorTag.owners,
+      scope: { zoteroDescriptorTag: { id, name: zoteroDescriptorTag.name, library: zoteroDescriptorTag.library, libraryIdentity, color: zoteroDescriptorTag.color },
+        members: members(memberIDs), zt: zt(zoteroDescriptorTag.library, libraryIdentity) } };
   });
   const fallbackLibrary: Library = { type: settings.libraryType, id: Number(settings.libraryID) };
   const collectionByID = new Map(catalog.collections.map(collection => [libraryKey(collection.library ?? fallbackLibrary, collection.key), collection]));
@@ -129,7 +129,7 @@ export function buildMetadataNodes(catalog: Catalog, settings: Settings): { tags
       scope: { collection: { ...collection.data, id, key: collection.key, name, fullPathName: fullPath(collection), library, libraryIdentity },
         members: members(memberIDs), zt: zt(library, libraryIdentity) } };
   });
-  return { tags, collections };
+  return { descriptors, collections };
 }
 
 function validateTitle(title: string): void {
@@ -148,28 +148,29 @@ export class MetadataNotes {
   }
 
   private description(node: MetadataNode): string {
-    const label = node.kind === 'tag' ? 'Tag' : 'Collection';
+    const label = node.kind === 'descriptor' ? 'Descriptor' : 'Collection';
     return `${label} note ${JSON.stringify(node.name)} (${node.libraryIdentity}${node.key ? `, ${node.key}` : ''}); definition: ${noteDefinitionLocation(node.kind)}`;
   }
 
   private async planDestination(node: MetadataNode, signal?: AbortSignal): Promise<MetadataNotePlan | undefined> {
     this.checkCancelled(signal);
-    const settings = structuredClone(this.settings[node.kind === 'tag' ? 'tagNotes' : 'collectionNotes']);
+    const settings = structuredClone(this.settings[node.kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes']);
     const maxFilenameLength = this.settings.maxFilenameLength;
     validateMetadataNoteSettings(settings, node.kind);
     const collection = isObject(node.scope.collection) ? node.scope.collection : undefined;
-    const filterFields: Record<string, string> = node.kind === 'tag' ? { tag: node.name }
+    const filterFields: Record<string, string> = node.kind === 'descriptor' ? { zoteroDescriptorTag: node.name }
       : { name: node.name, fullPathName: stringValue(collection?.fullPathName), key: node.key ?? '' };
     if (!compileMetadataNoteFilters(settings.filters, node.kind)(filterFields)) return undefined;
-    const rawFields = node.scope[node.kind];
+    const metadataField = node.kind === 'descriptor' ? 'zoteroDescriptorTag' : 'collection';
+    const rawFields = node.scope[metadataField];
     const fields = isObject(rawFields) ? rawFields : { name: node.name };
-    const input = { ...node.scope, [node.kind]: fields }, noteField = node.kind === 'tag' ? 'tagNote' : 'collectionNote';
+    const input = { ...node.scope, [metadataField]: fields }, noteField = node.kind === 'descriptor' ? 'descriptorNote' : 'collectionNote';
     const scope = (read: (name: string) => Promise<string>) => ({ ...input, [noteField]: {
       title: () => read('title'), vaultNotePath: () => read('path'),
     } });
     const renderField = (field: MetadataNoteExpressionField, read: (name: string) => Promise<string>): Promise<string> => {
       const expression = settings[`${field}Expression`];
-      if (expression.mode === 'regex') return evaluateNoteReplacement(node.kind === 'tag' ? node.name : stringValue(collection?.fullPathName), expression, signal);
+      if (expression.mode === 'regex') return evaluateNoteReplacement(node.kind === 'descriptor' ? node.name : stringValue(collection?.fullPathName), expression, signal);
       return field === 'baseDirectory' ? this.templates.renderText(settings.baseDirectory, scope(read))
         : this.templates.renderTextSource(settings[`${field}Source`], settings[`${field}Template`], settings[`${field}TemplatePath`], scope(read));
     };

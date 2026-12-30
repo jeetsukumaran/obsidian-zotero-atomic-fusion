@@ -6,7 +6,7 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 
 /** Check persisted defaults and temporary operation choices through the actual Obsidian UI. */
 export async function verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks }) {
-  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', tag: 'Tag notes', collection: 'Collection notes', compilation: 'Compilations' };
+  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', tag: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' };
   const choices = { forwardLink: 'Create/update forward link', createDestination: 'Create destination if missing', backlink: 'Create/update backlink' };
   const label = (relation, key) => `${labels[relation.origin]} → ${labels[relation.destination]}: ${choices[key]}`;
   const saved = async () => {
@@ -148,19 +148,19 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
 
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
-    plugin.metadataNoteActions.link('tag', [snapshot.catalog.references[0], snapshot.catalog.annotations[0]], snapshot);
+    plugin.metadataNoteActions.link('descriptor', [snapshot.catalog.references[0], snapshot.catalog.annotations[0]], snapshot);
   }, pluginID);
   await expect(operationMatrix.locator('thead th').first()).toHaveText('From → To');
-  await expect(operationMatrix.locator('tbody th')).toHaveText(['Annotation notes → Tag notes', 'Citation notes → Tag notes']);
+  await expect(operationMatrix.locator('tbody th')).toHaveText(['Annotation notes → Descriptor notes', 'Citation notes → Descriptor notes']);
   await expect(operationMatrix.getByRole('checkbox')).toHaveCount(6);
   await selectNone.click();
   await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
   await selectAll.click();
   await expect(operationMatrix.locator('input:checked')).toHaveCount(6);
-  const annotationTag = initial.find(relation => relation.origin === 'annotation' && relation.destination === 'tag');
-  const citationTag = initial.find(relation => relation.origin === 'citation' && relation.destination === 'tag');
-  await operationMatrix.getByLabel(label(annotationTag, 'forwardLink'), { exact: true }).uncheck();
-  await expect(operationMatrix.getByLabel(label(citationTag, 'forwardLink'), { exact: true })).toBeChecked();
+  const annotationZoteroDescriptorTag = initial.find(relation => relation.origin === 'annotation' && relation.destination === 'descriptor');
+  const citationZoteroDescriptorTag = initial.find(relation => relation.origin === 'citation' && relation.destination === 'descriptor');
+  await operationMatrix.getByLabel(label(annotationZoteroDescriptorTag, 'forwardLink'), { exact: true }).uncheck();
+  await expect(operationMatrix.getByLabel(label(citationZoteroDescriptorTag, 'forwardLink'), { exact: true })).toBeChecked();
   await page.screenshot({ path: join(artifacts, 'mixed-note-relationships.png') });
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);

@@ -90,9 +90,9 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
   const continued = await exporter.export([input.comments[1]!]); expect(continued.errors).toEqual([]); expect(continued.warnings).toHaveLength(1);
 });
 
-it('creates Tag notes from direct Comment tags through central relationships', async () => {
+it('creates Descriptor notes from direct Comment tags through central relationships', async () => {
   const input = itemFixture(), vault = new MemoryVault();
-  input.settings.tagNotes.baseDirectory = 'Topics';
+  input.settings.descriptorNotes.baseDirectory = 'Topics';
   const result = await new CommentExporter(vault, input.settings, input.catalog, input.source).export([input.comments[0]!]);
   expect(result.errors).toEqual([]); expect(vault.exists('Topics/question.md')).toBe(true);
   expect(await vault.read(result.notes[0]!.path)).toContain('[[Topics/question]]');
@@ -100,10 +100,10 @@ it('creates Tag notes from direct Comment tags through central relationships', a
 
 it('uses catalog tags and supports cancellation before any writes', async () => {
   const input = itemFixture(), vault = new MemoryVault();
-  input.settings.commentProperties = [{ name: 'processed', type: 'list', template: '{{ comment.tags.list }}' }];
+  input.settings.commentProperties = [{ name: 'processed', type: 'list', template: '{{ comment.zoteroDescriptorTags.list }}' }];
   const exporter = new CommentExporter(vault, input.settings, input.catalog, input.source);
   const destination = await exporter.destination(input.comments[0]!);
-  expect(destination.context.comment.tags.list).toEqual(['question']);
+  expect(destination.context.comment.zoteroDescriptorTags.list).toEqual(['question']);
   const controller = new AbortController(); controller.abort();
   const result = await exporter.export(input.comments, {}, controller.signal);
   expect(result.cancelled).toBe(true); expect(vault.writes).toBe(0);

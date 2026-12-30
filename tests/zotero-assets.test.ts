@@ -13,21 +13,21 @@ import { fixture, MemoryVault, png, schema } from './fixtures';
 function response(payload: unknown, headers: Record<string, string> = {}): HttpResponse { return { status: 200, text: JSON.stringify(payload), headers }; }
 
 describe('Zotero local API', () => {
-  it('loads tag colors separately from records and treats a missing setting as uncolored', async () => {
+  it('loads Zotero descriptor tag colors separately from records and treats a missing setting as uncolored', async () => {
     const settings = defaultSettings(); settings.libraryType = 'group'; settings.libraryID = '77';
     const client = new ZoteroClient(settings, async url => {
       expect(url).toBe('http://127.0.0.1:23119/api/groups/77/settings/tagColors');
       return response({ value: [{ name: 'topic', color: '#FF0000' }], version: 9 });
     });
-    expect(await client.loadTagLibraries()).toEqual([{ library: { type: 'group', id: 77 }, colors: [{ name: 'topic', color: '#ff0000' }] }]);
-    expect(await new ZoteroClient(settings, async () => ({ status: 404, text: 'Setting not found', headers: { 'Zotero-Server-ID': 'test-instance' } })).loadTagLibraries()).toEqual([{ library: { type: 'group', id: 77 }, colors: [] }]);
-    expect(await new ZoteroClient(settings, async () => ({ status: 404, text: 'No endpoint found', headers: {} })).loadTagLibraries()).toEqual([{ library: { type: 'group', id: 77 } }]);
-    await expect(new ZoteroClient(settings, async () => ({ status: 500, text: '', headers: {} })).loadTagLibraries()).rejects.toThrow();
+    expect(await client.loadZoteroDescriptorTagLibraries()).toEqual([{ library: { type: 'group', id: 77 }, colors: [{ name: 'topic', color: '#ff0000' }] }]);
+    expect(await new ZoteroClient(settings, async () => ({ status: 404, text: 'Setting not found', headers: { 'Zotero-Server-ID': 'test-instance' } })).loadZoteroDescriptorTagLibraries()).toEqual([{ library: { type: 'group', id: 77 }, colors: [] }]);
+    expect(await new ZoteroClient(settings, async () => ({ status: 404, text: 'No endpoint found', headers: {} })).loadZoteroDescriptorTagLibraries()).toEqual([{ library: { type: 'group', id: 77 } }]);
+    await expect(new ZoteroClient(settings, async () => ({ status: 500, text: '', headers: {} })).loadZoteroDescriptorTagLibraries()).rejects.toThrow();
   });
 
   it('applies exclusions before exposing API records and raw context fields', async () => {
     const { records, collections } = fixture(), settings = defaultSettings();
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'equals', value: 'theory' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'equals', value: 'theory' }];
     settings.globalFilters.annotations.inclusions.rules = [{ field: 'key', predicate: 'equals', value: 'ANNOT001' }];
     const client = new ZoteroClient(settings, async url => response(
       url.endsWith('/api/schema') ? schema : url.includes('/collections?') ? collections : records));

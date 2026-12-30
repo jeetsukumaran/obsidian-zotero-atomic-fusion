@@ -67,7 +67,7 @@ describe('reviewed reference writes', () => {
     api.records[0]!.data.url = ''; api.records[0]!.data.deleted = false; api.records[0]!.data.inPublications = false;
     original.data.relations = { 'dc:relation': ['urn:b', 'urn:a'] };
     api.records[0]!.data.relations = { 'dc:relation': ['urn:a', 'urn:b'] };
-    const review = await api.writer.review([...api.contexts, ...api.contexts], { kind: 'add-tags', tags: ['new', 'islands'] });
+    const review = await api.writer.review([...api.contexts, ...api.contexts], { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new', 'islands'] });
     expect(review.items).toHaveLength(1);
     expect(api.calls.some(isWriteCall)).toBe(false);
     expect((await api.writer.apply(review, () => {}))[0]).toMatchObject({ id: 'user-12345:PARENT01', status: 'changed' });

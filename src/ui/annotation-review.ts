@@ -1,6 +1,6 @@
 import { scalarText } from '../scalar-text';
 import { isObject, type AnnotationContext } from '../types';
-import { changedTags, type WriteOutcome, type WriteReview } from '../workbench/writes';
+import { changedZoteroDescriptorTags, type WriteOutcome, type WriteReview } from '../workbench/writes';
 import type { PreparedReview, ReviewCell, ReviewColumn, ReviewResult } from './review-dialog';
 
 const columns: ReviewColumn[] = [
@@ -12,7 +12,7 @@ const withChange = (label: string): ReviewColumn[] => [
   { label: 'Annotation', width: 33 }, { label: 'Page', width: 7 }, { label, width: 25 },
 ];
 const annotations = (count: number): string => `${count} ${count === 1 ? 'annotation' : 'annotations'}`;
-export const tagNames = (tags: unknown[]): string => tags.flatMap(tag => isObject(tag) && typeof tag.tag === 'string' ? [tag.tag] : []).join(', ') || 'No tags';
+export const zoteroDescriptorTagNames = (zoteroDescriptorTags: unknown[]): string => zoteroDescriptorTags.flatMap(zoteroDescriptorTag => isObject(zoteroDescriptorTag) && typeof zoteroDescriptorTag.tag === 'string' ? [zoteroDescriptorTag.tag] : []).join(', ') || 'No Zotero descriptor tags';
 
 function annotationCells(context: AnnotationContext): ReviewCell[] {
   const library = context.raw.annotation.library;
@@ -34,11 +34,11 @@ export function annotationReview(review: WriteReview, scope: string): PreparedRe
   const operation = review.operation;
   return {
     value: review, summary: `${annotations(review.items.length)} · ${scope}`,
-    columns: operation.kind === 'delete' ? columns : withChange('Tags'),
+    columns: operation.kind === 'delete' ? columns : withChange('Zotero descriptor tags'),
     rows: review.items.map(({ context }) => {
       const record = context.raw.annotation;
       const cells = annotationCells(context);
-      if (operation.kind !== 'delete') cells.push({ before: tagNames(Array.isArray(record.data.tags) ? record.data.tags : []), after: tagNames(changedTags(record, operation)) });
+      if (operation.kind !== 'delete') cells.push({ before: zoteroDescriptorTagNames(Array.isArray(record.data.tags) ? record.data.tags : []), after: zoteroDescriptorTagNames(changedZoteroDescriptorTags(record, operation)) });
       return cells;
     }),
   };
@@ -58,7 +58,7 @@ export function itemResults<C>(review: WriteReview<C>, outcomes: WriteOutcome[],
     const state = outcome?.status ?? 'unattempted'; totals[state]++;
     let result: ReviewCell;
     switch (state) {
-      case 'changed': result = { text: deleting ? 'Deleted' : 'Tags updated', tone: 'success' }; break;
+      case 'changed': result = { text: deleting ? 'Deleted' : 'Zotero descriptor tags updated', tone: 'success' }; break;
       case 'unchanged': result = { text: 'Already up to date' }; break;
       case 'failed': result = { text: deleting ? 'Not deleted' : 'Not updated', detail: outcome!.detail, tone: 'error' }; break;
       case 'unknown': result = { text: 'Check in Zotero', detail: `${outcome!.detail} Check this ${subject.noun} before trying again.`, tone: 'warning' }; break;
@@ -73,7 +73,7 @@ export function itemResults<C>(review: WriteReview<C>, outcomes: WriteOutcome[],
   if (totals.unknown) summary.push(`${totals.unknown} ${totals.unknown === 1 ? 'needs' : 'need'} checking in Zotero`);
   if (totals.unattempted) summary.push(`${totals.unattempted} not attempted`);
   return {
-    title: deleting ? 'Deletion results' : 'Tag update results',
+    title: deleting ? 'Deletion results' : 'Zotero descriptor tag update results',
     summary: `${stopped ? 'Stopped. ' : ''}${summary.join('; ') || `No ${subject.noun}s were changed`}.`,
     columns: subject.columns, rows,
     ...(totals.unknown ? { notice: 'The operation stopped after an unconfirmed result. No requests were repeated automatically.' } : {}),

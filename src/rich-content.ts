@@ -5,7 +5,7 @@ import TurndownService from 'turndown';
 import { tables } from 'turndown-plugin-gfm';
 import type { WorkbenchColumn } from './types';
 
-/** Only content fields opt into automatic formatting; identifiers and tags stay literal. */
+/** Only content fields opt into automatic formatting; identifiers and Zotero descriptor tags stay literal. */
 export function isRichContentField(name: string): boolean {
   return /(?:^|\.)(?:highlight|comment|heading|annotationText|annotationComment|compiledText|combinedHighlightImageComment|note|abstractNote)$/.test(name);
 }
@@ -35,8 +35,8 @@ function htmlConverter(): TurndownService {
   converter.addRule('noteInlineFormat', {
     filter: node => ['SUB', 'SUP', 'MARK', 'DEL', 'S', 'STRIKE'].includes(node.nodeName),
     replacement: (content, node) => {
-      const tag = node.nodeName.toLowerCase();
-      return ['del', 's', 'strike'].includes(tag) ? `~~${content}~~` : `<${tag}>${content}</${tag}>`;
+      const zoteroDescriptorTag = node.nodeName.toLowerCase();
+      return ['del', 's', 'strike'].includes(zoteroDescriptorTag) ? `~~${content}~~` : `<${zoteroDescriptorTag}>${content}</${zoteroDescriptorTag}>`;
     },
   });
   converter.addRule('noteTable', {

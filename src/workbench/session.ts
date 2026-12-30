@@ -67,7 +67,7 @@ export class WorkbenchSession {
     while (this.loading || this.busy) await this.waitForCurrentOperation();
     if (!this.snapshot || this.needsRefresh) return this.refresh();
     const snapshot = this.snapshot;
-    if (kind === 'tags' ? snapshot.catalog.tagLibraries !== undefined : workbenchRows(snapshot, kind)) return;
+    if (kind === 'zoteroDescriptorTags' ? snapshot.catalog.zoteroDescriptorTagLibraries !== undefined : workbenchRows(snapshot, kind)) return;
     return this.update(async () => { await this.projectKind(snapshot, kind); return snapshot; });
   }
   private waitForCurrentOperation(): Promise<void> {
@@ -77,8 +77,8 @@ export class WorkbenchSession {
     });
   }
   private async projectKind(snapshot: WorkbenchSnapshot, kind: WorkbenchViewKind): Promise<void> {
-    if (kind === 'tags') {
-      snapshot.catalog.tagLibraries ??= await snapshot.source.loadTagLibraries?.() ?? [];
+    if (kind === 'zoteroDescriptorTags') {
+      snapshot.catalog.zoteroDescriptorTagLibraries ??= await snapshot.source.loadZoteroDescriptorTagLibraries?.() ?? [];
       return;
     }
     const rows = await this.project(snapshot, kind);

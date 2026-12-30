@@ -38,8 +38,8 @@ describe('default reference authors', () => {
 describe('explicit tag property mappings', () => {
   it('exports the requested Keyword mapping as a list without a json filter', async () => {
     const settings = defaultSettings();
-    settings.properties = [{ name: 'Keyword', template: '{{ annotation.tagsCombined.list }}', type: 'list' }];
-    settings.globalFilters.tags.exclusions.rules = [{ field: 'tag', predicate: 'starts-with', value: 'private/' }];
+    settings.properties = [{ name: 'Keyword', template: '{{ annotation.zoteroDescriptorTagsCombined.list }}', type: 'list' }];
+    settings.globalFilters.zoteroDescriptorTags.exclusions.rules = [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: 'private/' }];
     const { records, collections } = fixture();
     records[0]!.data.tags = [{ tag: 'Z/parent, topic' }, { tag: 'private/parent' }];
     records[2]!.data.tags = [{ tag: 'Z/child topic' }, { tag: 'Z/parent, topic' }];
@@ -48,7 +48,7 @@ describe('explicit tag property mappings', () => {
     expect(await templates.properties(settings, context)).toEqual({ Keyword: ['Z/parent, topic', 'Z/child topic'] });
     settings.properties = [];
     expect(await templates.properties(settings, context)).toEqual({});
-    expect(context.annotation.tags.list).toEqual(['Z/child topic', 'Z/parent, topic']);
+    expect(context.annotation.zoteroDescriptorTags.list).toEqual(['Z/child topic', 'Z/parent, topic']);
   });
 
   it('preserves filtered lists and empty lists for arbitrary property names', async () => {
@@ -61,7 +61,7 @@ describe('explicit tag property mappings', () => {
 
   it('round-trips explicit types without adding removed property mappings', () => {
     const settings = defaultSettings();
-    settings.properties = [{ name: 'keywords', type: 'list', template: '{{ annotation.tagsCombined.list }}' }];
+    settings.properties = [{ name: 'keywords', type: 'list', template: '{{ annotation.zoteroDescriptorTagsCombined.list }}' }];
     expect(loadSettings(JSON.parse(JSON.stringify(settings)))).toEqual(settings);
     expect(loadSettings({ properties: [] }).properties).toEqual([]);
   });

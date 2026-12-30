@@ -1,26 +1,26 @@
 import { scalarText } from '../scalar-text';
-import { parseTagColors } from '../tag-colors';
-import { errorMessage, isObject, libraryKey, type TagColor, type ZoteroRecord } from '../types';
+import { parseZoteroDescriptorTagColors } from '../zotero-descriptor-tag-colors';
+import { errorMessage, isObject, libraryKey, type ZoteroDescriptorTagColor, type ZoteroRecord } from '../types';
 import { parseRecord, type HttpOptions, type HttpResponse } from '../zotero';
 import { executeWriteBatches, itemBatches, type WriteBatch } from './write-batches';
-import { recordTagNames, replaceRecordTags } from './tag-replacement';
-import { tagID, type TagIdentity } from './tags';
+import { recordZoteroDescriptorTagNames, replaceRecordZoteroDescriptorTags } from './zotero-descriptor-tag-replacement';
+import { zoteroDescriptorTagID, type ZoteroDescriptorTagIdentity } from './zotero-descriptor-tags';
 import { responseHeader, WriteCancelled, ZoteroWriteClient, type WriteProgress } from './write-client';
 
-export interface LibraryTagChange { tag: TagIdentity; kind: 'rename' | 'delete' | 'color'; name?: string; color?: string | null; }
-export interface TagColorChoice { name: string; candidates: string[]; color?: string | null; }
-export interface LibraryTagPlan {
-  library: TagIdentity['library']; version?: string;
-  changes: LibraryTagChange[];
-  colors?: { version: number; before: TagColor[]; choices: TagColorChoice[] };
-  items: { record: ZoteroRecord; tags: unknown[] }[];
+export interface LibraryZoteroDescriptorTagChange { zoteroDescriptorTag: ZoteroDescriptorTagIdentity; kind: 'rename' | 'delete' | 'color'; name?: string; color?: string | null; }
+export interface ZoteroDescriptorTagColorChoice { name: string; candidates: string[]; color?: string | null; }
+export interface LibraryZoteroDescriptorTagPlan {
+  library: ZoteroDescriptorTagIdentity['library']; version?: string;
+  changes: LibraryZoteroDescriptorTagChange[];
+  colors?: { version: number; before: ZoteroDescriptorTagColor[]; choices: ZoteroDescriptorTagColorChoice[] };
+  items: { record: ZoteroRecord; zoteroDescriptorTags: unknown[] }[];
 }
-export interface LibraryTagReview { server: string; libraries: LibraryTagPlan[]; }
-export interface LibraryTagResult { library: string; item: string; status: 'changed' | 'unchanged' | 'failed' | 'unknown' | 'not-attempted'; detail: string; }
+export interface LibraryZoteroDescriptorTagReview { server: string; libraries: LibraryZoteroDescriptorTagPlan[]; }
+export interface LibraryZoteroDescriptorTagResult { library: string; item: string; status: 'changed' | 'unchanged' | 'failed' | 'unknown' | 'not-attempted'; detail: string; }
 
 /** A choice is needed only when distinct colors converge on the same name in one library. */
-export function changedLibraryColors(colors: TagColor[], changes: LibraryTagChange[]): TagColorChoice[] {
-  const byName = new Map(changes.map(change => [change.tag.name, change]));
+export function changedLibraryColors(colors: ZoteroDescriptorTagColor[], changes: LibraryZoteroDescriptorTagChange[]): ZoteroDescriptorTagColorChoice[] {
+  const byName = new Map(changes.map(change => [change.zoteroDescriptorTag.name, change]));
   const candidates = new Map<string, Set<string>>();
   for (const original of colors) {
     const change = byName.get(original.name);
@@ -30,34 +30,34 @@ export function changedLibraryColors(colors: TagColor[], changes: LibraryTagChan
     entries.add(change?.kind === 'color' ? change.color! : original.color);
     candidates.set(name, entries);
   }
-  for (const change of changes) if (change.kind === 'color' && change.color && !candidates.has(change.tag.name)) {
-    candidates.set(change.tag.name, new Set([change.color]));
+  for (const change of changes) if (change.kind === 'color' && change.color && !candidates.has(change.zoteroDescriptorTag.name)) {
+    candidates.set(change.zoteroDescriptorTag.name, new Set([change.color]));
   }
-  if (candidates.size > 9) throw new Error('Zotero supports nine colored tags per library. Clear a color before assigning another.');
+  if (candidates.size > 9) throw new Error('Zotero supports nine colored Zotero descriptor tags per library. Clear a color before assigning another.');
   return [...candidates].map(([name, values]) => {
     const candidates = [...values];
     return { name, candidates, color: candidates.length === 1 ? candidates[0] : undefined };
   });
 }
 
-export function resolvedTagColors(choices: TagColorChoice[]): TagColor[] {
+export function resolvedZoteroDescriptorTagColors(choices: ZoteroDescriptorTagColorChoice[]): ZoteroDescriptorTagColor[] {
   return choices.flatMap(choice => {
     if (choice.color === undefined) throw new Error(`Choose a color for “${choice.name}” in the preview.`);
     if (choice.color === null) return [];
-    if (!choice.candidates.includes(choice.color)) throw new Error('Invalid tag color choice.');
+    if (!choice.candidates.includes(choice.color)) throw new Error('Invalid Zotero descriptor tag color choice.');
     return [{ name: choice.name, color: choice.color }];
   });
 }
 
 /** The local API returns every match when limit is omitted. Batch OR terms to keep URLs bounded. */
-function tagQueries(names: string[]): URLSearchParams[] {
+function zoteroDescriptorTagQueries(names: string[]): URLSearchParams[] {
   const queries: URLSearchParams[] = [];
   let batch: string[] = [];
   const flush = (): void => {
     if (!batch.length) return;
-    let tag = batch.join(' || ');
-    if (tag.startsWith('-')) tag = `\\${tag}`;
-    queries.push(new URLSearchParams({ tag })); batch = [];
+    let zoteroDescriptorTag = batch.join(' || ');
+    if (zoteroDescriptorTag.startsWith('-')) zoteroDescriptorTag = `\\${zoteroDescriptorTag}`;
+    queries.push(new URLSearchParams({ tag: zoteroDescriptorTag })); batch = [];
   };
   const special = new Set<string>();
   for (const name of names) {
@@ -73,29 +73,29 @@ function tagQueries(names: string[]): URLSearchParams[] {
   return queries;
 }
 
-export function libraryTagPlan(records: ZoteroRecord[], changes: LibraryTagChange[]): Pick<LibraryTagPlan, 'items'> {
-  const replacements = changes.filter(change => change.kind === 'rename').map(change => ({ before: change.tag.name, after: change.name!.trim().normalize() }));
-  const removed = new Set(changes.filter(change => change.kind === 'delete').map(change => change.tag.name));
+export function libraryZoteroDescriptorTagPlan(records: ZoteroRecord[], changes: LibraryZoteroDescriptorTagChange[]): Pick<LibraryZoteroDescriptorTagPlan, 'items'> {
+  const replacements = changes.filter(change => change.kind === 'rename').map(change => ({ before: change.zoteroDescriptorTag.name, after: change.name!.trim().normalize() }));
+  const removed = new Set(changes.filter(change => change.kind === 'delete').map(change => change.zoteroDescriptorTag.name));
   const changedNames = new Set([...removed, ...replacements.filter(row => row.before !== row.after).map(row => row.before)]);
   const items = records.filter(record => record.data.linkMode !== 'embedded_image' && Array.isArray(record.data.tags)
-    && record.data.tags.some(tag => isObject(tag) && changedNames.has(scalarText(tag.tag)))).flatMap(record => {
-    const filtered = { ...record, data: { ...record.data, tags: (Array.isArray(record.data.tags) ? record.data.tags : []).filter(tag => !isObject(tag) || !removed.has(scalarText(tag.tag))) } };
-    const tags = replaceRecordTags(filtered, replacements);
-    return JSON.stringify(tags) === JSON.stringify(record.data.tags ?? []) ? [] : [{ record, tags }];
+    && record.data.tags.some(zoteroDescriptorTag => isObject(zoteroDescriptorTag) && changedNames.has(scalarText(zoteroDescriptorTag.tag)))).flatMap(record => {
+    const filtered = { ...record, data: { ...record.data, tags: (Array.isArray(record.data.tags) ? record.data.tags : []).filter(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || !removed.has(scalarText(zoteroDescriptorTag.tag))) } };
+    const zoteroDescriptorTags = replaceRecordZoteroDescriptorTags(filtered, replacements);
+    return JSON.stringify(zoteroDescriptorTags) === JSON.stringify(record.data.tags ?? []) ? [] : [{ record, zoteroDescriptorTags }];
   });
   return { items };
 }
 
 /** Library operations read native data, including trash, independently of every workbench filter. */
-export class LibraryTagWriter {
+export class LibraryZoteroDescriptorTagWriter {
   constructor(private readonly client: ZoteroWriteClient) {}
-  private prefix(library: TagIdentity['library']): string {
+  private prefix(library: ZoteroDescriptorTagIdentity['library']): string {
     if (!Number.isSafeInteger(library.id) || library.id < 0 || !['user', 'group'].includes(library.type)) throw new Error('Invalid Zotero library.');
     return `${this.client.origin}/api/${library.type === 'group' ? 'groups' : 'users'}/${library.id}`;
   }
   private version(response: HttpResponse): string {
     const version = responseHeader(response, 'Last-Modified-Version');
-    if (response.status !== 200) throw new Error(`Cannot read Zotero tag assignments (HTTP ${response.status}): ${response.text}`);
+    if (response.status !== 200) throw new Error(`Cannot read Zotero descriptor tag assignments (HTTP ${response.status}): ${response.text}`);
     if (!version || !/^\d+$/.test(version)) throw new Error('Cannot verify the Zotero library version. Refresh and review again.');
     return version;
   }
@@ -103,68 +103,68 @@ export class LibraryTagWriter {
     // A filtered multi-item response carries the library version, even if the item was removed.
     return this.version(await this.client.read(`${prefix}/items?format=versions&includeTrashed=1&itemKey=${encodeURIComponent(key)}`, signal, progress));
   }
-  async tags(libraries: TagIdentity['library'][], signal?: AbortSignal): Promise<TagIdentity[]> {
+  async zoteroDescriptorTags(libraries: ZoteroDescriptorTagIdentity['library'][], signal?: AbortSignal): Promise<ZoteroDescriptorTagIdentity[]> {
     return this.client.exclusive(async () => {
       const root = await this.client.read(`${this.client.origin}/api/`, signal, undefined, true);
       if (root.status !== 200) throw new Error(`Cannot connect to Zotero (HTTP ${root.status}).`);
-      const tags = new Map<string, TagIdentity>();
+      const zoteroDescriptorTags = new Map<string, ZoteroDescriptorTagIdentity>();
       // /users/0 is an alias for the signed-in user, not a second library.
-      const uniqueLibraries = new Map<string, TagIdentity['library']>();
+      const uniqueLibraries = new Map<string, ZoteroDescriptorTagIdentity['library']>();
       for (const library of libraries) {
         const key = library.type === 'user' ? 'user' : libraryKey(library, '');
         if (!uniqueLibraries.has(key) || library.id !== 0) uniqueLibraries.set(key, library);
       }
       for (const library of uniqueLibraries.values()) {
         const response = await this.client.read(`${this.prefix(library)}/tags`, signal);
-        if (response.status !== 200) throw new Error(`Cannot read Zotero tags (HTTP ${response.status}).`);
+        if (response.status !== 200) throw new Error(`Cannot read Zotero descriptor tags (HTTP ${response.status}).`);
         const values: unknown = JSON.parse(response.text);
-        if (!Array.isArray(values)) throw new Error('Zotero returned an invalid tag list.');
+        if (!Array.isArray(values)) throw new Error('Zotero returned an invalid Zotero descriptor tag list.');
         for (const value of values) {
-          if (!isObject(value) || typeof value.tag !== 'string') throw new Error('Zotero returned an invalid tag.');
-          const tag = { library, name: value.tag }; tags.set(tagID(tag), tag);
+          if (!isObject(value) || typeof value.tag !== 'string') throw new Error('Zotero returned an invalid Zotero descriptor tag.');
+          const zoteroDescriptorTag = { library, name: value.tag }; zoteroDescriptorTags.set(zoteroDescriptorTagID(zoteroDescriptorTag), zoteroDescriptorTag);
         }
       }
-      return [...tags.values()];
+      return [...zoteroDescriptorTags.values()];
     });
   }
-  async review(input: LibraryTagChange[], signal?: AbortSignal, progress?: WriteProgress): Promise<LibraryTagReview> {
+  async review(input: LibraryZoteroDescriptorTagChange[], signal?: AbortSignal, progress?: WriteProgress): Promise<LibraryZoteroDescriptorTagReview> {
     return this.client.exclusive(async () => {
       const changes = structuredClone(input);
-      if (!changes.length || new Set(changes.map(change => tagID(change.tag))).size !== changes.length) throw new Error('Select distinct Zotero tags.');
+      if (!changes.length || new Set(changes.map(change => zoteroDescriptorTagID(change.zoteroDescriptorTag))).size !== changes.length) throw new Error('Select distinct Zotero descriptor tags.');
       for (const change of changes) {
         if (change.kind === 'rename') {
           change.name = change.name?.trim().normalize();
-          if (!change.name) throw new Error('Tag names cannot be empty.');
+          if (!change.name) throw new Error('Zotero descriptor tag names cannot be empty.');
         }
         if (change.kind === 'color' && change.color && !/^#[0-9a-f]{6}$/i.test(change.color)) throw new Error('Use a six-digit hex color, such as #ff8800.');
         if (change.color) change.color = change.color.toLowerCase();
       }
       const root = await this.client.read(`${this.client.origin}/api/`, signal, progress, true);
       if (root.status !== 200) throw new Error(`Cannot connect to Zotero (HTTP ${root.status}).`);
-      const libraries: LibraryTagPlan[] = [];
-      const groups = new Map<string, LibraryTagChange[]>();
-      for (const change of changes) { const key = libraryKey(change.tag.library, ''); const group = groups.get(key) ?? []; group.push(change); groups.set(key, group); }
+      const libraries: LibraryZoteroDescriptorTagPlan[] = [];
+      const groups = new Map<string, LibraryZoteroDescriptorTagChange[]>();
+      for (const change of changes) { const key = libraryKey(change.zoteroDescriptorTag.library, ''); const group = groups.get(key) ?? []; group.push(change); groups.set(key, group); }
       for (const group of groups.values()) {
-        const library = group[0]!.tag.library, prefix = this.prefix(library);
-        progress?.(`Checking tag colors in ${library.name || libraryKey(library, '')}…`);
+        const library = group[0]!.zoteroDescriptorTag.library, prefix = this.prefix(library);
+        progress?.(`Checking Zotero descriptor tag colors in ${library.name || libraryKey(library, '')}…`);
         const response = await this.client.read(`${prefix}/settings/tagColors`, signal, progress);
         const unavailable = response.status === 404 && !responseHeader(response, 'Zotero-Server-ID');
-        if (response.status !== 200 && response.status !== 404) throw new Error(`Cannot read Zotero tag colors (HTTP ${response.status}): ${response.text}`);
+        if (response.status !== 200 && response.status !== 404) throw new Error(`Cannot read Zotero descriptor tag colors (HTTP ${response.status}): ${response.text}`);
         if (unavailable && group.some(change => change.kind === 'color')) {
-          throw new Error('This Zotero instance does not provide the tag-color settings endpoint (HTTP 404). Set or clear colors in Zotero. Tag renaming and deletion remain available.');
+          throw new Error('This Zotero instance does not provide the Zotero tagColors settings endpoint (HTTP 404). Set or clear colors in Zotero. Zotero descriptor tag renaming and deletion remain available.');
         }
-        let colors: LibraryTagPlan['colors'];
+        let colors: LibraryZoteroDescriptorTagPlan['colors'];
         if (!unavailable) {
           const data: unknown = response.status === 404 ? { value: [], version: 0 } : JSON.parse(response.text);
-          if (!isObject(data) || !Number.isSafeInteger(data.version) || Number(data.version) < 0) throw new Error('Invalid Zotero tag color version.');
-          const before = parseTagColors(data.value);
+          if (!isObject(data) || !Number.isSafeInteger(data.version) || Number(data.version) < 0) throw new Error('Invalid Zotero descriptor tag color version.');
+          const before = parseZoteroDescriptorTagColors(data.value);
           colors = { version: Number(data.version), before, choices: changedLibraryColors(before, group) };
         }
-        const names = new Set(group.filter(change => change.kind === 'delete' || change.kind === 'rename' && change.name !== change.tag.name).map(change => change.tag.name));
+        const names = new Set(group.filter(change => change.kind === 'delete' || change.kind === 'rename' && change.name !== change.zoteroDescriptorTag.name).map(change => change.zoteroDescriptorTag.name));
         const records = new Map<string, ZoteroRecord>();
         let version: string | undefined;
-        for (const query of tagQueries([...names])) {
-          progress?.(`Reading records assigned to the selected tags in ${library.name || libraryKey(library, '')}…`);
+        for (const query of zoteroDescriptorTagQueries([...names])) {
+          progress?.(`Reading records assigned to the selected Zotero descriptor tags in ${library.name || libraryKey(library, '')}…`);
           query.set('format', 'json'); query.set('includeTrashed', '1');
           const response = await this.client.read(`${prefix}/items?${query}`, signal, progress);
           const current = this.version(response);
@@ -173,16 +173,16 @@ export class LibraryTagWriter {
           const values: unknown = JSON.parse(response.text);
           if (!Array.isArray(values)) throw new Error('Zotero returned an invalid item list.');
           const total = responseHeader(response, 'Total-Results');
-          if (total && Number(total) !== values.length) throw new Error('Zotero returned an incomplete tag search.');
+          if (total && Number(total) !== values.length) throw new Error('Zotero returned an incomplete Zotero descriptor tag search.');
           const keys = new Set<string>();
           for (const value of values) {
             const record = parseRecord(value);
             if (keys.has(record.key) || record.library && (record.library.type !== library.type || record.library.id !== library.id && !(library.type === 'user' && library.id === 0))) throw new Error('Zotero returned duplicate items or a different library.');
             keys.add(record.key);
-            if (recordTagNames(record).some(name => names.has(name))) records.set(record.key, record);
+            if (recordZoteroDescriptorTagNames(record).some(name => names.has(name))) records.set(record.key, record);
           }
         }
-        const items = libraryTagPlan([...records.values()], group).items;
+        const items = libraryZoteroDescriptorTagPlan([...records.values()], group).items;
         if (items.length && await this.currentVersion(prefix, items[0]!.record.key, signal, progress) !== version) throw new Error('Zotero changed while preparing the preview. Preview again.');
         libraries.push({ library, version, changes: group, colors, items });
       }
@@ -190,24 +190,24 @@ export class LibraryTagWriter {
     });
   }
 
-  async apply(review: LibraryTagReview, signal?: AbortSignal, progress?: WriteProgress): Promise<LibraryTagResult[]> {
+  async apply(review: LibraryZoteroDescriptorTagReview, signal?: AbortSignal, progress?: WriteProgress): Promise<LibraryZoteroDescriptorTagResult[]> {
     // Resolve every conflict before scheduling the first write.
-    for (const plan of review.libraries) if (plan.colors) resolvedTagColors(plan.colors.choices);
-    const results: LibraryTagResult[] = [];
+    for (const plan of review.libraries) if (plan.colors) resolvedZoteroDescriptorTagColors(plan.colors.choices);
+    const results: LibraryZoteroDescriptorTagResult[] = [];
     const batches: WriteBatch[] = review.libraries.flatMap(plan => {
       const library = plan.library.name || libraryKey(plan.library, '').slice(0, -1), prefix = this.prefix(plan.library);
       let version = plan.version;
       const tasks: { label: string; keys: string[]; url: string; options: HttpOptions }[] = itemBatches(plan.items).map(batch => ({
-        label: 'Tag assignments', keys: batch.map(item => item.record.key), url: `${prefix}/items`,
-        options: { method: 'POST', body: JSON.stringify(batch.map(({ record, tags }) => ({ key: record.key, version: record.version, tags }))) },
+        label: 'Zotero descriptor tag assignments', keys: batch.map(item => item.record.key), url: `${prefix}/items`,
+        options: { method: 'POST', body: JSON.stringify(batch.map(({ record, zoteroDescriptorTags: zoteroDescriptorTags }) => ({ key: record.key, version: record.version, tags: zoteroDescriptorTags }))) },
       }));
-      const colorsAfter = plan.colors && resolvedTagColors(plan.colors.choices);
-      if (plan.colors && JSON.stringify(plan.colors.before) !== JSON.stringify(colorsAfter)) tasks.push({ label: 'Tag colors', keys: [], url: `${prefix}/settings/tagColors`, options: colorsAfter!.length
+      const colorsAfter = plan.colors && resolvedZoteroDescriptorTagColors(plan.colors.choices);
+      if (plan.colors && JSON.stringify(plan.colors.before) !== JSON.stringify(colorsAfter)) tasks.push({ label: 'Zotero descriptor tag colors', keys: [], url: `${prefix}/settings/tagColors`, options: colorsAfter!.length
         ? { method: 'PUT', body: JSON.stringify({ version: plan.colors.version, value: colorsAfter }) }
         : { method: 'DELETE', headers: { 'If-Unmodified-Since-Version': String(plan.colors.version) } } });
-      if (!tasks.length) results.push({ library, item: plan.changes.map(change => change.tag.name).join(', '), status: 'unchanged', detail: 'No assignments or colors need changing.' });
+      if (!tasks.length) results.push({ library, item: plan.changes.map(change => change.zoteroDescriptorTag.name).join(', '), status: 'unchanged', detail: 'No assignments or colors need changing.' });
       return tasks.map((task): WriteBatch => {
-        const report = (status: LibraryTagResult['status'], detail: string): void => {
+        const report = (status: LibraryZoteroDescriptorTagResult['status'], detail: string): void => {
           for (const item of task.keys.length ? task.keys : [task.label]) results.push({ library, item, status, detail });
         };
         return {
@@ -221,7 +221,7 @@ export class LibraryTagWriter {
               keys: task.keys.length ? task.keys : undefined,
               complete: (response, outcomes) => {
                 if (task.keys.length) outcomes.forEach((result, index) => results.push({ library, item: task.keys[index]!, ...result }));
-                else report('changed', 'Tag colors updated.');
+                else report('changed', 'Zotero descriptor tag colors updated.');
                 const nextVersion = responseHeader(response, 'Last-Modified-Version');
                 if (!nextVersion || !/^\d+$/.test(nextVersion)) { progress?.('Zotero omitted the new library version. Review remaining changes again.'); return false; }
                 version = nextVersion;

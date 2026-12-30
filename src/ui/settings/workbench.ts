@@ -8,11 +8,11 @@ import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX } from '../../workbench/
 import { workbenchTableConfiguration, workbenchSearchTargets, WORKBENCH_DEFINITIONS, WORKBENCH_PREFIXES, type WorkbenchTableKind, type WorkbenchViewKind } from '../../workbench/configuration';
 import { workbenchSortOptions, WORKBENCH_SORT_DIRECTIONS } from '../../workbench/sorting';
 import { columnRendersMarkdown } from '../../rich-content';
-import { editTagExpression } from '../tag-expression-editor';
+import { editZoteroDescriptorTagExpression } from '../zotero-descriptor-tag-expression-editor';
 import { columnHeaderFields, validateColumnHeader } from './column-header';
 
 function sidebarSettings(): SettingDefinition {
-  return { name: 'Maximum default sidebar width', desc: 'All workbenches fit the sidebar to tag names up to this width in pixels (180–600). Manual resizing is remembered. Double-click the divider to resume automatic sizing. Refresh open workbenches after changing this setting.',
+  return { name: 'Maximum default sidebar width', desc: 'All workbenches fit the sidebar to Zotero descriptor tag names up to this width in pixels (180–600). Manual resizing is remembered. Double-click the divider to resume automatic sizing. Refresh open workbenches after changing this setting.',
     control: { type: 'number', key: 'maximumDefaultSidebarWidth', min: 180, max: 600, step: 10,
       validate: value => Number.isInteger(value) && value >= 180 && value <= 600 ? undefined : 'Enter a whole number from 180 to 600.' } };
 }
@@ -26,7 +26,7 @@ function sortSettings(ctx: SettingsContext, kind: WorkbenchTableKind): SettingDe
   ];
 }
 
-type WorkbenchFieldsKey = 'tagWorkbenchColumns' | `${typeof WORKBENCH_PREFIXES[WorkbenchTableKind]}${'Columns' | 'SearchFields'}`;
+type WorkbenchFieldsKey = 'zoteroDescriptorTagWorkbenchColumns' | `${typeof WORKBENCH_PREFIXES[WorkbenchTableKind]}${'Columns' | 'SearchFields'}`;
 
 function fields(ctx: SettingsContext, key: WorkbenchFieldsKey): SettingDefinitionList {
   const annotations = key.startsWith('annotationWorkbench');
@@ -107,7 +107,7 @@ function searchSettings(kind: WorkbenchTableKind): SettingDefinitionGroup {
     { name: 'Default reference fields', control: { type: 'dropdown', key: `${prefix}ReferenceMode`, options: REFERENCE_MODES } },
     { name: 'Default search engine', desc: 'Controls reference matching. Running Zotero requires Zotero to be open. Everything requires this engine. Snapshot searches do not include indexed attachment text.', control: { type: 'dropdown', key: `${prefix}SearchEngine`, options: SEARCH_ENGINES } },
     toggle('Include displayed columns in custom search', `${prefix}SearchColumns`, 'Used only with the Custom fields target. Other search targets are independent of display columns.'),
-    toggle('Include Liquid reference variables in custom search', `${prefix}SearchReference`, 'Used only with the Custom fields target, including compiled fields and retained tags.'),
+    toggle('Include Liquid reference variables in custom search', `${prefix}SearchReference`, 'Used only with the Custom fields target, including compiled fields and retained Zotero descriptor tags.'),
   ] };
 }
 
@@ -122,20 +122,20 @@ function openingSetting(kind: WorkbenchTableKind): SettingDefinition {
 }
 
 function tableOrganizationSettings(ctx: SettingsContext, kind: WorkbenchViewKind): SettingDefinitionGroup {
-  const items: SettingDefinition[] = kind === 'tags'
-    ? (['tagWorkbenchGrouping', 'tagWorkbenchConflation'] as const).map(key => ({
-        name: key === 'tagWorkbenchGrouping' ? 'Default grouping' : 'Default conflation',
+  const items: SettingDefinition[] = kind === 'zoteroDescriptorTags'
+    ? (['zoteroDescriptorTagWorkbenchGrouping', 'zoteroDescriptorTagWorkbenchConflation'] as const).map(key => ({
+        name: key === 'zoteroDescriptorTagWorkbenchGrouping' ? 'Default grouping' : 'Default conflation',
         desc: 'Use a regular expression or LiquidJS template. Defaults apply to new tabs; each tab can override them.',
         render: setting => { setting.addButton(button => button.setButtonText('Edit').onClick(() => {
-          editTagExpression(ctx.owner.app, key === 'tagWorkbenchGrouping' ? 'Group' : 'Conflate', ctx.owner.settings[key], async expression => { await ctx.patch({ [key]: expression }); });
+          editZoteroDescriptorTagExpression(ctx.owner.app, key === 'zoteroDescriptorTagWorkbenchGrouping' ? 'Group' : 'Conflate', ctx.owner.settings[key], async expression => { await ctx.patch({ [key]: expression }); });
         })); },
       }))
     : sortSettings(ctx, kind);
-  if (kind !== 'tags' && kind !== 'references') items.unshift({
+  if (kind !== 'zoteroDescriptorTags' && kind !== 'references') items.unshift({
     name: 'Default grouping', desc: 'New tabs use this grouping; existing tabs retain their own.',
     control: { type: 'dropdown', key: `${WORKBENCH_PREFIXES[kind]}DefaultGroup`, options: { none: 'None', reference: 'By reference' } },
   });
-  if (kind === 'tags') items.push({ name: 'Membership and counts', desc: 'Counts use direct assignments in the current scope. A standalone attachment can appear in both References and Attachments. Rename and delete affect all records in each selected tag’s library, including trash.' });
+  if (kind === 'zoteroDescriptorTags') items.push({ name: 'Membership and counts', desc: 'Counts use direct assignments in the current scope. A standalone attachment can appear in both References and Attachments. Rename and delete affect all records in each selected Zotero descriptor tag’s library, including trash.' });
   return { type: 'group', heading: 'Table organization', items };
 }
 
@@ -151,10 +151,10 @@ function restoreSettings(ctx: SettingsContext, keys: WorkbenchFieldsKey[]): Sett
 
 /** Keep section order and shared controls consistent across all five workbench pages. */
 export function workbenchPage(ctx: SettingsContext, kind: WorkbenchViewKind): SettingDefinitionPage {
-  const columns = kind === 'tags' ? 'tagWorkbenchColumns' : `${WORKBENCH_PREFIXES[kind]}Columns` as const;
+  const columns = kind === 'zoteroDescriptorTags' ? 'zoteroDescriptorTagWorkbenchColumns' : `${WORKBENCH_PREFIXES[kind]}Columns` as const;
   const lists: WorkbenchFieldsKey[] = [columns];
   const items: SettingDefinitionItem[] = [fields(ctx, columns), tableOrganizationSettings(ctx, kind)];
-  if (kind !== 'tags') {
+  if (kind !== 'zoteroDescriptorTags') {
     const hidden = `${WORKBENCH_PREFIXES[kind]}SearchFields` as const;
     lists.push(hidden);
     items.push(searchSettings(kind), fields(ctx, hidden), {
@@ -164,7 +164,7 @@ export function workbenchPage(ctx: SettingsContext, kind: WorkbenchViewKind): Se
   items.push(sharedSettings(), restoreSettings(ctx, lists));
   return {
     type: 'page', name: `${WORKBENCH_DEFINITIONS[kind].title} workbench`,
-    desc: kind === 'tags' ? 'Configure columns, grouping, and shared workbench settings.' : 'Configure columns, table organization, search, and opening behavior.',
+    desc: kind === 'zoteroDescriptorTags' ? 'Configure columns, grouping, and shared workbench settings.' : 'Configure columns, table organization, search, and opening behavior.',
     items,
   };
 }

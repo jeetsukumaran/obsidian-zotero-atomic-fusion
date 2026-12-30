@@ -9,8 +9,8 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export type Fields = Record<string, Json>;
 
 export interface ZoteroRecord {
-  /** Opaque original-tag comparison for Zotero writes after catalog filtering. */
-  originalTagDigest?: string;
+  /** Opaque original Zotero descriptor tag comparison for Zotero writes after catalog filtering. */
+  originalZoteroDescriptorTagDigest?: string;
   key: string;
   version: number;
   data: Fields;
@@ -34,13 +34,13 @@ export interface ReferenceFields extends Record<string, unknown> {
   authors?: NameValues;
   creators?: NameValues;
   authorCreators?: NameValues;
-  tags?: NameValues;
+  zoteroDescriptorTags?: NameValues;
   date?: ReferenceDate | null;
   collectionNames?: string[];
   citationKey?: string;
   compiledTitleAbstract?: string;
   compiledTitleAbstractCreators?: string;
-  compiledTitleAbstractTags?: string;
+  compiledTitleAbstractZoteroDescriptorTags?: string;
   compiledTitleAbstractCollectionNames?: string;
 }
 
@@ -51,7 +51,7 @@ export interface CitationNoteFields {
   vaultNotePath?: string;
 }
 
-export type NoteKind = 'annotation' | 'comment' | 'citation' | 'tag' | 'collection' | 'compilation';
+export type NoteKind = 'annotation' | 'comment' | 'citation' | 'descriptor' | 'collection' | 'compilation';
 
 export interface NoteOrigin {
   recordID: string;
@@ -72,7 +72,7 @@ export interface AnnotationContext {
     combinedHighlightImageComment: AnnotationContent;
     hasImage: boolean;
     image: { path: string } | null;
-    tags: NameValues; tagsCombined: NameValues;
+    zoteroDescriptorTags: NameValues; zoteroDescriptorTagsCombined: NameValues;
   };
   attachment: Fields;
   reference: ReferenceFields;
@@ -100,7 +100,7 @@ export interface AnnotationContext {
 }
 
 export interface Catalog {
-  tagLibraries?: TagLibrary[];
+  zoteroDescriptorTagLibraries?: ZoteroDescriptorTagLibrary[];
   queryFields?: string[];
   queryFieldsByType?: Record<string, string[]>;
   queryFieldMappings?: Record<string, Record<string, string>>;
@@ -114,8 +114,8 @@ export interface Catalog {
   warnings: string[];
 }
 
-export interface TagColor { name: string; color: string; }
-export interface TagLibrary { library: NonNullable<ZoteroRecord['library']>; colors?: TagColor[]; }
+export interface ZoteroDescriptorTagColor { name: string; color: string; }
+export interface ZoteroDescriptorTagLibrary { library: NonNullable<ZoteroRecord['library']>; colors?: ZoteroDescriptorTagColor[]; }
 
 /** Reference rendering does not inherit values from an arbitrary selected annotation. */
 export interface ReferenceContext {
@@ -129,7 +129,7 @@ export interface ReferenceContext {
 }
 
 export interface ItemFields extends Record<string, unknown> {
-  key: string; version: number; tags: NameValues; tagsCombined: NameValues;
+  key: string; version: number; zoteroDescriptorTags: NameValues; zoteroDescriptorTagsCombined: NameValues;
 }
 
 /** A separate Zotero note item; annotation comments and attachment note fields are not Comment rows. */
@@ -179,7 +179,7 @@ export interface WorkbenchColumn extends WorkbenchField {
   wrap?: boolean;
 }
 
-export type FilterTarget = 'references' | 'comments' | 'annotations' | 'tags' | 'collections';
+export type FilterTarget = 'references' | 'comments' | 'annotations' | 'zoteroDescriptorTags' | 'collections';
 export interface FilterRule {
   field: string;
   predicate: 'contains' | 'not-contains' | 'equals' | 'not-equals' | 'starts-with' | 'ends-with' | 'is-empty' | 'is-not-empty' | 'is-any-of' | 'is-none-of';
@@ -199,7 +199,7 @@ export function isPathTemplate(kind: TemplateKind): kind is PathTemplateKind {
 }
 export type MissingImagePolicy = 'abort' | 'export';
 
-export interface TagViewExpression {
+export interface ZoteroDescriptorTagViewExpression {
   mode: 'template' | 'regex';
   template: string;
   pattern: string;
@@ -208,12 +208,12 @@ export interface TagViewExpression {
 }
 
 export interface Settings {
-  tagNotes: MetadataNoteSettings;
+  descriptorNotes: MetadataNoteSettings;
   collectionNotes: MetadataNoteSettings;
   noteRelationships: NoteRelationship[];
-  tagWorkbenchColumns: WorkbenchColumn[];
-  tagWorkbenchGrouping: TagViewExpression;
-  tagWorkbenchConflation: TagViewExpression;
+  zoteroDescriptorTagWorkbenchColumns: WorkbenchColumn[];
+  zoteroDescriptorTagWorkbenchGrouping: ZoteroDescriptorTagViewExpression;
+  zoteroDescriptorTagWorkbenchConflation: ZoteroDescriptorTagViewExpression;
   propertyErrorPolicy: PropertyErrorPolicy;
   renderMarkdown: boolean;
   maximumDefaultSidebarWidth: number;
@@ -221,7 +221,6 @@ export interface Settings {
   autoCreateCitationNote: boolean;
   referenceWorkbenchDefaultSortField: WorkbenchSortField;
   referenceWorkbenchDefaultSortDirection: WorkbenchSortDirection;
-  referenceWorkbenchColumnsVersion: number;
   referenceWorkbenchColumns: WorkbenchColumn[];
   referenceWorkbenchSearchFields: WorkbenchField[];
   referenceWorkbenchSearchColumns: boolean;
@@ -256,7 +255,6 @@ export interface Settings {
   annotationWorkbenchDefaultGroup: 'none' | 'reference';
   annotationWorkbenchDefaultSortField: WorkbenchSortField;
   annotationWorkbenchDefaultSortDirection: WorkbenchSortDirection;
-  annotationWorkbenchColumnsVersion: number;
   annotationWorkbenchColumns: WorkbenchColumn[];
   annotationWorkbenchSearchFields: WorkbenchField[];
   annotationWorkbenchSearchColumns: boolean;
@@ -290,7 +288,7 @@ export interface Settings {
   commentPreserveUnmanagedFields: boolean;
   autoCreateCommentNote: boolean;
   attachmentRenameFile: boolean;
-  tagEditorHideAssigned: boolean;
+  zoteroDescriptorTagEditorHideAssigned: boolean;
   annotationsBase: string;
   compilationsBase: string;
   citationNotesBase: string;
@@ -344,7 +342,7 @@ export interface LibraryChoice { value: string; name: string; }
 export interface QueryContent { item: ZoteroRecord; content?: string; indexState: 'indexed' | 'partial' | 'unindexed' | 'unavailable'; }
 
 export interface ZoteroSource {
-  loadTagLibraries?(): Promise<TagLibrary[]>;
+  loadZoteroDescriptorTagLibraries?(): Promise<ZoteroDescriptorTagLibrary[]>;
   queryContent?(items: ZoteroRecord[]): Promise<QueryContent[]>;
   readonly dataDirectory?: string;
   loadCatalog(): Promise<Catalog>;

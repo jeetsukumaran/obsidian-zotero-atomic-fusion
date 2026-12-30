@@ -82,7 +82,7 @@ export async function verifyWorkbenchSorting({ page, context, pluginID, vault, a
   await execute('open-annotations-workbench');
   await expectOrder(['ANNOT001', 'ANNOT002']);
   await page.setViewportSize({ width: 2400, height: 1000 });
-  await expect(workbench.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation tags', 'Reference tags', 'Created', 'Modified', 'Order']);
+  await expect(workbench.locator('.tabulator-col:visible .tabulator-col-title')).toHaveText(['Flag', 'Reference', 'Annotation', 'Annotation Zotero descriptor tags', 'Reference Zotero descriptor tags', 'Created', 'Modified', 'Order']);
   const initialWidth = await checkTimestamp('zotero-user-12345-ANNOT001', '2024-05-02T00:30:00+02:00');
   await workbench.evaluate(element => element.style.setProperty('--font-ui-small', '18px'));
   await refresh();

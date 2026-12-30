@@ -2,10 +2,10 @@ import { compileFilterRule } from './filters';
 import { validateProperty, validatePropertyUpdate } from './properties';
 import { isObject, type NotePropertyRule, type TargetFilters, type TemplateSource } from './types';
 
-export type MetadataNoteKind = 'tag' | 'collection';
+export type MetadataNoteKind = 'descriptor' | 'collection';
 
 export const METADATA_NOTE_FILTER_FIELDS: Record<MetadataNoteKind, Record<string, string>> = {
-  tag: { tag: 'Tag name' },
+  descriptor: { zoteroDescriptorTag: 'Zotero descriptor tag name' },
   collection: { name: 'Collection name', fullPathName: 'Full collection path', key: 'Collection key' },
 };
 
@@ -43,16 +43,16 @@ export interface MetadataNoteSettings {
   preserveUnmanagedFields: boolean;
 }
 
-/** Tag and Collection notes have independent ordinary note settings. */
+/** Descriptor and Collection notes have independent ordinary note settings. */
 export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNoteSettings {
-  const note = kind === 'tag' ? 'tagNote' : 'collectionNote';
+  const note = kind === 'descriptor' ? 'descriptorNote' : 'collectionNote';
   return {
     filters: { inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } },
-    baseDirectory: kind === 'tag' ? 'Sources/Tags' : 'Sources/Collections',
+    baseDirectory: kind === 'descriptor' ? 'Sources/Descriptors' : 'Sources/Collections',
     baseDirectoryExpression: defaultTextExpression(), filenameExpression: defaultTextExpression(), titleExpression: defaultTextExpression(),
-    filenameSource: 'inline', filenameTemplate: kind === 'tag' ? '{{ tag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}',
+    filenameSource: 'inline', filenameTemplate: kind === 'descriptor' ? '{{ zoteroDescriptorTag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}',
     filenameTemplatePath: '', filenameAutoSanitize: true,
-    titleSource: 'inline', titleTemplate: `{{ ${kind}.name }}`, titleTemplatePath: '',
+    titleSource: 'inline', titleTemplate: kind === 'descriptor' ? '{{ zoteroDescriptorTag.name }}' : '{{ collection.name }}', titleTemplatePath: '',
     bodySource: 'inline', bodyTemplate: `# {{ ${note}.title }}\n`, bodyTemplatePath: '',
     properties: [
       { name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' },
@@ -85,9 +85,9 @@ export function compileMetadataNoteFilters(filters: TargetFilters, kind: Metadat
     if (!isObject(set) || typeof set.enabled !== 'boolean' || !Array.isArray(set.rules)) throw new Error('Metadata note filter sets require an enabled switch and a list of rules.');
     return set.enabled ? set.rules.map(rule => {
       if (!isObject(rule) || typeof rule.field !== 'string' || !Object.hasOwn(METADATA_NOTE_FILTER_FIELDS[kind], rule.field)) {
-        throw new Error(`${kind === 'tag' ? 'Tag' : 'Collection'} note filters use ${Object.keys(METADATA_NOTE_FILTER_FIELDS[kind]).join(', ')} fields.`);
+        throw new Error(`${kind === 'descriptor' ? 'Descriptor' : 'Collection'} note filters use ${Object.keys(METADATA_NOTE_FILTER_FIELDS[kind]).join(', ')} fields.`);
       }
-      return { field: rule.field, match: compileFilterRule(rule, kind === 'tag' ? 'tags' : 'collections') };
+      return { field: rule.field, match: compileFilterRule(rule, kind === 'descriptor' ? 'zoteroDescriptorTags' : 'collections') };
     }) : [];
   };
   const inclusions = compile('inclusions'), exclusions = compile('exclusions');
@@ -106,7 +106,7 @@ export function validateMetadataNoteSettings(settings: MetadataNoteSettings, kin
   if (typeof settings.filenameAutoSanitize !== 'boolean' || typeof settings.preserveUnmanagedFields !== 'boolean') throw new Error('Metadata note switches must be true or false.');
   for (const field of Object.keys(METADATA_NOTE_EXPRESSION_FIELDS) as MetadataNoteExpressionField[]) {
     const expression = settings[`${field}Expression`];
-    const label = `${kind === 'tag' ? 'Tag' : 'Collection'} note ${METADATA_NOTE_EXPRESSION_FIELDS[field].toLowerCase()}`;
+    const label = `${kind === 'descriptor' ? 'Descriptor' : 'Collection'} note ${METADATA_NOTE_EXPRESSION_FIELDS[field].toLowerCase()}`;
     if (!isObject(expression) || !['template', 'regex'].includes(expression.mode)
       || typeof expression.pattern !== 'string' || typeof expression.replacement !== 'string' || typeof expression.flags !== 'string') {
       throw new Error(`${label}: choose a template or regular expression with text pattern, replacement, and flags.`);

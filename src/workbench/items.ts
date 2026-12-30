@@ -1,5 +1,6 @@
 import type { WorkbenchIndexes } from './indexes';
 import { setTimeout as delay } from 'node:timers/promises';
+import { withoutZoteroDescriptorTags } from '../record-zotero-descriptor-tags';
 import { localDateFields } from '../date-time';
 import { referenceOwners } from '../reference-records';
 import { isObject, libraryKey, stringValue, type AttachmentContext, type Catalog, type CommentContext, type Fields, type ItemContext, type ItemFields, type NoteLinkContext, type Settings } from '../types';
@@ -24,11 +25,11 @@ export function projectItemContexts(catalog: Catalog, settings: Settings, onlyID
     if (!['note', 'attachment'].includes(stringValue(record.data.itemType)) || record.data.linkMode === 'embedded_image') continue;
     const id = libraryKey(record.library, record.key), owner = owners.get(id), reference = references.get(owner ?? '');
     if (!reference || record.data.itemType === 'note' && owner === id) continue;
-    const tags = (Array.isArray(record.data.tags) ? record.data.tags.filter(isObject) : []) as Fields[];
-    const combined = [...tags, ...(reference.reference.tags?.raw ?? [])].filter((tag, index, all) => all.findIndex(other => other.tag === tag.tag) === index);
-    const names = (raw: Fields[]) => ({ raw, list: raw.map(tag => stringValue(tag.tag)), string: raw.map(tag => stringValue(tag.tag)).join(', ') });
-    const fields: ItemFields = { ...localDateFields(record.data), key: record.key, version: record.version,
-      tags: names(tags), tagsCombined: names(combined) };
+    const zoteroDescriptorTags = (Array.isArray(record.data.tags) ? record.data.tags.filter(isObject) : []) as Fields[];
+    const combined = [...zoteroDescriptorTags, ...(reference.reference.zoteroDescriptorTags?.raw ?? [])].filter((zoteroDescriptorTag, index, all) => all.findIndex(other => other.tag === zoteroDescriptorTag.tag) === index);
+    const names = (raw: Fields[]) => ({ raw, list: raw.map(zoteroDescriptorTag => stringValue(zoteroDescriptorTag.tag)), string: raw.map(zoteroDescriptorTag => stringValue(zoteroDescriptorTag.tag)).join(', ') });
+    const fields: ItemFields = { ...withoutZoteroDescriptorTags(localDateFields(record.data)), key: record.key, version: record.version,
+      zoteroDescriptorTags: names(zoteroDescriptorTags), zoteroDescriptorTagsCombined: names(combined) };
     const uriLibrary = reference.zt.libraryType === 'group' ? `groups/${reference.zt.libraryID}` : 'library';
     const zt = { ...reference.zt, stableID: id, itemKey: record.key, itemURI: `zotero://select/${uriLibrary}/items/${record.key}` };
     const common = { ...reference, zt };

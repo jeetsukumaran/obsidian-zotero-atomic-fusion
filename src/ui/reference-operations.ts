@@ -14,7 +14,7 @@ import { referenceIdentity } from '../reference-records';
 import { ObsidianStore } from '../obsidian-store';
 import { errorMessage, type ReferenceContext } from '../types';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import { ReferenceWriter, type TagOrDeleteWrite, type ReferenceTitleWrite, type WriteOutcome } from '../workbench/writes';
+import { ReferenceWriter, type ZoteroDescriptorTagOrDeleteWrite, type ReferenceTitleWrite, type WriteOutcome } from '../workbench/writes';
 import { writeProgress } from './write-progress';
 import type { WriteProgress } from '../workbench/write-client';
 import { editReferenceTitle } from './reference-title-dialog';
@@ -203,7 +203,7 @@ export class ReferenceOperations {
     });
   }
 
-  async review(operation: TagOrDeleteWrite, input: ReferenceContext[], snapshot: WorkbenchSnapshot, scope: string): Promise<void> {
+  async review(operation: ZoteroDescriptorTagOrDeleteWrite, input: ReferenceContext[], snapshot: WorkbenchSnapshot, scope: string): Promise<void> {
     const contexts = structuredClone(input); let refresh = false;
     try {
       await this.owner.session.run(async () => {
@@ -211,9 +211,9 @@ export class ReferenceOperations {
         const endpoint = snapshot.settings.endpoint;
         const activeWriter = this.writer(endpoint), deleting = operation.kind === 'delete';
         await reviewOperation(this.owner.app, {
-          title: deleting ? 'Delete references in Zotero' : 'Review Zotero reference tag changes', summary: `${contexts.length} ${contexts.length === 1 ? 'reference' : 'references'} · ${scope}`,
-          description: deleting ? 'Permanently delete these references and all their child notes, attachments, and annotations from Zotero. Managed attachment files are also removed. Items are not moved to the trash. Generated Obsidian notes are kept.' : 'Review reference tags before and after this change. Annotation tags are kept.',
-          confirmLabel: deleting ? 'Permanently delete' : 'Apply tag changes', destructive: deleting,
+          title: deleting ? 'Delete references in Zotero' : 'Review Zotero reference Zotero descriptor tag changes', summary: `${contexts.length} ${contexts.length === 1 ? 'reference' : 'references'} · ${scope}`,
+          description: deleting ? 'Permanently delete these references and all their child notes, attachments, and annotations from Zotero. Managed attachment files are also removed. Items are not moved to the trash. Generated Obsidian notes are kept.' : 'Review reference Zotero descriptor tags before and after this change. Annotation Zotero descriptor tags are kept.',
+          confirmLabel: deleting ? 'Permanently delete' : 'Apply Zotero descriptor tag changes', destructive: deleting,
           prepare: async (signal, progress) => referenceReview(await activeWriter.review(contexts, operation, signal,
             (done, total) => progress(`Reading references: ${done} of ${total}…`)), scope),
           apply: async (review, signal, progress) => {

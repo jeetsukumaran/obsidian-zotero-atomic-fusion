@@ -27,16 +27,20 @@ describe('entity template values', () => {
     expect(records).toEqual(before);
   });
 
-  it('unions tag names while retaining the first source record for each combined tag', () => {
+  it('unions Zotero descriptor tag names while retaining the first source record for each combined tag', () => {
     const { records, collections } = fixture();
     records[0]!.data.tags = [{ tag: 'one, two', type: 1 }, { tag: 'shared', type: 0 }];
     records[2]!.data.tags = [{ tag: 'shared', type: 1 }, { tag: 'assigned', type: 0 }];
     const context = buildCatalog(records, collections, defaultSettings()).annotations[0]!;
-    expect(context.reference.tags?.list).toEqual(['one, two', 'shared']);
-    expect(context.annotation.tags.string).toBe('shared, assigned');
-    expect(context.annotation.tagsCombined).toEqual({ raw: [
+    expect(context.reference.zoteroDescriptorTags?.list).toEqual(['one, two', 'shared']);
+    expect(context.annotation.zoteroDescriptorTags.string).toBe('shared, assigned');
+    expect(context.annotation.zoteroDescriptorTagsCombined).toEqual({ raw: [
       { tag: 'one, two', type: 1 }, { tag: 'shared', type: 0 }, { tag: 'assigned', type: 0 },
     ], string: 'one, two, shared, assigned', list: ['one, two', 'shared', 'assigned'] });
+    expect(context.reference).not.toHaveProperty('tags');
+    expect(context.annotation).not.toHaveProperty('tags');
+    expect(context.raw.reference!.data.tags).toEqual(records[0]!.data.tags);
+    expect(context.raw.annotation.data.tags).toEqual(records[2]!.data.tags);
     expect(context.reference.collectionNames).toEqual(['Island biogeography']);
   });
 

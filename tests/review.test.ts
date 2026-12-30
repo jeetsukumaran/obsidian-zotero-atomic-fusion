@@ -23,9 +23,9 @@ describe('readable operation reviews and results', () => {
   it('shows exact before/after tags, retaining unrelated and automatic tags', () => {
     const source = review();
     source.items[0]!.record.data.tags = [{ tag: 'theory', type: 1 }, { tag: 'keep' }];
-    source.operation = { kind: 'remove-tags', tags: ['theory'] };
+    source.operation = { kind: 'remove-zotero-descriptor-tags', zoteroDescriptorTags: ['theory'] };
     expect(annotationReview(source, 'flagged rows').rows[0]!.at(-1)).toEqual({ before: 'theory, keep', after: 'keep' });
-    source.operation = { kind: 'add-tags', tags: ['new', 'keep'] };
+    source.operation = { kind: 'add-zotero-descriptor-tags', zoteroDescriptorTags: ['new', 'keep'] };
     expect(annotationReview(source, 'flagged rows').rows[0]!.at(-1)).toEqual({ before: 'theory, keep', after: 'theory, keep, new' });
     expect(source.items[0]!.record.data.tags).toEqual([{ tag: 'theory', type: 1 }, { tag: 'keep' }]);
   });

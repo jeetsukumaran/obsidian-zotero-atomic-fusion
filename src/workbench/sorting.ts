@@ -23,7 +23,7 @@ export function normalizeWorkbenchSort(field: unknown, direction: unknown, colum
 
 /** Recognize unformatted native dates independently of the display column's name. */
 export function workbenchDateColumn(column: WorkbenchColumn, kind: WorkbenchViewKind): 'dateAdded' | 'dateModified' | undefined {
-  if (kind === 'tags') return undefined;
+  if (kind === 'zoteroDescriptorTags') return undefined;
   if (column.content && column.content !== 'text') return undefined;
   const match = /^\{\{\s*(annotation|reference|attachment|comment)\.(dateAdded|dateModified)\s*\}\}$/.exec(column.template.trim());
   return match?.[1] === WORKBENCH_ITEM_FIELDS[kind] ? match[2] as 'dateAdded' | 'dateModified' : undefined;

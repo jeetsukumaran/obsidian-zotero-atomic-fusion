@@ -5,7 +5,7 @@ import { isObject, libraryKey, stringValue, type Catalog, type ZoteroRecord } fr
 export const SEARCH_SYNTAX = { filters: 'Query filters', text: 'Text search' } as const;
 export type SearchSyntax = keyof typeof SEARCH_SYNTAX;
 export const SEARCH_TARGETS = { items: 'This item', references: 'References', annotations: 'Annotation text/comments', both: 'References or annotations', custom: 'Custom fields' } as const;
-export const REFERENCE_MODES = { titleCreatorYear: 'Title, creator, year', fields: 'All fields & tags', everything: 'Everything (Zotero full text)' } as const;
+export const REFERENCE_MODES = { titleCreatorYear: 'Title, creator, year', fields: 'All fields & Zotero descriptor tags', everything: 'Everything (Zotero full text)' } as const;
 export const SEARCH_ENGINES = { snapshot: 'Library snapshot', zotero: 'Running Zotero' } as const;
 export type SearchTarget = keyof typeof SEARCH_TARGETS;
 export type ReferenceMode = keyof typeof REFERENCE_MODES;
@@ -54,9 +54,9 @@ export function projectReferences(catalog: Catalog): SearchReference[] {
     for (const [key, value] of Object.entries(item.data)) {
       if (!excluded.has(key) && typeof value === 'string') reference.metadata[`${prefix} ${key}`] = value;
     }
-    if (Array.isArray(item.data.tags)) item.data.tags.forEach((tag, index) => {
-      if (!isObject(tag)) return;
-      reference.metadata[`${prefix} tag ${index + 1}`] = stringValue(tag.tag);
+    if (Array.isArray(item.data.tags)) item.data.tags.forEach((zoteroDescriptorTag, index) => {
+      if (!isObject(zoteroDescriptorTag)) return;
+      reference.metadata[`${prefix} Zotero descriptor tag ${index + 1}`] = stringValue(zoteroDescriptorTag.tag);
     });
   }
   return [...references.values()];

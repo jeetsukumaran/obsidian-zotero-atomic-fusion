@@ -14,23 +14,23 @@ describe('combined annotation tags', () => {
     records[2]!.data.tags = [{ tag: 'shared', type: 0 }, { tag: 'annotation-only', type: 0 }, { tag: 'annotation-only', type: 1 }];
     const before = structuredClone(records);
     const settings = defaultSettings();
-    settings.properties = [{ name: 'tags', template: '{{ annotation.tagsCombined.list }}', type: 'tags' }];
-    settings.annotationWorkbenchColumns = [{ name: 'Tags', template: '{{ annotation.tagsCombined.string }}' }];
+    settings.properties = [{ name: 'tags', template: '{{ annotation.zoteroDescriptorTagsCombined.list }}', type: 'tags' }];
+    settings.annotationWorkbenchColumns = [{ name: 'Tags', template: '{{ annotation.zoteroDescriptorTagsCombined.string }}' }];
     settings.annotationWorkbenchSearchReference = false;
     const catalog = buildCatalog(records, collections, settings);
     const context = catalog.annotations[0]!;
     const list = ['shared', 'reference-only', 'annotation-only'];
-    expect(context.annotation.tagsCombined).toEqual({
+    expect(context.annotation.zoteroDescriptorTagsCombined).toEqual({
       raw: [{ tag: 'shared', type: 1 }, { tag: 'reference-only', type: 0 }, { tag: 'annotation-only', type: 0 }],
       list, string: 'shared, reference-only, annotation-only',
     });
     const templates = new Templates(new MemoryVault());
-    expect(await templates.renderText('{{ annotation.tagsCombined.string }}', context)).toBe('shared, reference-only, annotation-only');
-    expect(JSON.parse(await templates.renderText('{{ annotation.tagsCombined.list | json }}', context))).toEqual(list);
-    expect(JSON.parse(await templates.renderText('{{ annotation.tagsCombined.raw | json }}', context))).toEqual(context.annotation.tagsCombined.raw);
+    expect(await templates.renderText('{{ annotation.zoteroDescriptorTagsCombined.string }}', context)).toBe('shared, reference-only, annotation-only');
+    expect(JSON.parse(await templates.renderText('{{ annotation.zoteroDescriptorTagsCombined.list | json }}', context))).toEqual(list);
+    expect(JSON.parse(await templates.renderText('{{ annotation.zoteroDescriptorTagsCombined.raw | json }}', context))).toEqual(context.annotation.zoteroDescriptorTagsCombined.raw);
     expect(await templates.properties(settings, context)).toEqual({ tags: list });
     const rows = await projectAnnotationCatalog(catalog, settings, templates);
-    expect(rows[0]!.fields['annotation.tagsCombined']).toBe('shared, reference-only, annotation-only');
+    expect(rows[0]!.fields['annotation.zoteroDescriptorTagsCombined']).toBe('shared, reference-only, annotation-only');
     expect(queryRows(rows, { target: 'custom', text: 'annotation-only', join: 'all', rules: [] })).toEqual([rows[0]!.id]);
     expect(records).toEqual(before);
   });
@@ -41,17 +41,17 @@ describe('combined annotation tags', () => {
     [[], ['annotation'], ['annotation']],
   ])('combines reference %j and annotation %j when a side is empty', (reference, annotation, expected) => {
     const { records, collections } = fixture();
-    records[0]!.data.tags = reference.map(tag => ({ tag }));
-    records[2]!.data.tags = annotation.map(tag => ({ tag }));
+    records[0]!.data.tags = reference.map(zoteroDescriptorTag => ({ tag: zoteroDescriptorTag }));
+    records[2]!.data.tags = annotation.map(zoteroDescriptorTag => ({ tag: zoteroDescriptorTag }));
     const context = buildCatalog(records, collections, defaultSettings()).annotations[0]!;
-    expect(context.annotation.tagsCombined.list).toEqual(expected);
+    expect(context.annotation.zoteroDescriptorTagsCombined.list).toEqual(expected);
   });
 
   it('uses annotation tags for standalone attachments', () => {
     const { records, collections } = fixture();
     delete records[1]!.data.parentItem;
     const context = buildCatalog(records, collections, defaultSettings()).annotations[0]!;
-    expect(context.annotation.tagsCombined).toEqual(context.annotation.tags);
+    expect(context.annotation.zoteroDescriptorTagsCombined).toEqual(context.annotation.zoteroDescriptorTags);
   });
 });
 
@@ -60,12 +60,12 @@ describe('LiquidJS variable glossary', () => {
     const fields = templateFields([]);
     expect(fields.find(field => field.name === 'reference.title')).toEqual({ name: 'reference.title', type: 'Text', description: 'Title of the top-level reference.' });
     for (const name of ['annotation.highlight', 'annotation.compiledText', 'reference.compiledTitleAbstractCollectionNames',
-      'annotation.tagsCombined', 'annotation.tagsCombined.raw', 'annotation.tagsCombined.string', 'annotation.tagsCombined.list',
+      'annotation.zoteroDescriptorTagsCombined', 'annotation.zoteroDescriptorTagsCombined.raw', 'annotation.zoteroDescriptorTagsCombined.string', 'annotation.zoteroDescriptorTagsCombined.list',
       'reference.date', 'reference.date.year', 'reference.authors', 'reference.citation.apaLong', 'reference.citation.apaShort', 'reference.citation.bibtex', 'citationNote.vaultNotePath', 'annotation.vaultNotePath', 'attachment.filename', 'zt.itemID', 'zt.blockID',
       'raw.annotation', 'raw.reference', 'collections', 'annotationsBase', 'assets', 'asset.path', 'document.title', 'document.count']) {
       expect(fields.find(field => field.name === name)?.description).toBeTruthy();
     }
-    expect(fields.find(field => field.name === 'annotation.tagsCombined.raw')?.description).toContain('tag records');
+    expect(fields.find(field => field.name === 'annotation.zoteroDescriptorTagsCombined.raw')?.description).toContain('tag records');
     expect(fields.every(field => field.description.length > 0)).toBe(true);
     expect(new Set(fields.map(field => field.name)).size).toBe(fields.length);
   });
@@ -85,17 +85,19 @@ describe('LiquidJS variable glossary', () => {
 });
 
 
-it('documents Tags workbench expressions without requiring any items', () => {
+it('documents Zotero descriptor tags workbench expressions without requiring any items', () => {
   const fields = new Map(templateFields([]).map(field => [field.name, field]));
-  expect(fields.get('tag.names')!.type).toBe('List');
-  expect(fields.get('tag.members')!.type).toBe('List');
-  expect(fields.get('tag.counts.attachments')!.type).toBe('Number');
-  expect(fields.get('tag.name')!.description).toContain('conflation');
+  expect(fields.get('zoteroDescriptorTag.names')!.type).toBe('List');
+  expect(fields.get('zoteroDescriptorTag.members')!.type).toBe('List');
+  expect(fields.get('zoteroDescriptorTag.counts.attachments')!.type).toBe('Number');
+  expect(fields.get('zoteroDescriptorTag.name')!.description).toContain('conflation');
+  expect(fields.get('attachment.zoteroDescriptorTags.list')!.type).toBe('List');
+  expect(fields.has('tag.name')).toBe(false);
 });
 
 it('documents metadata member context lists', () => {
   const fields = new Map(templateFields([]).map(field => [field.name, field]));
   for (const kind of ['references', 'annotations', 'comments', 'attachments']) expect(fields.get(`members.${kind}`)!.type).toBe('List');
-  expect(fields.get('members.references')!.description).toContain('directly tagged');
+  expect(fields.get('members.references')!.description).toContain('directly assigned Zotero descriptor tags');
   expect(fields.get('members.annotations')!.description).toContain('owned by contained References');
 });

@@ -37,13 +37,13 @@ describe('settings property previews', () => {
 
   it('renders names and typed values from the selected real record and follows selection changes without writing', async () => {
     const { data, previews, ctx } = setup(), preview = propertyPreview(ctx, 'annotation');
-    const property = { name: 'record-{{ zt.itemKey }}', type: 'list' as const, template: '{{ annotation.tags.list }}' };
+    const property = { name: 'record-{{ zt.itemKey }}', type: 'list' as const, template: '{{ annotation.zoteroDescriptorTags.list }}' };
     for (const context of data.catalog.annotations) {
       previews.select('annotation', context.zt.stableID);
       const rendered = await preview.render(property);
       expect(rendered.name).toBe(`record-${context.zt.itemKey}`);
-      expect(parse(rendered.value)).toEqual(context.annotation.tags.list);
-      expect(parse(rendered.document)).toEqual({ [rendered.name]: context.annotation.tags.list });
+      expect(parse(rendered.value)).toEqual(context.annotation.zoteroDescriptorTags.list);
+      expect(parse(rendered.document)).toEqual({ [rendered.name]: context.annotation.zoteroDescriptorTags.list });
     }
     expect(vault.writes).toBe(0); previews.dispose();
   });
@@ -58,9 +58,9 @@ describe('settings property previews', () => {
 
   it('uses the prepared metadata scope for property previews', async () => {
     const { ctx, previews } = setup();
-    const provide = vi.fn(async () => ({ tagNote: { title: 'Prepared title' } }));
-    const preview = propertyPreview(ctx, 'tag', provide);
-    expect(await preview.render({ name: 'title', type: 'text', template: '{{ tagNote.title }}' })).toEqual({
+    const provide = vi.fn(async () => ({ descriptorNote: { title: 'Prepared title' } }));
+    const preview = propertyPreview(ctx, 'descriptor', provide);
+    expect(await preview.render({ name: 'title', type: 'text', template: '{{ descriptorNote.title }}' })).toEqual({
       name: 'title', value: 'Prepared title', document: 'title: Prepared title',
     });
     expect(provide).toHaveBeenCalledOnce(); expect(vault.writes).toBe(0); previews.dispose();

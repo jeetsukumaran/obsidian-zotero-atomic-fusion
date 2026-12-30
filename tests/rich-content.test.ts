@@ -22,7 +22,7 @@ describe('Markdown content rendering', () => {
   it('renders prose, formatting, links, lists, tables and literal line breaks', () => {
     const render = new RichContentRenderer();
     const html = render.render('# Heading\n\n**Bold** and *italic* and ==marked==.\nSecond line.\n\n- One\n- Two\n\n| Key | Value |\n| --- | --- |\n| A | B |\n\n[Source](zotero://select/library/items/ABC)');
-    for (const tag of ['<h1>', '<strong>', '<em>', '<mark>', '<br>', '<ul>', '<table>']) expect(html).toContain(tag);
+    for (const zoteroDescriptorTag of ['<h1>', '<strong>', '<em>', '<mark>', '<br>', '<ul>', '<table>']) expect(html).toContain(zoteroDescriptorTag);
     expect(html).toContain('href="zotero://select/library/items/ABC"');
     expect(render.render('Unformatted text')).toBe('<p>Unformatted text</p>\n');
   });
@@ -98,7 +98,7 @@ describe('Markdown content rendering', () => {
       expect(isRichContentField(name)).toBe(true);
       expect(columnRendersMarkdown({ name: 'Custom', template: `{{ ${name} }}` }, true)).toBe(true);
     }
-    expect(columnRendersMarkdown({ name: 'Tags', content: 'list', template: '{{ annotation.tags.list }}' }, true)).toBe(false);
+    expect(columnRendersMarkdown({ name: 'Tags', content: 'list', template: '{{ annotation.zoteroDescriptorTags.list }}' }, true)).toBe(false);
     expect(columnRendersMarkdown({ name: 'Comment', template: '{{ annotation.comment }}', textFormat: 'plain' }, true)).toBe(false);
     expect(columnRendersMarkdown({ name: 'Custom', template: '**text**', textFormat: 'markdown' }, false)).toBe(false);
     expect(columnRendersMarkdown({ name: 'Custom', template: '**text**', textFormat: 'markdown' }, true)).toBe(true);

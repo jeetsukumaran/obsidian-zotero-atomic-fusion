@@ -14,7 +14,7 @@ import { RECORD_WORKBENCH_DEFINITIONS, workbenchSearchTargets, workbenchConfigur
 import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
 
-it('matches bare tag text and quoted tag phrases in all four workbenches', async () => {
+it('matches bare Zotero descriptor tag text and quoted tag phrases in all four workbenches', async () => {
   const { records, collections, settings } = itemFixture();
   for (const key of ['PARENT01', 'ANNOT001', 'COMMENT1', 'ATTACH01', 'SOLONOTE']) {
     records.find(item => item.key === key)!.data.tags = [{ tag: 'Concept > Population biology' }];
@@ -38,8 +38,8 @@ it('projects real Comment items and all ordinary attachments with stable library
   expect(attachments.map(item => item.zt.itemKey)).toEqual(['ATTACH01', 'ATTACH02', 'URLATT01', 'SOLOFILE']);
   expect(catalog.references.map(item => item.zt.referenceKey)).toEqual(['PARENT01', 'SOLONOTE', 'SOLOFILE']);
   expect(catalog.annotations).toHaveLength(2);
-  expect(comments[0]!.comment.tags.list).toEqual(['question']);
-  expect(comments[0]!.comment.tagsCombined.list).toEqual(['question', 'islands', 'evolution']);
+  expect(comments[0]!.comment.zoteroDescriptorTags.list).toEqual(['question']);
+  expect(comments[0]!.comment.zoteroDescriptorTagsCombined.list).toEqual(['question', 'islands', 'evolution']);
   const group = records.map(record => ({ ...record, library: { type: 'group' as const, id: 9 } }));
   const projected = projectItemContexts(buildCatalog([...records, ...group], collections, settings), settings);
   expect(new Set(projected.comments.map(item => item.zt.stableID)).size).toBe(4);

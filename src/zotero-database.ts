@@ -1,5 +1,5 @@
 import { scalarText } from './scalar-text';
-import { parseTagColors } from './tag-colors';
+import { parseZoteroDescriptorTagColors } from './zotero-descriptor-tag-colors';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -28,7 +28,7 @@ export interface DatabaseRecords {
   items: ZoteroRecord[];
   collections: ZoteroRecord[];
   libraries: LibraryChoice[];
-  tagLibraries: import('./types').TagLibrary[];
+  zoteroDescriptorTagLibraries: import('./types').ZoteroDescriptorTagLibrary[];
 }
 
 /** Match Zotero.Search._deletedItemsSQL: a trashed ancestor hides its descendants too. */
@@ -187,11 +187,11 @@ export function readDatabaseRecords(db: DatabaseSync, scope: string): DatabaseRe
     const collection = collections.get(number(row, 'collectionID'));
     if (item && collection && Array.isArray(item.data.collections)) item.data.collections.push(collection.key);
   }
-  const tagLibraries = [...libraries].map(([id, library]) => {
+  const zoteroDescriptorTagLibraries = [...libraries].map(([id, library]) => {
     const row = db.prepare("SELECT value FROM syncedSettings WHERE libraryID = ? AND setting = 'tagColors'").get(id);
-    return { library, colors: row ? parseTagColors(JSON.parse(String(row.value))) : [] };
+    return { library, colors: row ? parseZoteroDescriptorTagColors(JSON.parse(String(row.value))) : [] };
   });
-  return { items: [...items.values()], collections: [...collections.values()], libraries: choices, tagLibraries };
+  return { items: [...items.values()], collections: [...collections.values()], libraries: choices, zoteroDescriptorTagLibraries };
 }
 
 function within(base: string, suffix: string): string {
@@ -221,7 +221,7 @@ export class ZoteroDatabase implements ZoteroSource {
       progress('Preparing library snapshot…');
       await delay(0);
       const catalog = buildCatalog(records.items, records.collections, this.settings);
-      catalog.tagLibraries = records.tagLibraries;
+      catalog.zoteroDescriptorTagLibraries = records.zoteroDescriptorTagLibraries;
       catalog.queryFields = [...snapshot.database.prepare("SELECT fieldName AS name FROM fieldsCombined").all(), ...snapshot.database.prepare("SELECT creatorType AS name FROM creatorTypes").all()].map(row => String(row.name));
       const db = snapshot.database;
       catalog.queryFieldMappings = {}; catalog.queryFieldsByType = {};

@@ -1,43 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { previewTagReplacement, recordTagNames, replaceRecordTags, taggedItems, tagReplacementInput } from '../src/workbench/tag-replacement';
+import { previewZoteroDescriptorTagReplacement, recordZoteroDescriptorTagNames, replaceRecordZoteroDescriptorTags, taggedItems, zoteroDescriptorTagReplacementInput } from '../src/workbench/zotero-descriptor-tag-replacement';
 import { fixture } from './fixtures';
 
-describe('Zotero tag replacement', () => {
+describe('Zotero descriptor tag replacement', () => {
   it('supports full regex, named/numbered captures, lookarounds, flags, and replacement escapes', () => {
-    const preview = (pattern: string, replacement: string, flags = '') => previewTagReplacement(['Topic/one', 'Topic/two', 'untouched'], { pattern, replacement, flags });
+    const preview = (pattern: string, replacement: string, flags = '') => previewZoteroDescriptorTagReplacement(['Topic/one', 'Topic/two', 'untouched'], { pattern, replacement, flags });
     expect(preview('^Topic/(?<name>.*)$', 'Subject/$<name> ($1) $$')).toEqual([
       { before: 'Topic/one', after: 'Subject/one (one) $', matched: true },
       { before: 'Topic/two', after: 'Subject/two (two) $', matched: true },
       { before: 'untouched', after: 'untouched', matched: false },
     ]);
     expect(preview('(?<=topic/)one', '[$&]', 'i')[0]!.after).toBe('Topic/[one]');
-    expect(previewTagReplacement(['aba', 'aca'], { pattern: 'a', replacement: 'x', flags: 'g' }).map(row => row.after)).toEqual(['xbx', 'xcx']);
-    expect(previewTagReplacement(['aba', 'aca'], { pattern: 'a', replacement: 'x', flags: 'y' }).map(row => row.after)).toEqual(['xba', 'xca']);
-    expect(previewTagReplacement(['ÉCOLOGY'], { pattern: '\\p{L}+', replacement: 'ecology', flags: 'u' })[0]!.after).toBe('ecology');
+    expect(previewZoteroDescriptorTagReplacement(['aba', 'aca'], { pattern: 'a', replacement: 'x', flags: 'g' }).map(row => row.after)).toEqual(['xbx', 'xcx']);
+    expect(previewZoteroDescriptorTagReplacement(['aba', 'aca'], { pattern: 'a', replacement: 'x', flags: 'y' }).map(row => row.after)).toEqual(['xba', 'xca']);
+    expect(previewZoteroDescriptorTagReplacement(['ÉCOLOGY'], { pattern: '\\p{L}+', replacement: 'ecology', flags: 'u' })[0]!.after).toBe('ecology');
     expect(preview('Topic/', '')[0]!.after).toBe('one');
   });
 
   it('counts distinct names, leaves empty Find inert, and rejects invalid regex/flags and empty results', () => {
-    expect(previewTagReplacement(['keep', 'keep'], { pattern: '', replacement: 'x', flags: 'g' })).toEqual([{ before: 'keep', after: 'keep', matched: false }]);
-    expect(previewTagReplacement(['keep'], { pattern: '.', replacement: '$&', flags: 'g' })).toEqual([{ before: 'keep', after: 'keep', matched: true }]);
+    expect(previewZoteroDescriptorTagReplacement(['keep', 'keep'], { pattern: '', replacement: 'x', flags: 'g' })).toEqual([{ before: 'keep', after: 'keep', matched: false }]);
+    expect(previewZoteroDescriptorTagReplacement(['keep'], { pattern: '.', replacement: '$&', flags: 'g' })).toEqual([{ before: 'keep', after: 'keep', matched: true }]);
     for (const input of [{ pattern: '[' }, { flags: 'gg' }, { flags: 'q' }]) {
-      expect(() => previewTagReplacement([], { pattern: 'a', replacement: 'b', flags: '', ...input })).toThrow('Invalid regular expression or flags');
+      expect(() => previewZoteroDescriptorTagReplacement([], { pattern: 'a', replacement: 'b', flags: '', ...input })).toThrow('Invalid regular expression or flags');
     }
-    expect(() => previewTagReplacement(['erase'], { pattern: '.*', replacement: ' ', flags: '' })).toThrow('empty');
-    expect(previewTagReplacement(['old'], { pattern: 'old', replacement: ' e\u0301 ', flags: '' })[0]!.after).toBe('é');
+    expect(() => previewZoteroDescriptorTagReplacement(['erase'], { pattern: '.*', replacement: ' ', flags: '' })).toThrow('empty');
+    expect(previewZoteroDescriptorTagReplacement(['old'], { pattern: 'old', replacement: ' e\u0301 ', flags: '' })[0]!.after).toBe('é');
   });
 
   it('prefills an exact literal tag match and preserves replacement dollar signs', () => {
     const name = 'Topic/[a.b]+($1)\\path';
-    const input = tagReplacementInput(name);
-    const preview = previewTagReplacement([name, `${name} other`, 'Topic/axb'], input);
+    const input = zoteroDescriptorTagReplacementInput(name);
+    const preview = previewZoteroDescriptorTagReplacement([name, `${name} other`, 'Topic/axb'], input);
     expect(preview.every(row => row.before === row.after)).toBe(true);
     expect(preview.filter(row => row.matched)).toEqual([{ before: name, after: name, matched: true }]);
-    expect(previewTagReplacement([name, `${name} other`, 'Topic/axb'], { ...input, replacement: 'renamed' }).filter(row => row.before !== row.after)).toEqual([{ before: name, after: 'renamed', matched: true }]);
+    expect(previewZoteroDescriptorTagReplacement([name, `${name} other`, 'Topic/axb'], { ...input, replacement: 'renamed' }).filter(row => row.before !== row.after)).toEqual([{ before: name, after: 'renamed', matched: true }]);
   });
 
   it.each(['', 'g', 'y', 'gy'])('distinguishes matches from changes and resets regex state with flags "%s"', flags => {
-    expect(previewTagReplacement(['a', 'ab', 'ac', 'b'], { pattern: 'a.', replacement: 'ab', flags })).toEqual([
+    expect(previewZoteroDescriptorTagReplacement(['a', 'ab', 'ac', 'b'], { pattern: 'a.', replacement: 'ab', flags })).toEqual([
       { before: 'a', after: 'a', matched: false },
       { before: 'ab', after: 'ab', matched: true },
       { before: 'ac', after: 'ab', matched: true },
@@ -46,10 +46,10 @@ describe('Zotero tag replacement', () => {
   });
 
   it('counts zero-width matches and matches whose replacement normalizes to the original name', () => {
-    expect(previewTagReplacement(['keep'], { pattern: '^', replacement: '', flags: 'g' })).toEqual([
+    expect(previewZoteroDescriptorTagReplacement(['keep'], { pattern: '^', replacement: '', flags: 'g' })).toEqual([
       { before: 'keep', after: 'keep', matched: true },
     ]);
-    expect(previewTagReplacement(['é'], { pattern: '^é$', replacement: ' e\u0301 ', flags: '' })).toEqual([
+    expect(previewZoteroDescriptorTagReplacement(['é'], { pattern: '^é$', replacement: ' e\u0301 ', flags: '' })).toEqual([
       { before: 'é', after: 'é', matched: true },
     ]);
   });
@@ -58,7 +58,7 @@ describe('Zotero tag replacement', () => {
     const { records } = fixture(), record = records[0]!;
     record.data.tags = [{ tag: 'a', type: 1 }, { tag: 'b', type: 1 }, { tag: 'c' }, { tag: 'keep', type: 1 }];
     const before = structuredClone(record);
-    expect(replaceRecordTags(record, [{ before: 'a', after: 'b' }, { before: 'b', after: 'c' }])).toEqual([
+    expect(replaceRecordZoteroDescriptorTags(record, [{ before: 'a', after: 'b' }, { before: 'b', after: 'c' }])).toEqual([
       { tag: 'b', type: 1 }, { tag: 'c' }, { tag: 'keep', type: 1 },
     ]);
     expect(record).toEqual(before);
@@ -78,7 +78,7 @@ describe('Zotero tag replacement', () => {
     const items = taggedItems([...records, records[0]!], ['user-12345:']);
     expect(items.map(item => item.record.key)).toEqual(['PARENT01', 'ATTACH01', 'ANNOT001', 'ANNOT002', 'COMMENT1', 'SOLOPDF1', 'SOLONOTE']);
     expect(taggedItems(records, [])).toEqual([]);
-    const preview = previewTagReplacement(items.flatMap(item => recordTagNames(item.record)), { pattern: '^theory$', replacement: 'model', flags: '' });
+    const preview = previewZoteroDescriptorTagReplacement(items.flatMap(item => recordZoteroDescriptorTagNames(item.record)), { pattern: '^theory$', replacement: 'model', flags: '' });
     expect(preview.filter(row => row.before !== row.after)).toHaveLength(1);
   });
 });

@@ -12,7 +12,7 @@ import { renderAnnotationContent } from './annotation-content';
 import type { AnnotationImages } from './annotation-images';
 import { timestampColumnWidth } from './timestamp-column-width';
 import { columnHeading } from './column-heading';
-import { columnRendersTags, renderTagText } from './tag-text';
+import { columnRendersZoteroDescriptorTags, renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 
 export function flagColumn(flagged: (id: string) => boolean, toggle: (id: string) => void): ColumnDefinition {
   return { title: 'Flag', field: 'flagged', width: 56, headerSort: false, frozen: true,
@@ -47,7 +47,7 @@ export function workbenchColumns({ configured, kind, grid, renderMarkdown, rende
   };
   return configured.map((field, index): ColumnDefinition => {
     const markdown = columnRendersMarkdown(field, renderMarkdown);
-    const tags = columnRendersTags(field);
+    const zoteroDescriptorTags = columnRendersZoteroDescriptorTags(field);
     const preference = COLUMN_WIDTH_PREFERENCES[field.widthPreference ?? 'default'].width;
     const width = preference === 'timestamp' ? shortWidth : preference;
     const definition: ColumnDefinition = { title: escapeHTML(field.name), field: `c${index}`, minWidth: 40, width,
@@ -70,7 +70,7 @@ export function workbenchColumns({ configured, kind, grid, renderMarkdown, rende
         if (!values.length) return '';
         const list = createEl('ul');
         for (const value of values) { const item = createEl('li');
-          if (tags) renderTagText(item, value);
+          if (zoteroDescriptorTags) renderZoteroDescriptorTagText(item, value);
           else if (markdown) item.append(contentElement(value, true)); else item.textContent = value;
           list.appendChild(item); }
         return list;
@@ -94,9 +94,9 @@ export function workbenchColumns({ configured, kind, grid, renderMarkdown, rende
         }
         return images!()!.render(context, field.imageSize ?? DEFAULT_IMAGE_SIZE);
       } };
-    if (tags) return { ...definition, cssClass: field.wrap ? 'zaf-cell-wrap' : '', variableHeight: field.wrap === true, sorter: 'string', tooltip: false,
+    if (zoteroDescriptorTags) return { ...definition, cssClass: field.wrap ? 'zaf-cell-wrap' : '', variableHeight: field.wrap === true, sorter: 'string', tooltip: false,
       formatter: cell => {
-        const element = createSpan(); renderTagText(element, cell.getValue() as string);
+        const element = createSpan(); renderZoteroDescriptorTagText(element, cell.getValue() as string);
         if (field.wrap) element.classList.add('zaf-cell-pre-wrap');
         return element;
       } };

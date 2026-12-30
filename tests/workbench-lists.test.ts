@@ -16,11 +16,11 @@ describe.each(['annotations', 'references'] as const)('%s workbench list columns
 
   it('preserves item boundaries, duplicates, empty items, and markup through projection and the search worker', async () => {
     const settings = defaultSettings();
-    settings[columnsKey] = [{ name: 'Items', content: 'list', template: `{{ ${scope}.tags.list }}` }];
+    settings[columnsKey] = [{ name: 'Items', content: 'list', template: `{{ ${scope}.zoteroDescriptorTags.list }}` }];
     settings[searchKey] = false;
     const { records, collections } = fixture();
     const items = ['one, two', 'two words', 'two words', '', '<b>literal</b>', 'line\nbreak'];
-    records[kind === 'annotations' ? 2 : 0]!.data.tags = items.map(tag => ({ tag }));
+    records[kind === 'annotations' ? 2 : 0]!.data.tags = items.map(zoteroDescriptorTag => ({ tag: zoteroDescriptorTag }));
     const rows = await project(buildCatalog(records, collections, settings), settings, new Templates(new MemoryVault()));
     expect(rows[0]!.columns).toEqual([items]);
     expect(rows[0]!.fields['column.Items']).toBe(items.join('\n'));
@@ -37,23 +37,23 @@ describe.each(['annotations', 'references'] as const)('%s workbench list columns
   it('supports conditions and defaults, empty lists, scalar values and one literal item per line', async () => {
     const settings = defaultSettings();
     settings[columnsKey] = [
-      { name: 'Assigned', content: 'list', template: `{% assign items = ${scope}.tags.list %}{% if items %} {{ items }} {% endif %}` },
-      { name: 'Fallback', content: 'list', template: `{{ absent | default: ${scope}.tags.list }}` },
+      { name: 'Assigned', content: 'list', template: `{% assign items = ${scope}.zoteroDescriptorTags.list %}{% if items %} {{ items }} {% endif %}` },
+      { name: 'Fallback', content: 'list', template: `{{ absent | default: ${scope}.zoteroDescriptorTags.list }}` },
       { name: 'Empty', content: 'list', template: '{{ absent }}' },
       { name: 'Literal', content: 'list', template: '00123\n\ntrue\none, two' },
       { name: 'Scalar', content: 'list', template: '{{ false }}' },
       { name: 'Empty array', content: 'list', template: '{{ reference.collectionNames | where: "absent" }}' },
-      { name: 'Text', template: `{{ ${scope}.tags.list }}` },
+      { name: 'Text', template: `{{ ${scope}.zoteroDescriptorTags.list }}` },
     ];
     const { catalog } = fixture(settings);
     const rows = await project(catalog, settings, new Templates(new MemoryVault()));
-    const tags = kind === 'annotations' ? ['theory'] : ['islands', 'evolution'];
-    expect(rows[0]!.columns).toEqual([tags, tags, [], ['00123', 'true', 'one, two'], ['false'], [], tags.join('')]);
+    const zoteroDescriptorTags = kind === 'annotations' ? ['theory'] : ['islands', 'evolution'];
+    expect(rows[0]!.columns).toEqual([zoteroDescriptorTags, zoteroDescriptorTags, [], ['00123', 'true', 'one, two'], ['false'], [], zoteroDescriptorTags.join('')]);
   });
 
   it('rejects nested records with a column-specific error', async () => {
     const settings = defaultSettings();
-    settings[columnsKey] = [{ name: 'Raw tags', content: 'list', template: `{{ ${scope}.tags.raw }}` }];
+    settings[columnsKey] = [{ name: 'Raw tags', content: 'list', template: `{{ ${scope}.zoteroDescriptorTags.raw }}` }];
     await expect(project(fixture(settings).catalog, settings, new Templates(new MemoryVault())))
       .rejects.toThrow('Column “Raw tags”: List items must be');
   });
@@ -61,12 +61,12 @@ describe.each(['annotations', 'references'] as const)('%s workbench list columns
   it('uses separate lists for the built-in tag columns', async () => {
     const settings = defaultSettings();
     const rows = await project(fixture(settings).catalog, settings, new Templates(new MemoryVault()));
-    const referenceIndex = settings[columnsKey].findIndex(field => field.name === (kind === 'annotations' ? 'Reference tags' : 'Tags'));
-    expect(settings[columnsKey][referenceIndex]).toMatchObject({ content: 'list', template: '{{ reference.tags.list }}' });
+    const referenceIndex = settings[columnsKey].findIndex(field => field.name === (kind === 'annotations' ? 'Reference Zotero descriptor tags' : 'Zotero descriptor tags'));
+    expect(settings[columnsKey][referenceIndex]).toMatchObject({ content: 'list', template: '{{ reference.zoteroDescriptorTags.list }}' });
     expect(rows[0]!.columns[referenceIndex]).toEqual(['islands', 'evolution']);
     if (kind === 'annotations') {
-      const annotationIndex = settings.annotationWorkbenchColumns.findIndex(field => field.name === 'Annotation tags');
-      expect(settings.annotationWorkbenchColumns[annotationIndex]).toMatchObject({ content: 'list', template: '{{ annotation.tags.list }}' });
+      const annotationIndex = settings.annotationWorkbenchColumns.findIndex(field => field.name === 'Annotation Zotero descriptor tags');
+      expect(settings.annotationWorkbenchColumns[annotationIndex]).toMatchObject({ content: 'list', template: '{{ annotation.zoteroDescriptorTags.list }}' });
       expect(rows[0]!.columns[annotationIndex]).toEqual(['theory']);
       expect(rows[1]!.columns[annotationIndex]).toEqual([]);
     }
@@ -74,22 +74,6 @@ describe.each(['annotations', 'references'] as const)('%s workbench list columns
 });
 
 describe('list column settings', () => {
-  it('migrates built-in tag columns once, retaining presentation, custom templates, and subsequent text choices', () => {
-    const annotations = { name: 'Keywords', template: '{{ annotation.tagsCombined.string }}', wrap: true, widthPreference: 'long' as const };
-    const references = { name: 'Tags', template: '{{ reference.tags.string }}', wrap: true, widthPreference: 'short' as const };
-    const custom = { name: 'My tags', template: '{{ annotation.tagsCombined.string }}', wrap: false, widthPreference: 'default' as const };
-    const saved = { annotationWorkbenchColumnsVersion: 3, annotationWorkbenchColumns: [annotations, custom], referenceWorkbenchColumns: [references, custom] };
-    const before = structuredClone(saved);
-    const loaded = loadSettings(saved);
-    expect(saved).toEqual(before);
-    expect(loaded.annotationWorkbenchColumns).toEqual([{ ...annotations, content: 'list', template: '{{ annotation.tagsCombined.list }}' }, custom]);
-    expect(loaded.referenceWorkbenchColumns).toEqual([{ ...references, name: 'Tags', content: 'list', template: '{{ reference.tags.list }}' }, custom]);
-    expect(loadSettings(loaded)).toEqual(loaded);
-    loaded.annotationWorkbenchColumns = [annotations]; loaded.referenceWorkbenchColumns = [references];
-    expect(loadSettings(loaded).annotationWorkbenchColumns).toEqual([annotations]);
-    expect(loadSettings(loaded).referenceWorkbenchColumns).toEqual([references]);
-  });
-
   it('retains saved list columns independently of their names and templates, including reordered and empty layouts', () => {
     const columns = [{ name: 'Authors', content: 'list' as const, template: '{{ reference.authors.list }}', widthPreference: 'long' as const, wrap: true },
       { name: 'Text', content: 'text' as const, template: 'literal', widthPreference: 'short' as const, wrap: false }];
@@ -99,29 +83,4 @@ describe('list column settings', () => {
     expect(loadSettings({ annotationWorkbenchColumns: [], referenceWorkbenchColumns: [] })).toMatchObject({ annotationWorkbenchColumns: [], referenceWorkbenchColumns: [] });
   });
 
-  it('renames the built-in reference Keywords column once, retaining its position, presentation, and default sort', () => {
-    const tags = { name: 'Keywords', template: '{{ reference.tags.list }}', content: 'list' as const, wrap: true, widthPreference: 'long' as const };
-    const title = { name: 'Title', template: '{{ reference.title }}', wrap: false, widthPreference: 'short' as const };
-    const saved = { referenceWorkbenchColumnsVersion: 2, referenceWorkbenchColumns: [tags, title],
-      referenceWorkbenchDefaultSortField: 'column.Keywords' as const, referenceWorkbenchDefaultSortDirection: 'asc' as const };
-    const before = structuredClone(saved);
-    const loaded = loadSettings(saved);
-    expect(saved).toEqual(before);
-    expect(loaded.referenceWorkbenchColumns).toEqual([{ ...tags, name: 'Tags' }, title]);
-    expect(loaded.referenceWorkbenchDefaultSortField).toBe('column.Tags');
-    expect(loaded.referenceWorkbenchDefaultSortDirection).toBe('asc');
-    expect(loadSettings(loaded)).toEqual(loaded);
-    loaded.referenceWorkbenchColumns = [tags, title];
-    loaded.referenceWorkbenchDefaultSortField = 'column.Keywords';
-    expect(loadSettings(loaded)).toEqual(loaded);
-  });
-
-  it('preserves custom reference tag names, templates, and layouts that already contain Keywords', () => {
-    const tags = { name: 'Tags', template: '{{ reference.tags.list }}', content: 'list' as const, wrap: false, widthPreference: 'default' as const };
-    for (const columns of [[{ ...tags, name: 'Topics' }], [{ ...tags, template: '{{ reference.tags.list | reverse }}' }],
-      [tags, { ...tags, name: 'Keywords', template: 'custom' }], []]) {
-      const loaded = loadSettings({ referenceWorkbenchColumnsVersion: 1, referenceWorkbenchColumns: columns });
-      expect(loaded.referenceWorkbenchColumns).toEqual(columns);
-    }
-  });
 });

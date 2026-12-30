@@ -1,12 +1,12 @@
 import { isObject, libraryKey } from '../types';
 import { parseRecord } from '../zotero';
-import { recordTagNames, type TaggedItem } from './tag-replacement';
+import { recordZoteroDescriptorTagNames, type ZoteroDescriptorTaggedItem } from './zotero-descriptor-tag-replacement';
 import { responseHeader, ZoteroWriteClient, type WriteProgress } from './write-client';
 
-type Library = TaggedItem['zt'];
+type Library = ZoteroDescriptorTaggedItem['zt'];
 const READ_BATCH_SIZE = 50;
 
-/** Editor opening reads current selected records and tag names, never every library item. */
+/** Editor opening reads current selected records and Zotero descriptor tag names, never every library item. */
 export class RecordEditorData {
   constructor(private readonly client: ZoteroWriteClient) {}
 
@@ -14,7 +14,7 @@ export class RecordEditorData {
     return `${this.client.origin}/api/${library.libraryType === 'group' ? 'groups' : 'users'}/${library.libraryID}`;
   }
 
-  private libraries(items: TaggedItem[]): Library[] {
+  private libraries(items: ZoteroDescriptorTaggedItem[]): Library[] {
     return [...new Map(items.map(item => [this.prefix(item.zt), item.zt])).values()];
   }
 
@@ -24,9 +24,9 @@ export class RecordEditorData {
     if (response.status !== 200) throw new Error(`Cannot connect to Zotero (HTTP ${response.status}).`);
   }
 
-  private async records(library: Library, keys: string[], signal: AbortSignal, progress: WriteProgress, version?: string): Promise<TaggedItem[]> {
+  private async records(library: Library, keys: string[], signal: AbortSignal, progress: WriteProgress, version?: string): Promise<ZoteroDescriptorTaggedItem[]> {
     if (keys.some(key => !/^[A-Z0-9]{8}$/.test(key))) throw new Error('Invalid Zotero item key.');
-    const items: TaggedItem[] = [];
+    const items: ZoteroDescriptorTaggedItem[] = [];
     for (let start = 0; start < keys.length; start += READ_BATCH_SIZE) {
       progress(`Loading items: ${start} of ${keys.length}…`);
       const batch = keys.slice(start, start + READ_BATCH_SIZE);
@@ -54,10 +54,10 @@ export class RecordEditorData {
     return items;
   }
 
-  async open(targets: TaggedItem[], includeTags: boolean, signal: AbortSignal, progress: WriteProgress): Promise<{ selected: TaggedItem[]; names: string[] }> {
+  async open(targets: ZoteroDescriptorTaggedItem[], includeZoteroDescriptorTags: boolean, signal: AbortSignal, progress: WriteProgress): Promise<{ selected: ZoteroDescriptorTaggedItem[]; names: string[] }> {
     return this.client.exclusive(async () => {
       await this.connect(signal, progress);
-      const selected: TaggedItem[] = [], names = new Set<string>();
+      const selected: ZoteroDescriptorTaggedItem[] = [], names = new Set<string>();
       for (const library of this.libraries(targets)) {
         const expected = targets.filter(item => this.prefix(item.zt) === this.prefix(library));
         const captured = await this.records(library, [...new Set(expected.map(item => item.record.key))], signal, progress);
@@ -69,17 +69,17 @@ export class RecordEditorData {
           }
           selected.push(item);
         }
-        if (includeTags) {
-          progress('Loading tag names…');
+        if (includeZoteroDescriptorTags) {
+          progress('Loading Zotero descriptor tag names…');
           const response = await this.client.read(`${this.prefix(library)}/tags?format=json`, signal, progress);
-          if (response.status !== 200) throw new Error(`Cannot load Zotero tags (HTTP ${response.status}).`);
-          const tags: unknown = JSON.parse(response.text);
-          if (!Array.isArray(tags) || tags.some(tag => !isObject(tag) || typeof tag.tag !== 'string')) throw new Error('Zotero returned an invalid tag list.');
+          if (response.status !== 200) throw new Error(`Cannot load Zotero descriptor tags (HTTP ${response.status}).`);
+          const zoteroDescriptorTags: unknown = JSON.parse(response.text);
+          if (!Array.isArray(zoteroDescriptorTags) || zoteroDescriptorTags.some(zoteroDescriptorTag => !isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string')) throw new Error('Zotero returned an invalid Zotero descriptor tag list.');
           const total = responseHeader(response, 'Total-Results');
-          if (total && Number(total) !== tags.length) throw new Error('Zotero returned an incomplete tag list.');
-          for (const tag of tags as unknown[]) {
-            if (!isObject(tag) || typeof tag.tag !== 'string') throw new Error('Zotero returned an invalid tag list.');
-            names.add(tag.tag);
+          if (total && Number(total) !== zoteroDescriptorTags.length) throw new Error('Zotero returned an incomplete Zotero descriptor tag list.');
+          for (const zoteroDescriptorTag of zoteroDescriptorTags as unknown[]) {
+            if (!isObject(zoteroDescriptorTag) || typeof zoteroDescriptorTag.tag !== 'string') throw new Error('Zotero returned an invalid Zotero descriptor tag list.');
+            names.add(zoteroDescriptorTag.tag);
           }
         }
       }
@@ -88,13 +88,13 @@ export class RecordEditorData {
     });
   }
 
-  /** Load only this tag's native records when a counted rename/delete scope is requested. */
-  async tagItems(selected: TaggedItem[], name: string, signal: AbortSignal, progress: WriteProgress): Promise<TaggedItem[]> {
+  /** Load only this Zotero descriptor tag’s native records when a counted rename/delete scope is requested. */
+  async zoteroDescriptorTagItems(selected: ZoteroDescriptorTaggedItem[], name: string, signal: AbortSignal, progress: WriteProgress): Promise<ZoteroDescriptorTaggedItem[]> {
     return this.client.exclusive(async () => {
       await this.connect(signal, progress);
-      const items: TaggedItem[] = [];
+      const items: ZoteroDescriptorTaggedItem[] = [];
       for (const library of this.libraries(selected)) {
-        progress('Finding items with this tag…');
+        progress('Finding items with this Zotero descriptor tag…');
         const query = new URLSearchParams({ format: 'keys' });
         // The API treats || as OR and cannot escape it; exact-match those rare names after reading.
         if (!name.includes('||') && !name.startsWith('\\-')) query.set('tag', name.startsWith('-') ? `\\${name}` : name);
@@ -104,7 +104,7 @@ export class RecordEditorData {
         const total = responseHeader(response, 'Total-Results');
         if (new Set(keys).size !== keys.length || total && Number(total) !== keys.length) throw new Error('Zotero returned an incomplete item list.');
         const found = await this.records(library, keys, signal, progress, responseHeader(response, 'Last-Modified-Version'));
-        items.push(...found.filter(item => item.record.data.linkMode !== 'embedded_image' && recordTagNames(item.record).includes(name)));
+        items.push(...found.filter(item => item.record.data.linkMode !== 'embedded_image' && recordZoteroDescriptorTagNames(item.record).includes(name)));
       }
       return items;
     });

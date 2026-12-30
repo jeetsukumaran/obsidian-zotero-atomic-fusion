@@ -15,7 +15,7 @@ export function previewNoteRoot(settings: Settings, kind: NoteKind, previews: No
   if (kind === 'citation') return { kind, context: required(example.reference, 'Reference') };
   if (kind === 'annotation') return { kind, context: required(example.annotation, 'annotation') };
   if (kind === 'comment') return { kind, context: required(example.comment, 'child note') };
-  if (kind === 'tag' || kind === 'collection') return { kind, id: required(previews.metadataNode(kind), kind).id };
+  if (kind === 'descriptor' || kind === 'collection') return { kind, id: required(previews.metadataNode(kind), kind).id };
   const context = compilationDestination === 'comment' ? required(example.comment, 'child note') : required(example.annotation, 'annotation');
   const title = `Compilation — ${stringValue(context.reference.title) || context.zt.referenceKey}`;
   return { kind, path: resolveVaultPath(title, settings.compilationsBase, 'md', settings.maxFilenameLength, true), title, contexts: [context], body: '' };

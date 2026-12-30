@@ -23,7 +23,7 @@ describe('Liquid and paths', () => {
 
   it.each(['heading', 'filename', 'assetPath', 'body'] as const)('supports full Liquid tags, filters, includes, and layouts in a %s template file', async kind => {
     const vault = new MemoryVault();
-    vault.files.set('templates/body.md', '{% layout "templates/layout" %}{% block content %}{% for tag in reference.tags.list %}{{ tag | upcase }} {% endfor %}{% include "templates/partial" %}{% endblock %}');
+    vault.files.set('templates/body.md', '{% layout "templates/layout" %}{% block content %}{% for tag in reference.zoteroDescriptorTags.list %}{{ tag | upcase }} {% endfor %}{% include "templates/partial" %}{% endblock %}');
     vault.files.set('templates/partial.md', '{{ reference.title }}');
     vault.files.set('templates/layout.md', 'BEFORE {% block content %}{% endblock %} AFTER');
     const settings = defaultSettings(); settings[`${kind}Source`] = 'file'; settings[`${kind}TemplatePath`] = '/templates/{{ "body" }}.md';
@@ -62,8 +62,8 @@ describe('Liquid and paths', () => {
     const settings = defaultSettings();
     const context = fixture().catalog.annotations[0]!;
     settings.properties.push({ name: 'identity', template: '{{ zt.stableID }}', type: 'text' });
-    settings.properties.push({ name: 'native-tags', template: '{{ annotation.tags.raw | json }}', type: 'text' });
-    settings.properties.push({ name: 'tag-list', template: '{{ annotation.tags.list }}', type: 'list' });
+    settings.properties.push({ name: 'native-tags', template: '{{ annotation.zoteroDescriptorTags.raw | json }}', type: 'text' });
+    settings.properties.push({ name: 'tag-list', template: '{{ annotation.zoteroDescriptorTags.list }}', type: 'list' });
     const properties = await new Templates(new MemoryVault()).properties(settings, context);
     expect(properties['native-tags']).toBe('[{"tag":"theory"}]');
     expect(properties['tag-list']).toEqual(['theory']);

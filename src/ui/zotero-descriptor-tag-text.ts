@@ -2,19 +2,19 @@ import type { WorkbenchColumn } from '../types';
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
-/** Recognize tag values independently of configurable column headings. */
-export function isTagField(name: string): boolean {
-  return /^(?:(?:reference|annotation|attachment|comment)\.tags(?:Combined)?\.(?:list|string)|tag\.(?:name|names))$/.test(name);
+/** Recognize Zotero descriptor tag values independently of configurable column headings. */
+export function isZoteroDescriptorTagField(name: string): boolean {
+  return /^(?:(?:reference|annotation|attachment|comment)\.zoteroDescriptorTags(?:Combined)?\.(?:list|string)|zoteroDescriptorTag\.(?:name|names))$/.test(name);
 }
 
-export function columnRendersTags(field: WorkbenchColumn): boolean {
+export function columnRendersZoteroDescriptorTags(field: WorkbenchColumn): boolean {
   if (field.textFormat === 'markdown') return false;
   const value = /^\s*{{-?\s*([\w.]+)\s*(?:\|[^{}]*)?-?}}\s*$/.exec(field.template);
-  return !!value && isTagField(value[1]!);
+  return !!value && isZoteroDescriptorTagField(value[1]!);
 }
 
-/** Preserve literal text and graphemes; colors never change tag identity. */
-export function renderTagText(container: HTMLElement, text: string): void {
+/** Preserve literal text and graphemes; colors never change Zotero descriptor tag identity. */
+export function renderZoteroDescriptorTagText(container: HTMLElement, text: string): void {
   const fragment = container.ownerDocument.adoptNode(createFragment());
   let previous = '', run: HTMLElement | undefined;
   for (const { segment } of graphemes.segment(text)) {
@@ -24,10 +24,10 @@ export function renderTagText(container: HTMLElement, text: string): void {
     else if (run && previous === kind) run.append(segment);
     else {
       run = fragment.createSpan();
-      run.className = `zaf-tag-${kind}`; run.textContent = segment; fragment.append(run);
+      run.className = `zaf-zotero-descriptor-tag-${kind}`; run.textContent = segment; fragment.append(run);
     }
     previous = kind;
   }
-  container.classList.add('zaf-tag-text');
+  container.classList.add('zaf-zotero-descriptor-tag-text');
   container.replaceChildren(fragment);
 }

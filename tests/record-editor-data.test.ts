@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RecordEditorData } from '../src/workbench/record-editor-data';
-import { editableItems, TagEditorDraft } from '../src/workbench/record-editing';
+import { editableItems, ZoteroDescriptorTagEditorDraft } from '../src/workbench/record-editing';
 import { ZoteroWriteClient, WriteCancelled } from '../src/workbench/write-client';
 import { RecordWriter } from '../src/workbench/writes';
 import { itemFixture } from './item-fixtures';
@@ -10,7 +10,7 @@ const signal = () => new AbortController().signal;
 const progress = () => {};
 
 describe('record editor loading', () => {
-  it('loads only selected native items and tag names, independent of library size', async () => {
+  it('loads only selected native items and Zotero descriptor tag names, independent of library size', async () => {
     const input = itemFixture();
     for (let i = 0; i < 5000; i++) input.records.push({ ...structuredClone(input.records[0]!), key: `X${String(i).padStart(7, '0')}` });
     const api = writeAPI(input.records), reader = new RecordEditorData(api.client);
@@ -49,9 +49,9 @@ describe('record editor loading', () => {
     for (const record of input.records) record.data.tags = [{ tag: '-shared' }];
     const api = writeAPI(input.records), reader = new RecordEditorData(api.client);
     const { selected, names } = await reader.open(editableItems([input.comments[0]!]), true, signal(), progress);
-    const draft = new TagEditorDraft([...selected], selected.map(item => item.zt.stableID), names);
+    const draft = new ZoteroDescriptorTagEditorDraft([...selected], selected.map(item => item.zt.stableID), names);
     draft.unassign('-shared'); draft.assign('new');
-    draft.include(await reader.tagItems(selected, '-shared', signal(), progress));
+    draft.include(await reader.zoteroDescriptorTagItems(selected, '-shared', signal(), progress));
     expect(draft.assignedCount('-shared')).toBe(0);
     expect(draft.assignedCount('new')).toBe(1);
     const editableCount = input.records.filter(record => record.data.linkMode !== 'embedded_image').length;

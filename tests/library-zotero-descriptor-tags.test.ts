@@ -1,18 +1,18 @@
 import * as batches from '../src/workbench/write-batches';
 import { describe, expect, it, vi } from 'vitest';
-import type { TagColor, ZoteroRecord } from '../src/types';
-import { parseTagColors } from '../src/tag-colors';
-import { changedLibraryColors, resolvedTagColors, libraryTagPlan, LibraryTagWriter, type LibraryTagChange } from '../src/workbench/library-tags';
+import type { ZoteroDescriptorTagColor, ZoteroRecord } from '../src/types';
+import { parseZoteroDescriptorTagColors } from '../src/zotero-descriptor-tag-colors';
+import { changedLibraryColors, resolvedZoteroDescriptorTagColors, libraryZoteroDescriptorTagPlan, LibraryZoteroDescriptorTagWriter, type LibraryZoteroDescriptorTagChange } from '../src/workbench/library-zotero-descriptor-tags';
 import { ZoteroWriteClient } from '../src/workbench/write-client';
 import type { HttpRequest } from '../src/zotero';
 
 const library = { type: 'user' as const, id: 1 };
-const change = (name = 'old', next = 'new'): LibraryTagChange => ({ tag: { name, library }, kind: 'rename', name: next });
+const change = (name = 'old', next = 'new'): LibraryZoteroDescriptorTagChange => ({ zoteroDescriptorTag: { name, library }, kind: 'rename', name: next });
 function api(count = 1, interval = 0) {
   const records: ZoteroRecord[] = Array.from({ length: count }, (_, i): ZoteroRecord => ({ key: `ITEM${String(i).padStart(4, '0')}`, version: 1, library,
     data: { itemType: ['book', 'note', 'attachment', 'annotation'][i % 4]!, deleted: i % 2 === 1, tags: [{ tag: 'old', type: 1 }, { tag: 'keep' }] } }));
   const calls: { url: URL; method: string; body: unknown }[] = [];
-  const state = { version: 1, colorVersion: 1, colors: [{ name: 'old', color: '#ff0000' }] as TagColor[], failure: 0, writeCount: 0, failAt: 1, partial: false, changeDuringRead: false, total: undefined as string | undefined, colorsSupported: true, colorsMissing: false };
+  const state = { version: 1, colorVersion: 1, colors: [{ name: 'old', color: '#ff0000' }] as ZoteroDescriptorTagColor[], failure: 0, writeCount: 0, failAt: 1, partial: false, changeDuringRead: false, total: undefined as string | undefined, colorsSupported: true, colorsMissing: false };
   const request: HttpRequest = async (address, options) => {
     const url = new URL(address), method = options?.method ?? 'GET', body = options?.body ? JSON.parse(options.body) : undefined;
     calls.push({ url, method, body });
@@ -46,18 +46,18 @@ function api(count = 1, interval = 0) {
     expect(url.searchParams.get('includeTrashed')).toBe('1');
     if (state.changeDuringRead) state.version++;
     if (url.searchParams.get('format') === 'versions') return reply(200, {});
-    const tag = url.searchParams.get('tag');
+    const zoteroDescriptorTag = url.searchParams.get('tag');
     const term = url.searchParams.get('q')?.slice(1, -1);
-    expect(tag || term).toBeTruthy();
+    expect(zoteroDescriptorTag || term).toBeTruthy();
     expect(url.searchParams.has('limit')).toBe(false);
-    const names = tag?.replace(/^\\-/, '-').split('||').map(name => name.trim());
+    const names = zoteroDescriptorTag?.replace(/^\\-/, '-').split('||').map(name => name.trim());
     const matching = records.filter(record => (record.data.tags as { tag: string }[]).some(value => names ? names.includes(value.tag) : value.tag.includes(term!)));
     return reply(200, matching, { 'Total-Results': state.total ?? String(matching.length) });
   };
-  return { records, calls, state, writer: new LibraryTagWriter(new ZoteroWriteClient('http://127.0.0.1:23119', request, () => interval)) };
+  return { records, calls, state, writer: new LibraryZoteroDescriptorTagWriter(new ZoteroWriteClient('http://127.0.0.1:23119', request, () => interval)) };
 }
 
-describe('library-wide Zotero tag changes', () => {
+describe('library-wide Zotero descriptor tag changes', () => {
   it('queries only assigned native records including trash, then writes at most 50 per request before colors', async () => {
     const service = api(105), before = structuredClone(service.records);
     const review = await service.writer.review([change()]);
@@ -135,10 +135,10 @@ describe('library-wide Zotero tag changes', () => {
     expect(service.calls.filter(call => call.url.pathname.endsWith('/authorize'))).toHaveLength(2);
   });
 
-  it('does not treat /users/0 and the actual user ID as two libraries when loading tag names', async () => {
+  it('does not treat /users/0 and the actual user ID as two libraries when loading Zotero descriptor tag names', async () => {
     const service = api();
-    const tags = await service.writer.tags([{ type: 'user', id: 0 }, library]);
-    expect(tags).toEqual([{ name: 'old', library }]);
+    const zoteroDescriptorTags = await service.writer.zoteroDescriptorTags([{ type: 'user', id: 0 }, library]);
+    expect(zoteroDescriptorTags).toEqual([{ name: 'old', library }]);
     expect(service.calls.map(call => call.url.pathname)).toEqual(['/api/', '/api/users/1/tags']);
   });
 
@@ -167,7 +167,7 @@ describe('library-wide Zotero tag changes', () => {
 
   it('fails unsupported color operations immediately without reading or writing records', async () => {
     const service = api(7300); service.state.colorsSupported = false;
-    await expect(service.writer.review([{ ...change(), kind: 'color', color: '#00ff00' }])).rejects.toThrow('tag-color settings endpoint (HTTP 404)');
+    await expect(service.writer.review([{ ...change(), kind: 'color', color: '#00ff00' }])).rejects.toThrow('Zotero tagColors settings endpoint (HTTP 404)');
     expect(service.calls.map(call => call.url.pathname)).toEqual(['/api/', '/api/users/1/settings/tagColors']);
     expect(service.state.writeCount).toBe(0);
   });
@@ -187,7 +187,7 @@ describe('library-wide Zotero tag changes', () => {
     const review = await service.writer.review(names.slice(0, 3).map(name => change(name, 'new')));
     expect(review.libraries[0]!.items.map(item => item.record.key)).toEqual(['ITEM0000', 'ITEM0001', 'ITEM0002']);
     await service.writer.apply(review);
-    expect(service.records.slice(3).map(record => record.data.tags)).toEqual(names.slice(3).map(tag => [{ tag }]));
+    expect(service.records.slice(3).map(record => record.data.tags)).toEqual(names.slice(3).map(zoteroDescriptorTag => [{ tag: zoteroDescriptorTag }]));
   });
 
   it('requires conflict resolution before any write and does not reread records to resolve colors', async () => {
@@ -203,33 +203,33 @@ describe('library-wide Zotero tag changes', () => {
 
   it('renames literal special-character names and merges manual assignments without cascading', () => {
     const record: ZoteroRecord = { key: 'ITEM0001', version: 1, library, data: { itemType: 'book', tags: [{ tag: 'a||b', type: 1 }, { tag: 'next' }, { tag: 'keep', type: 1 }] } };
-    const plan = libraryTagPlan([record], [change('a||b', 'next'), change('next', 'end')]);
-    expect(plan.items[0]!.tags).toEqual([{ tag: 'next', type: 1 }, { tag: 'end' }, { tag: 'keep', type: 1 }]);
-    const merged = libraryTagPlan([record], [change('a||b', 'next')]);
-    expect(merged.items[0]!.tags).toEqual([{ tag: 'next' }, { tag: 'keep', type: 1 }]);
-    expect(libraryTagPlan([record], [{ ...change(), kind: 'color', color: '#ff0000' }]).items).toEqual([]);
+    const plan = libraryZoteroDescriptorTagPlan([record], [change('a||b', 'next'), change('next', 'end')]);
+    expect(plan.items[0]!.zoteroDescriptorTags).toEqual([{ tag: 'next', type: 1 }, { tag: 'end' }, { tag: 'keep', type: 1 }]);
+    const merged = libraryZoteroDescriptorTagPlan([record], [change('a||b', 'next')]);
+    expect(merged.items[0]!.zoteroDescriptorTags).toEqual([{ tag: 'next' }, { tag: 'keep', type: 1 }]);
+    expect(libraryZoteroDescriptorTagPlan([record], [{ ...change(), kind: 'color', color: '#ff0000' }]).items).toEqual([]);
   });
 });
 
-describe('tag color conflicts', () => {
+describe('Zotero descriptor tag color conflicts', () => {
   const colors = [{ name: 'a', color: '#ff0000' }, { name: 'b', color: '#00ff00' }, { name: 'target', color: '#0000ff' }];
   const changes = [change('a', 'target'), change('b', 'target')];
   it('requires choices only for real conflicts and resolves them locally', () => {
     const choices = changedLibraryColors(colors, changes);
     expect(choices).toEqual([{ name: 'target', candidates: ['#ff0000', '#00ff00', '#0000ff'], color: undefined }]);
-    expect(() => resolvedTagColors(choices)).toThrow('Choose a color');
-    choices[0]!.color = '#0000ff'; expect(resolvedTagColors(choices)).toEqual([colors[2]]);
-    choices[0]!.color = null; expect(resolvedTagColors(choices)).toEqual([]);
-    expect(resolvedTagColors(changedLibraryColors([colors[0]!], [change('a', 'uncolored')]))).toEqual([{ name: 'uncolored', color: '#ff0000' }]);
-    expect(resolvedTagColors(changedLibraryColors([colors[0]!, { name: 'b', color: '#ff0000' }], [change('a', 'b')]))).toEqual([{ name: 'b', color: '#ff0000' }]);
+    expect(() => resolvedZoteroDescriptorTagColors(choices)).toThrow('Choose a color');
+    choices[0]!.color = '#0000ff'; expect(resolvedZoteroDescriptorTagColors(choices)).toEqual([colors[2]]);
+    choices[0]!.color = null; expect(resolvedZoteroDescriptorTagColors(choices)).toEqual([]);
+    expect(resolvedZoteroDescriptorTagColors(changedLibraryColors([colors[0]!], [change('a', 'uncolored')]))).toEqual([{ name: 'uncolored', color: '#ff0000' }]);
+    expect(resolvedZoteroDescriptorTagColors(changedLibraryColors([colors[0]!, { name: 'b', color: '#ff0000' }], [change('a', 'b')]))).toEqual([{ name: 'b', color: '#ff0000' }]);
   });
   it('preserves ordered color slots and enforces nine colored names', () => {
-    expect(resolvedTagColors(changedLibraryColors(colors, [change('a', 'renamed')]))).toEqual([{ name: 'renamed', color: '#ff0000' }, ...colors.slice(1)]);
+    expect(resolvedZoteroDescriptorTagColors(changedLibraryColors(colors, [change('a', 'renamed')]))).toEqual([{ name: 'renamed', color: '#ff0000' }, ...colors.slice(1)]);
     const nine = Array.from({ length: 9 }, (_, i) => ({ name: String(i), color: '#000000' }));
     expect(() => changedLibraryColors(nine, [{ ...change(), kind: 'color', color: '#ffffff' }])).toThrow('nine');
   });
   it('validates persisted color values', () => {
-    expect(parseTagColors([{ name: 'é', color: '#FF0000' }])).toEqual([{ name: 'é', color: '#ff0000' }]);
-    for (const value of [{}, [{ name: 'a', color: 'red' }], [{ name: 'a', color: '#ff0000' }, { name: 'a', color: '#00ff00' }]]) expect(() => parseTagColors(value)).toThrow();
+    expect(parseZoteroDescriptorTagColors([{ name: 'é', color: '#FF0000' }])).toEqual([{ name: 'é', color: '#ff0000' }]);
+    for (const value of [{}, [{ name: 'a', color: 'red' }], [{ name: 'a', color: '#ff0000' }, { name: 'a', color: '#00ff00' }]]) expect(() => parseZoteroDescriptorTagColors(value)).toThrow();
   });
 });

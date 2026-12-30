@@ -1,7 +1,7 @@
 import { app as desktopApp, clipboard } from '@electron/remote';
 import { shell } from 'electron';
-import { TagsWorkbenchView } from './ui/tags-workbench-view';
-import { TagOperations } from './ui/library-tag-operations';
+import { ZoteroDescriptorTagsWorkbenchView } from './ui/zotero-descriptor-tags-workbench-view';
+import { ZoteroDescriptorTagOperations } from './ui/library-zotero-descriptor-tag-operations';
 import { MetadataNoteActions } from './ui/metadata-note-actions';
 import { RecordOperations } from './ui/record-operations';
 import { confirmBulkOpen } from './ui/bulk-open';
@@ -39,7 +39,7 @@ import { reviewOperation } from './ui/review-dialog';
 import { annotationReview, annotationResults } from './ui/annotation-review';
 import { planZoteroOpen, type ZoteroOpenKind } from './workbench/zotero-open';
 import type { ZoteroWriteClient } from './workbench/write-client';
-import { AnnotationWriter, type TagOrDeleteWrite } from './workbench/writes';
+import { AnnotationWriter, type ZoteroDescriptorTagOrDeleteWrite } from './workbench/writes';
 import { exportDocument } from './workbench/documents';
 import { printPDF } from './workbench/pdf';
 import type { AnnotationContext, NoteLinkContext } from './types';
@@ -77,7 +77,7 @@ export default class AtomicFusionPlugin extends Plugin {
   readonly itemOperations = new ItemOperations(this);
   readonly referenceOperations = new ReferenceOperations(this);
   readonly imageActions = new AnnotationImageActions();
-  readonly tagOperations = new TagOperations(this);
+  readonly zoteroDescriptorTagOperations = new ZoteroDescriptorTagOperations(this);
   readonly metadataNoteActions = new MetadataNoteActions(this);
   private readonly http: HttpRequest = async (url, options) => {
     // Zotero closes browser-style Electron requests unless the application opts in with this header.
@@ -120,9 +120,9 @@ export default class AtomicFusionPlugin extends Plugin {
     this.settingsTab = new AtomicFusionSettingsTab(this.app, this);
     this.addSettingTab(this.settingsTab);
     for (const kind of Object.keys(WORKBENCH_DEFINITIONS) as WorkbenchViewKind[]) {
-      this.registerView(WORKBENCH_DEFINITIONS[kind].view, leaf => kind === 'tags' ? new TagsWorkbenchView(leaf, this) : new WorkbenchView(leaf, this, kind));
-      const label = kind === 'tags' ? 'Tag labels' : WORKBENCH_DEFINITIONS[kind].title;
-      this.addCommand({ id: `open-${kind}-workbench`, name: `${label}: Open workbench`, callback: () => { void this.openWorkbench({}, 'tab', kind).catch(error => this.report('Open workbench', [errorMessage(error)])); } });
+      this.registerView(WORKBENCH_DEFINITIONS[kind].view, leaf => kind === 'zoteroDescriptorTags' ? new ZoteroDescriptorTagsWorkbenchView(leaf, this) : new WorkbenchView(leaf, this, kind));
+      const label = WORKBENCH_DEFINITIONS[kind].title;
+      this.addCommand({ id: kind === 'zoteroDescriptorTags' ? 'open-zotero-descriptor-tags-workbench' : `open-${kind}-workbench`, name: `${label}: Open workbench`, callback: () => { void this.openWorkbench({}, 'tab', kind).catch(error => this.report('Open workbench', [errorMessage(error)])); } });
     }
     for (const [kind, label] of [['citation', 'References: Create citation note'], ['comment', 'Child notes: Create commentary note'], ['annotation', 'Annotations: Create annotation note']] as const) {
       this.addCommand({ id: `create-${kind}-note`, name: label, callback: () => { void chooseNoteRecord(this, kind).catch(error => this.report('Create note', [errorMessage(error)])); } });
@@ -130,10 +130,10 @@ export default class AtomicFusionPlugin extends Plugin {
     for (const command of filterCommands(() => this.settings.globalFilters, settings => this.setGlobalFilters(settings))) {
       this.addCommand({ ...command, callback: () => { void command.callback().catch(error => this.report('Global filters', [errorMessage(error)])); } });
     }
-    for (const kind of ['tag', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: kind === 'tag' ? 'Tag labels: Create tag note' : 'Collections: Create collection note', callback: () => {
+    for (const kind of ['descriptor', 'collection'] as const) this.addCommand({ id: `create-${kind}-note`, name: kind === 'descriptor' ? 'Zotero descriptor tags: Create descriptor note' : 'Collections: Create collection note', callback: () => {
       void this.metadataNoteActions.choose(kind).catch(error => this.report('Create metadata note', [errorMessage(error)]));
     } });
-    this.addCommand({ id: 'find-and-replace-zotero-tags', name: 'Tag labels: Find and replace in Zotero', callback: () => this.tagOperations.open() });
+    this.addCommand({ id: 'find-and-replace-zotero-descriptor-tags', name: 'Zotero descriptor tags: Find and replace in Zotero', callback: () => this.zoteroDescriptorTagOperations.open() });
     this.registerView(TEMPLATE_FIELDS_VIEW, leaf => new TemplateFieldsView(leaf, () => this.templateContexts()));
     this.addCommand({ id: 'browse-template-fields', name: 'Templates: See variables', callback: () => { void this.openTemplateFields(); } });
     this.app.workspace.onLayoutReady(() => { if (this.active) void this.refreshLocation(); });
@@ -368,7 +368,7 @@ export default class AtomicFusionPlugin extends Plugin {
     }).open();
   }
 
-  private async reviewAnnotations(operation: TagOrDeleteWrite, targets: AnnotationContext[], snapshot: WorkbenchSnapshot, presentation: ActionPresentation): Promise<void> {
+  private async reviewAnnotations(operation: ZoteroDescriptorTagOrDeleteWrite, targets: AnnotationContext[], snapshot: WorkbenchSnapshot, presentation: ActionPresentation): Promise<void> {
     let refresh = false;
     try {
       await this.session.run(async () => {
@@ -380,10 +380,10 @@ export default class AtomicFusionPlugin extends Plugin {
         const deleting = operation.kind === 'delete';
         await reviewOperation(this.app, {
           renderMarkdown: snapshot.settings.renderMarkdown,
-          title: deleting ? 'Delete annotations in Zotero' : 'Review Zotero tag changes',
+          title: deleting ? 'Delete annotations in Zotero' : 'Review Zotero descriptor tag changes',
           summary: `${targets.length} ${targets.length === 1 ? 'annotation' : 'annotations'} · ${presentation.targetLabel}`,
           description: deleting ? 'Deletion is permanent; annotations are not moved to the trash. References, PDFs, and generated notes are kept.' : 'Review the tags before and after this change. Other tags are kept.',
-          confirmLabel: deleting ? 'Permanently delete' : 'Apply tag changes', destructive: deleting,
+          confirmLabel: deleting ? 'Permanently delete' : 'Apply Zotero descriptor tag changes', destructive: deleting,
           prepare: async (signal, progress) => annotationReview(await activeWriter.review(targets, operation, signal,
             (done, total) => progress(`Reading annotations: ${done} of ${total}…`)), presentation.targetLabel),
           apply: async (review, signal, progress) => {

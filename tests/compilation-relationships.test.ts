@@ -10,25 +10,25 @@ import { itemFixture } from './item-fixtures';
 import type { Settings } from '../src/types';
 
 const properties = (text: string) => parseNote(text).document.toJS() as Record<string, unknown>;
-function compilationTags(settings: Settings) {
+function compilationZoteroDescriptorTags(settings: Settings) {
   settings.noteRelationships.forEach(row => {
-    const enabled = row.origin === 'compilation' && row.destination === 'tag';
+    const enabled = row.origin === 'compilation' && row.destination === 'descriptor';
     row.forwardLink = enabled; row.createDestination = enabled; row.backlink = enabled;
     if (enabled) row.backlinkTitle = '{{ zt.itemKey }}';
   });
-  settings.tagNotes.baseDirectory = 'Topics';
+  settings.descriptorNotes.baseDirectory = 'Topics';
 }
 
 describe('compilation relationships', () => {
   it('retains each included Annotation context and adds Compilation backlinks at the actual output path', async () => {
-    const settings = defaultSettings(), vault = new MemoryVault(); compilationTags(settings);
+    const settings = defaultSettings(), vault = new MemoryVault(); compilationZoteroDescriptorTags(settings);
     const { records, collections } = fixture(settings); records[3]!.data.tags = [{ tag: 'theory' }];
     const catalog = buildCatalog(records, collections, settings), contexts = catalog.annotations;
     const exporter = new AnnotationExporter(vault, settings, async () => []);
     const { path } = await exportDocument(vault, exporter, settings, contexts,
       { title: 'Collected annotations', base: 'Chosen', filename: 'Actual compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, catalog);
     expect(properties(await vault.read(path))).toMatchObject({ title: 'Collected annotations', aliases: ['Collected annotations'] });
-    expect(properties(await vault.read(path))['reference-tag-notes']).toEqual(['[[Topics/theory]]']);
+    expect(properties(await vault.read(path))['reference-descriptor-notes']).toEqual(['[[Topics/theory]]']);
     expect(properties(await vault.read('Topics/theory.md'))['reference-compilations']).toEqual([
       '[[Chosen/Actual compilation|ANNOT001]]', '[[Chosen/Actual compilation|ANNOT002]]',
     ]);
@@ -37,11 +37,11 @@ describe('compilation relationships', () => {
   });
 
   it('uses the same central relationship table for Comment compilations', async () => {
-    const settings = defaultSettings(), vault = new MemoryVault(), data = itemFixture(settings); compilationTags(settings);
+    const settings = defaultSettings(), vault = new MemoryVault(), data = itemFixture(settings); compilationZoteroDescriptorTags(settings);
     const exporter = new CommentExporter(vault, settings, data.catalog, data.source);
     const { path } = await exportCommentCompilation(vault, exporter, settings, data.comments, 'Selected/Comments.md', 'Collected comments', undefined, undefined, data.catalog);
     expect(properties(await vault.read(path))).toMatchObject({ title: 'Collected comments', aliases: ['Collected comments'] });
-    expect(properties(await vault.read(path))['reference-tag-notes']).toEqual(['[[Topics/question]]']);
+    expect(properties(await vault.read(path))['reference-descriptor-notes']).toEqual(['[[Topics/question]]']);
     expect(properties(await vault.read('Topics/question.md'))['reference-compilations']).toEqual(['[[Selected/Comments|COMMENT1]]']);
     expect(await vault.read(path)).toContain('First **research** question');
     expect(vault.markdownFiles().sort()).toEqual(['Selected/Comments.md', 'Topics/question.md']);
@@ -61,8 +61,8 @@ describe('compilation relationships', () => {
   });
 
   it('preflights a metadata note colliding with the compilation before writing anything', async () => {
-    const settings = defaultSettings(), vault = new MemoryVault(), { catalog } = fixture(settings); compilationTags(settings);
-    settings.tagNotes.baseDirectory = 'Chosen'; settings.tagNotes.filenameTemplate = 'Compilation';
+    const settings = defaultSettings(), vault = new MemoryVault(), { catalog } = fixture(settings); compilationZoteroDescriptorTags(settings);
+    settings.descriptorNotes.baseDirectory = 'Chosen'; settings.descriptorNotes.filenameTemplate = 'Compilation';
     await expect(exportDocument(vault, new AnnotationExporter(vault, settings, async () => []), settings, [catalog.annotations[0]!],
       { title: 'Compilation', base: 'Chosen', filename: 'Compilation', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, catalog)).rejects.toThrow('collides');
     expect(vault.writes).toBe(0);

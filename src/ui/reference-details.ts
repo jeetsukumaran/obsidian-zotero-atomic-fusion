@@ -6,11 +6,11 @@ import { Templates } from '../templates';
 import { libraryKey, type NoteLinkContext } from '../types';
 import { type WorkbenchRow } from '../workbench/model';
 import { workbenchIndexes } from '../workbench/indexes';
-import { tagRecordTable } from './tag-details';
+import { zoteroDescriptorTagRecordTable } from './zotero-descriptor-tag-details';
 import type { WorkbenchKind } from '../workbench/configuration';
 import { WORKBENCH_DEFINITIONS } from '../workbench/configuration';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import { itemTagPredicate, type WorkbenchSidebarState } from '../workbench/scope';
+import { itemZoteroDescriptorTagPredicate, type WorkbenchSidebarState } from '../workbench/scope';
 import type { AnnotationImages } from './annotation-images';
 import { RecordTabs, type RecordTabsState } from './record-tabs';
 
@@ -20,10 +20,10 @@ interface MountedDetails { element: HTMLElement; tabs?: RecordTabs; row: RowComp
 export class ReferenceDetails {
   private readonly children;
   private readonly mounted = new Map<string, MountedDetails>();
-  private readonly pending = new Map<string, { ids: string[]; value: ReturnType<typeof tagRecordTable> }>();
+  private readonly pending = new Map<string, { ids: string[]; value: ReturnType<typeof zoteroDescriptorTagRecordTable> }>();
   private readonly resize: ResizeObserver;
   private readonly templates;
-  private readonly tags;
+  private readonly zoteroDescriptorTags;
   private matchesChild: (row: { id: string }) => boolean = () => true;
 
   constructor(private readonly grid: HTMLElement, private readonly owner: AtomicFusionPlugin,
@@ -32,7 +32,7 @@ export class ReferenceDetails {
     private readonly preview: (context: NoteLinkContext, row: WorkbenchRow, images?: AnnotationImages) => void) {
     const index = workbenchIndexes(snapshot);
     this.children = index.children;
-    this.tags = index.tags;
+    this.zoteroDescriptorTags = index.zoteroDescriptorTags;
     this.templates = new Templates(new ObsidianStore(owner.app, owner.manifest));
     this.resize = new ResizeObserver(() => {
       grid.style.setProperty('--zaf-reference-detail-width', `${Math.max(0, grid.clientWidth - 2)}px`);
@@ -44,7 +44,7 @@ export class ReferenceDetails {
     this.resize.observe(grid);
   }
 
-  setTagFilter(state: WorkbenchSidebarState): void { this.matchesChild = itemTagPredicate(this.tags, state); }
+  setZoteroDescriptorTagFilter(state: WorkbenchSidebarState): void { this.matchesChild = itemZoteroDescriptorTagPredicate(this.zoteroDescriptorTags, state); }
 
   column(current: () => ReferenceDetails | undefined): ColumnDefinition {
     return { title: '', field: 'children', width: 36, minWidth: 36, resizable: false, frozen: true, headerSort: false,
@@ -98,7 +98,7 @@ export class ReferenceDetails {
       const ids = records[kind], shown = ids.filter(id => this.matchesChild({ id }));
       const title = WORKBENCH_DEFINITIONS[kind].title.toLowerCase();
       return { kind, shown: shown.length, available: ids.length,
-        emptyMessage: ids.length ? `No ${title} match the sidebar tag filters (${ids.length} available). Change the tag conditions or Filter scope to show them.`
+        emptyMessage: ids.length ? `No ${title} match the sidebar Zotero descriptor tag filters (${ids.length} available). Change the Zotero descriptor tag conditions or Filter scope to show them.`
           : `No ${title} available for this Reference.`,
         load: () => this.project(id, kind, shown) };
     });
@@ -106,11 +106,11 @@ export class ReferenceDetails {
     heightChanged();
   }
 
-  private project(id: string, kind: WorkbenchKind, ids: string[]): ReturnType<typeof tagRecordTable> {
+  private project(id: string, kind: WorkbenchKind, ids: string[]): ReturnType<typeof zoteroDescriptorTagRecordTable> {
     const key = `${id}/${kind}`;
     const cached = this.pending.get(key);
     if (cached && cached.ids.length === ids.length && cached.ids.every((id, index) => id === ids[index])) return cached.value;
-    const value = tagRecordTable(this.snapshot, kind, ids, this.templates).catch(error => {
+    const value = zoteroDescriptorTagRecordTable(this.snapshot, kind, ids, this.templates).catch(error => {
       if (this.pending.get(key)?.value === value) this.pending.delete(key);
       throw error;
     });

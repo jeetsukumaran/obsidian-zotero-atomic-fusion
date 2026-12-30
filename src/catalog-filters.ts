@@ -1,6 +1,6 @@
 import { scalarText } from './scalar-text';
 import { isReference, referenceOwners } from './reference-records';
-import { recordTagDigest } from './record-tags';
+import { recordZoteroDescriptorTagDigest, withoutZoteroDescriptorTags } from './record-zotero-descriptor-tags';
 import { compileFilterRule, FILTER_TARGETS, hasActiveGlobalFilters } from './filters';
 import { isObject, libraryKey, type FilterTarget, type FilterSet, type GlobalFilters, type ZoteroRecord } from './types';
 
@@ -62,9 +62,10 @@ export function filterRecords(records: ZoteroRecord[], settings: GlobalFilters):
       (!inclusions.length || inclusions.some(rule => rule.match(valuesAt(value, rule.path))))
       && !exclusions.some(rule => rule.match(valuesAt(value, rule.path)))];
   })) as Record<FilterTarget, (value: unknown) => boolean>;
-  const fields = (record: ZoteroRecord): object => ({ ...record.data, key: record.key, version: record.version,
-    library: record.library, citationKey: record.citationKey ?? record.data.citationKey, data: record.data });
-  // Record rules see original fields, including tags that tag filters subsequently remove.
+  const fields = (record: ZoteroRecord): object => ({ ...withoutZoteroDescriptorTags(record.data), key: record.key, version: record.version,
+    library: record.library, citationKey: record.citationKey ?? record.data.citationKey, data: record.data,
+    zoteroDescriptorTags: Array.isArray(record.data.tags) ? record.data.tags.map(zoteroDescriptorTag => isObject(zoteroDescriptorTag) ? { zoteroDescriptorTag: zoteroDescriptorTag.tag, type: zoteroDescriptorTag.type ?? 0 } : zoteroDescriptorTag) : [] });
+  // Record rules see original fields, including tags that Zotero descriptor tag filters subsequently remove.
   const excluded = new Set(records.filter(record => isReference(record) ? !accepts.references(fields(record))
     : record.data.itemType === 'note' ? !accepts.comments(fields(record))
       : record.data.itemType === 'annotation' && !accepts.annotations(fields(record))).map(record => libraryKey(record.library, record.key)));
@@ -82,8 +83,8 @@ export function filterRecords(records: ZoteroRecord[], settings: GlobalFilters):
       visited.add(parentID); parent = byID.get(parentID)?.data.parentItem;
     }
     if (!Array.isArray(record.data.tags)) return [record];
-    const tags = record.data.tags.filter(tag => accepts.tags(isObject(tag) ? { ...tag, type: tag.type ?? 0 } : tag));
-    if (tags.length === record.data.tags.length) return [record];
-    return [{ ...record, originalTagDigest: record.originalTagDigest ?? recordTagDigest(record), data: { ...record.data, tags } }];
+    const zoteroDescriptorTags = record.data.tags.filter(zoteroDescriptorTag => accepts.zoteroDescriptorTags(isObject(zoteroDescriptorTag) ? { zoteroDescriptorTag: zoteroDescriptorTag.tag, type: zoteroDescriptorTag.type ?? 0 } : zoteroDescriptorTag));
+    if (zoteroDescriptorTags.length === record.data.tags.length) return [record];
+    return [{ ...record, originalZoteroDescriptorTagDigest: record.originalZoteroDescriptorTagDigest ?? recordZoteroDescriptorTagDigest(record), data: { ...record.data, tags: zoteroDescriptorTags } }];
   });
 }

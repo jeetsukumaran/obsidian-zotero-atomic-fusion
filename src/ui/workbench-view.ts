@@ -37,7 +37,7 @@ import { renderSearchHelp } from './workbench-search-help';
 import { ReferenceDetails, referenceDetailsEvent } from './reference-details';
 import { RecordTabsState } from './record-tabs';
 import { applyCompactView, compactViewToggle } from './compact-view';
-import { columnRendersTags, isTagField, renderTagText } from './tag-text';
+import { columnRendersZoteroDescriptorTags, isZoteroDescriptorTagField, renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 
 const REFERENCE_PREVIEW_LIMIT = 100;
 type TableRow = Pick<WorkbenchRow, 'id' | 'group' | 'groupLabel'> & { similar: boolean };
@@ -121,7 +121,7 @@ export class WorkbenchView extends ItemView {
   }
 
   override getState(): Record<string, unknown> {
-    return { compact: this.compact, ...(this.kind === 'references' ? { referenceWorkbenchColumnsVersion: this.owner.settings.referenceWorkbenchColumnsVersion, expandedReferenceItems: [...this.expandedReferenceItems], childTabs: this.embeddedWorkbenchStates.save() } : {}),
+    return { compact: this.compact, ...(this.kind === 'references' ? { expandedReferenceItems: [...this.expandedReferenceItems], childTabs: this.embeddedWorkbenchStates.save() } : {}),
       ...(this.flags.pool ? { pool: [...this.flags.pool] } : {}), ...(this.legacyUnflagged ? { unflagged: [...this.legacyUnflagged] } : { flagged: [...this.flags.flaggedIDs] }), flagVisibility: this.flagVisibility, actionTarget: this.actionTarget, text: this.text, searchSyntax: this.searchSyntax, searchTarget: this.searchTarget, referenceMode: this.referenceMode, searchEngine: this.searchEngine, similar: this.similar, rules: this.rules, join: this.join, group: this.group, sidebar: structuredClone(this.sidebarState), collectionWidth: this.collectionWidth, collapsedPanels: { ...this.collapsedPanels } };
   }
   override async setState(state: Record<string, unknown>, result: ViewStateResult): Promise<void> {
@@ -146,19 +146,10 @@ export class WorkbenchView extends ItemView {
     this.similar = state.similar === true;
     this.rules = Array.isArray(state.rules) ? state.rules.filter((rule): rule is QueryRule => isObject(rule) && typeof rule.field === 'string' && typeof rule.value === 'string' && typeof rule.negate === 'boolean' && Object.hasOwn(QUERY_MODES, String(rule.mode))) : [];
     this.rules = this.rules.map(rule => ({ ...rule, field: migrateCitationName(rule.field) }));
-    // Older workspace layouts refer to the former built-in reference column name.
-    const referenceColumns = this.owner.settings.referenceWorkbenchColumns;
-    if (this.kind === 'references' && (typeof state.referenceWorkbenchColumnsVersion !== 'number' || state.referenceWorkbenchColumnsVersion < 3)
-      && !referenceColumns.some(field => field.name === 'Keywords')
-      && referenceColumns.some(field => field.name === 'Tags' && field.template === '{{ reference.tags.list }}' && field.content === 'list')) {
-      this.rules = this.rules.map(rule => rule.field === 'column.Keywords' ? { ...rule, field: 'column.Tags' } : rule);
-    }
     if (this.kind === 'annotations') {
       const columns = this.owner.settings.annotationWorkbenchColumns;
       const renamed = [
         ['Extract', 'Highlight', '{{ annotation.highlight }}'],
-        ['Reference keywords', 'Reference tags', '{{ reference.tags.list }}'],
-        ['Annotation keywords', 'Annotation tags', '{{ annotation.tags.list }}'],
       ];
       for (const [previous, current, template] of renamed) {
         if (!columns.some(column => column.name === previous) && columns.some(column => column.name === current && column.template === template)) {
@@ -495,7 +486,7 @@ export class WorkbenchView extends ItemView {
     this.sidebar = new WorkbenchSidebar(this.collectionPane, this.sidebarState, this.kind, this.snapshot.catalog,
       [...this.rows.values()].filter(row => this.flags.contains(row.id)), filters => {
         if (filters) this.schedule(); else this.app.workspace.requestSaveLayout();
-      }, width => this.sidebarResizer?.fit(width), names => this.owner.tagOperations.open(names, this.sidebarState.libraries), [], workbenchIndexes(this.snapshot).tags, key => this.owner.metadataNoteActions.collection(key, this.snapshot!));
+      }, width => this.sidebarResizer?.fit(width), names => this.owner.zoteroDescriptorTagOperations.open(names, this.sidebarState.libraries), [], workbenchIndexes(this.snapshot).zoteroDescriptorTags, key => this.owner.metadataNoteActions.collection(key, this.snapshot!));
     this.collectionPane.scrollTop = scroll;
   }
 
@@ -637,7 +628,7 @@ export class WorkbenchView extends ItemView {
       const mouseSelected = matches.filter(id => this.mouseSelected.has(id));
       this.doubleClickSelection = undefined;
       this.referenceDetails?.clearMounted();
-      this.referenceDetails?.setTagFilter(this.sidebarState);
+      this.referenceDetails?.setZoteroDescriptorTagFilter(this.sidebarState);
       this.images?.clearCells();
       this.contentResize?.disconnect();
       // Keep lazy search fields and source records outside table rendering and sorting.
@@ -743,7 +734,7 @@ export class WorkbenchView extends ItemView {
     const configuration = workbenchConfiguration(settings, kind);
     const field = name.startsWith('column.') ? configuration.columns.find(column => `column.${column.name}` === name)
       : name.startsWith('search.') ? configuration.fields.find(field => `search.${field.name}` === name) : undefined;
-    if (field ? columnRendersTags(field) : isTagField(name)) renderTagText(element, value);
+    if (field ? columnRendersZoteroDescriptorTags(field) : isZoteroDescriptorTagField(name)) renderZoteroDescriptorTagText(element, value);
     else renderRichContent(element, value, embeddedImages?.size ? new RichContentRenderer(embeddedImages) : this.contentRenderer,
       field ? columnRendersMarkdown(field, settings.renderMarkdown) : settings.renderMarkdown && isRichContentField(name));
   }

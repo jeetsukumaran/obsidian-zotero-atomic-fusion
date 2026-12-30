@@ -7,7 +7,7 @@ import type { ColumnHeaderDisplay, Settings, WorkbenchColumn } from './types';
 import { COLUMN_CONTENT, REFERENCE_COLUMN_CONTENT, COLUMN_WIDTH_PREFERENCES, DEFAULT_IMAGE_SIZE, displaysImages } from './workbench/columns';
 import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX, referenceSearchEngine } from './workbench/reference-search';
 import { DEFAULT_WORKBENCH_SORT, normalizeWorkbenchSort } from './workbench/sorting';
-import { tagViewExpression } from './workbench/tag-expression';
+import { zoteroDescriptorTagViewExpression } from './workbench/zotero-descriptor-tag-expression';
 
 export const DEFAULT_HEADING = `{%- assign title = annotation.highlight | strip_html | single_line -%}
 {%- if title == blank -%}{%- assign title = annotation.comment | strip_html | single_line -%}{%- endif -%}
@@ -36,15 +36,15 @@ function emojiHeader(value: string, headerDisplay: ColumnHeaderDisplay = 'text')
 
 export function defaultSettings(): Settings {
   return {
-    tagNotes: defaultMetadataNoteSettings('tag'),
+    descriptorNotes: defaultMetadataNoteSettings('descriptor'),
     collectionNotes: defaultMetadataNoteSettings('collection'),
     noteRelationships: defaultNoteRelationships(),
-    tagWorkbenchGrouping: tagViewExpression(), tagWorkbenchConflation: tagViewExpression(),
-    tagWorkbenchColumns: [
-      { ...emojiHeader('🏷️'), name: 'Name', template: '{{ tag.name }}', content: 'text', widthPreference: 'extra-long', wrap: false },
-      { ...emojiHeader('🎨'), name: 'Color', template: '{{ tag.color }}', content: 'color', widthPreference: 'compact', wrap: false },
+    zoteroDescriptorTagWorkbenchGrouping: zoteroDescriptorTagViewExpression(), zoteroDescriptorTagWorkbenchConflation: zoteroDescriptorTagViewExpression(),
+    zoteroDescriptorTagWorkbenchColumns: [
+      { ...emojiHeader('🏷️'), name: 'Name', template: '{{ zoteroDescriptorTag.name }}', content: 'text', widthPreference: 'extra-long', wrap: false },
+      { ...emojiHeader('🎨'), name: 'Color', template: '{{ zoteroDescriptorTag.color }}', content: 'color', widthPreference: 'compact', wrap: false },
       ...(['References', 'Child notes', 'Attachments', 'Annotations'] as const).map((name, index) => ({ ...emojiHeader(['📚', '📝', '📎', '🖍️'][index]!, 'icon'), name,
-        template: `{{ tag.counts.${['references', 'comments', 'attachments', 'annotations'][index]} }}`, content: 'number' as const, widthPreference: 'compact' as const, wrap: false })),
+        template: `{{ zoteroDescriptorTag.counts.${['references', 'comments', 'attachments', 'annotations'][index]} }}`, content: 'number' as const, widthPreference: 'compact' as const, wrap: false })),
     ],
     propertyErrorPolicy: 'skip-warn',
     commentsBase: 'Sources/Notes',
@@ -65,24 +65,23 @@ export function defaultSettings(): Settings {
       { name: 'comment-key', template: '{{ comment.key }}', type: 'text' },
       { name: 'date-added', template: '{{ comment.dateAdded }}', type: 'datetime' },
       { name: 'date-modified', template: '{{ comment.dateModified }}', type: 'datetime' },
-      { name: 'keywords', template: '{{ comment.tagsCombined.list }}', type: 'list' },
+      { name: 'keywords', template: '{{ comment.zoteroDescriptorTagsCombined.list }}', type: 'list' },
     ],
     commentPreserveUnmanagedFields: true,
     autoCreateCommentNote: false,
-    tagEditorHideAssigned: false, attachmentRenameFile: true,
+    zoteroDescriptorTagEditorHideAssigned: false, attachmentRenameFile: true,
     renderMarkdown: true,
     maximumDefaultSidebarWidth: 320,
     autoCreateAnnotationNote: false,
     autoCreateCitationNote: false,
     referenceWorkbenchDefaultSortField: DEFAULT_WORKBENCH_SORT.field,
     referenceWorkbenchDefaultSortDirection: DEFAULT_WORKBENCH_SORT.direction,
-    referenceWorkbenchColumnsVersion: 3,
     referenceWorkbenchColumns: [
       { ...emojiHeader('🔑'), name: 'Key', template: '{{ reference.citationKey | default: reference.key }}', widthPreference: 'short', wrap: false },
       { ...emojiHeader('👥'), name: 'Authors', template: '{{ reference.authors.string | default: reference.creators.string }}', widthPreference: 'default', wrap: false },
       { ...emojiHeader('📅'), name: 'Year', template: '{{ reference.date.year }}', widthPreference: 'compact', wrap: false },
       { ...emojiHeader('📄'), name: 'Title', template: '{{ reference.title }}', widthPreference: 'extra-long', wrap: false },
-      { ...emojiHeader('🏷️'), name: 'Tags', template: '{{ reference.tags.list }}', content: 'list', widthPreference: 'default', wrap: false },
+      { ...emojiHeader('🏷️'), name: 'Zotero descriptor tags', template: '{{ reference.zoteroDescriptorTags.list }}', content: 'list', widthPreference: 'default', wrap: false },
       { ...emojiHeader('📥'), name: 'Date added', template: '{{ reference.dateAdded }}', widthPreference: 'short', wrap: false },
       { ...emojiHeader('🕒'), name: 'Date modified', template: '{{ reference.dateModified }}', widthPreference: 'short', wrap: false },
     ],
@@ -130,12 +129,11 @@ export function defaultSettings(): Settings {
     annotationWorkbenchDefaultGroup: 'none',
     annotationWorkbenchDefaultSortField: 'column.Order',
     annotationWorkbenchDefaultSortDirection: 'asc',
-    annotationWorkbenchColumnsVersion: 4,
     annotationWorkbenchColumns: [
       { ...emojiHeader('📚'), name: 'Reference', template: '{{ reference.citationKey | default: reference.title | default: attachment.title }}', widthPreference: 'short', wrap: false },
       { ...emojiHeader('🖍️'), name: 'Annotation', template: '{{ annotation.combinedHighlightImageComment }}', content: 'text-or-image', imageSize: DEFAULT_IMAGE_SIZE, widthPreference: 'extra-long', wrap: false },
-      { ...emojiHeader('🏷️'), name: 'Annotation tags', template: '{{ annotation.tags.list }}', content: 'list', widthPreference: 'default', wrap: false },
-      { ...emojiHeader('🏷️'), name: 'Reference tags', template: '{{ reference.tags.list }}', content: 'list', widthPreference: 'default', wrap: false },
+      { ...emojiHeader('🏷️'), name: 'Annotation Zotero descriptor tags', template: '{{ annotation.zoteroDescriptorTags.list }}', content: 'list', widthPreference: 'default', wrap: false },
+      { ...emojiHeader('🏷️'), name: 'Reference Zotero descriptor tags', template: '{{ reference.zoteroDescriptorTags.list }}', content: 'list', widthPreference: 'default', wrap: false },
       { ...emojiHeader('📥'), name: 'Created', template: '{{ annotation.dateAdded }}', widthPreference: 'short', wrap: false },
       { ...emojiHeader('🕒'), name: 'Modified', template: '{{ annotation.dateModified }}', widthPreference: 'short', wrap: false },
       { ...emojiHeader('🔢'), name: 'Order', template: '{{ annotation.annotationSortIndex }}', widthPreference: 'compact', wrap: false },
@@ -178,7 +176,7 @@ export function defaultSettings(): Settings {
       { name: 'year', template: '{{ reference.date.year }}', type: 'number' },
       { name: 'abstract', template: '{{ reference.abstractNote }}', type: 'text' },
       { name: 'citation', template: '{{ reference.citation.apaLong }}', type: 'text' },
-      { name: 'keywords', template: '{{ reference.tags.list }}', type: 'list', emptyValue: 'keep' },
+      { name: 'keywords', template: '{{ reference.zoteroDescriptorTags.list }}', type: 'list', emptyValue: 'keep' },
     ],
     citationNotePreserveUnmanagedFields: true,
     blockIDTemplate: 'zotero-{{ zt.library.id }}-{{ annotation.key }}',
@@ -211,7 +209,7 @@ export function defaultSettings(): Settings {
       { name: 'annotation-key', template: '{{ annotation.key }}', type: 'text' },
       { name: 'annotation-color', template: '{{ annotation.annotationColor }}', type: 'text' },
       { name: 'annotation-page-label', template: '{{ annotation.annotationPageLabel }}', type: 'text' },
-      { name: 'keywords', template: '{{ annotation.tagsCombined.list }}', type: 'list', emptyValue: 'keep' },
+      { name: 'keywords', template: '{{ annotation.zoteroDescriptorTagsCombined.list }}', type: 'list', emptyValue: 'keep' },
     ],
     globalFilters: defaultGlobalFilters(),
     preserveUnmanagedFields: true,
@@ -241,10 +239,11 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   if (typeof settings.showSnapshotProgress !== 'boolean') settings.showSnapshotProgress = defaults.showSnapshotProgress;
   if (!['stop', 'ask', 'skip-log', 'skip-warn', 'skip-silent'].includes(settings.propertyErrorPolicy)) settings.propertyErrorPolicy = defaults.propertyErrorPolicy;
   if (!Number.isFinite(settings.zoteroWriteIntervalSeconds) || settings.zoteroWriteIntervalSeconds < 0) settings.zoteroWriteIntervalSeconds = defaults.zoteroWriteIntervalSeconds;
-  settings.tagNotes = loadMetadataNoteSettings(settings.tagNotes, 'tag');
+  settings.descriptorNotes = loadMetadataNoteSettings(settings.descriptorNotes, 'descriptor');
   settings.collectionNotes = loadMetadataNoteSettings(settings.collectionNotes, 'collection');
   settings.noteRelationships = loadNoteRelationships(settings.noteRelationships);
-  settings.globalFilters = structuredClone({ ...defaultGlobalFilters(), ...settings.globalFilters });
+  const filters = defaultGlobalFilters();
+  settings.globalFilters = structuredClone(Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, settings.globalFilters[key as keyof typeof filters] ?? value])) as typeof filters);
   settings.commentProperties = structuredClone(settings.commentProperties);
   settings.renderMarkdown = settings.renderMarkdown !== false;
   if (!Number.isInteger(settings.maximumDefaultSidebarWidth) || settings.maximumDefaultSidebarWidth < 180 || settings.maximumDefaultSidebarWidth > 600) settings.maximumDefaultSidebarWidth = defaults.maximumDefaultSidebarWidth;
@@ -255,14 +254,6 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   if (!Number.isSafeInteger(settings.bulkOpenWarningThreshold) || settings.bulkOpenWarningThreshold < 0) settings.bulkOpenWarningThreshold = defaults.bulkOpenWarningThreshold;
   settings.properties = structuredClone(settings.properties);
   settings.citationNoteProperties = structuredClone(settings.citationNoteProperties);
-  // Rename the built-in column, retaining its presentation and custom columns.
-  settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.map(field =>
-    field.name === 'Tags' && field.template === '{{ annotation.tagsCombined.string }}' ? { ...field, name: 'Keywords' } : field);
-  // Upgrade the built-in tag template once; retain custom templates and presentation.
-  if ((saved?.annotationWorkbenchColumnsVersion ?? 0) < 4) settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.map(field =>
-    field.name === 'Keywords' && field.template === '{{ annotation.tagsCombined.string }}' && (field.content ?? 'text') === 'text'
-      ? { ...field, template: '{{ annotation.tagsCombined.list }}', content: 'list' } : field);
-  settings.annotationWorkbenchColumnsVersion = defaults.annotationWorkbenchColumnsVersion;
   settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.map(field => ({ ...field,
     ...(field.content !== undefined ? { content: Object.hasOwn(COLUMN_CONTENT, field.content) ? field.content : 'text' } : {}),
     ...(displaysImages(field.content) ? { imageSize: Number.isSafeInteger(field.imageSize) && field.imageSize! >= 24 && field.imageSize! <= 512 ? field.imageSize : DEFAULT_IMAGE_SIZE } : {}),
@@ -273,20 +264,6 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   if (!Object.hasOwn(REFERENCE_MODES, settings.referenceWorkbenchReferenceMode)) settings.referenceWorkbenchReferenceMode = defaults.referenceWorkbenchReferenceMode;
   if (!Object.hasOwn(SEARCH_ENGINES, settings.referenceWorkbenchSearchEngine)) settings.referenceWorkbenchSearchEngine = defaults.referenceWorkbenchSearchEngine;
   settings.referenceWorkbenchSearchEngine = referenceSearchEngine(settings.referenceWorkbenchReferenceMode, settings.referenceWorkbenchSearchEngine);
-  if ((saved?.referenceWorkbenchColumnsVersion ?? 0) < 1) settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.map(field =>
-    field.name === 'Tags' && field.template === '{{ reference.tags.string }}' && (field.content ?? 'text') === 'text'
-      ? { ...field, template: '{{ reference.tags.list }}', content: 'list' } : field);
-  // Rename the former built-in column without replacing custom templates or names.
-  if ((saved?.referenceWorkbenchColumnsVersion ?? 0) < 3 && !settings.referenceWorkbenchColumns.some(field => field.name === 'Tags')) {
-    const keywords = settings.referenceWorkbenchColumns.find(field => field.name === 'Keywords' && field.template === '{{ reference.tags.list }}' && field.content === 'list');
-    if (keywords) {
-      settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.map(field => field === keywords ? { ...field, name: 'Tags' } : field);
-      if (settings.referenceWorkbenchDefaultSortField === 'column.Keywords' && !settings.referenceWorkbenchColumns.some(field => field.name === 'Keywords')) {
-        settings.referenceWorkbenchDefaultSortField = 'column.Tags';
-      }
-    }
-  }
-  settings.referenceWorkbenchColumnsVersion = defaults.referenceWorkbenchColumnsVersion;
   settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.map(field => ({ ...field,
     ...(field.content !== undefined ? { content: Object.hasOwn(REFERENCE_COLUMN_CONTENT, field.content) ? field.content : 'text' } : {}),
     widthPreference: field.widthPreference && Object.hasOwn(COLUMN_WIDTH_PREFERENCES, field.widthPreference) ? field.widthPreference : 'default', wrap: field.wrap === true }));
@@ -303,18 +280,18 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
     const sort = normalizeWorkbenchSort(settings[`${prefix}DefaultSortField`], settings[`${prefix}DefaultSortDirection`], settings[`${prefix}Columns`]);
     settings[`${prefix}DefaultSortField`] = sort.field; settings[`${prefix}DefaultSortDirection`] = sort.direction;
   }
-  for (const columns of [settings.annotationWorkbenchColumns, settings.referenceWorkbenchColumns, settings.attachmentWorkbenchColumns, settings.commentWorkbenchColumns, settings.tagWorkbenchColumns]) {
+  for (const columns of [settings.annotationWorkbenchColumns, settings.referenceWorkbenchColumns, settings.attachmentWorkbenchColumns, settings.commentWorkbenchColumns, settings.zoteroDescriptorTagWorkbenchColumns]) {
     for (const column of columns) {
       if (column.textFormat !== undefined && !['auto', 'markdown', 'plain'].includes(column.textFormat)) column.textFormat = 'auto';
       if (column.headerDisplay !== undefined && !['text', 'icon', 'both'].includes(column.headerDisplay)) column.headerDisplay = 'text';
       if (column.headerIcon && (!['emoji', 'lucide'].includes(column.headerIcon.kind) || typeof column.headerIcon.value !== 'string')) delete column.headerIcon;
     }
   }
-  settings.tagWorkbenchColumns = settings.tagWorkbenchColumns.map(column => ({ ...column,
+  settings.zoteroDescriptorTagWorkbenchColumns = settings.zoteroDescriptorTagWorkbenchColumns.map(column => ({ ...column,
     content: column.content && Object.hasOwn(REFERENCE_COLUMN_CONTENT, column.content) ? column.content : 'text',
     widthPreference: column.widthPreference && Object.hasOwn(COLUMN_WIDTH_PREFERENCES, column.widthPreference) ? column.widthPreference : 'default', wrap: column.wrap === true }));
-  settings.tagWorkbenchGrouping = tagViewExpression(settings.tagWorkbenchGrouping);
-  settings.tagWorkbenchConflation = tagViewExpression(settings.tagWorkbenchConflation);
+  settings.zoteroDescriptorTagWorkbenchGrouping = zoteroDescriptorTagViewExpression(settings.zoteroDescriptorTagWorkbenchGrouping);
+  settings.zoteroDescriptorTagWorkbenchConflation = zoteroDescriptorTagViewExpression(settings.zoteroDescriptorTagWorkbenchConflation);
   const annotationSort = normalizeWorkbenchSort(settings.annotationWorkbenchDefaultSortField, settings.annotationWorkbenchDefaultSortDirection, settings.annotationWorkbenchColumns);
   settings.annotationWorkbenchDefaultSortField = annotationSort.field;
   settings.annotationWorkbenchDefaultSortDirection = annotationSort.direction;
