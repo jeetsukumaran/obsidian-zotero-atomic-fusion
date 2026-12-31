@@ -58,6 +58,7 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
     properties: [
       { name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' },
       { name: 'aliases', type: 'list', template: `{{ ${note}.title | compact }}`, ifExists: 'append' },
+      { name: 'type', type: 'text', template: kind === 'descriptor' ? 'Descriptor' : 'Reference--Collection', ifExists: 'overwrite' },
     ],
     preserveUnmanagedFields: true,
   };

@@ -29,7 +29,8 @@ it('generates stable Comment destinations, properties, Markdown and citation bac
   const path = result.notes[0]!.path; expect(path).toBe(`References/Sources/L/lovelace2024/lovelace2024--${timestamp}__First research question.md`);
   const note = await vault.read(path); expect(note).toContain('First **research** question');
   expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation-note');
-  expect(parseNote(note).document.toJS()).toMatchObject({ title: 'First research question', 'descriptor-tags': ['question', 'islands', 'evolution'] });
+  expect(parseNote(note).document.toJS()).toMatchObject({ type: 'Reference--Comment', title: 'First research question', 'descriptor-tags': ['question', 'islands', 'evolution'] });
+  expect(parseNote(note).document.toJS()).not.toHaveProperty('_content-type');
   const citationNote = await vault.read('References/Sources/L/lovelace2024/@lovelace2024.md');
   expect(parseNote(citationNote).document.toJS()['reference-comments']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));
   expect(input.comments[0]!.comment.title).toBe('');

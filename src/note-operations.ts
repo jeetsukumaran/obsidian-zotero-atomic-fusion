@@ -390,7 +390,7 @@ export class NoteOperations {
         properties: await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
     }
     if (note.request.kind === 'compilation') return { body: note.request.body,
-      properties: note.request.properties ?? { title: note.request.title, aliases: [note.request.title] },
+      properties: note.request.properties ?? { type: 'Reference--Compilation', title: note.request.title, aliases: [note.request.title] },
       files: note.request.assets ?? new Map<string, Uint8Array>(), preserve: options.preserveUnmanagedFields ?? true };
     if (note.kind === 'annotation') {
       const context = note.context as AnnotationContext;

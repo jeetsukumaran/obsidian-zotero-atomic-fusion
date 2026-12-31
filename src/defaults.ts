@@ -61,7 +61,7 @@ export function defaultSettings(): Settings {
     commentBodyTemplate: '# {{ comment.title }}\n\n[Comment in Zotero]({{ zt.itemURI }}) · [Reference]({{ zt.referenceURI }})\n\n{{ comment.note }}',
     commentBodyTemplatePath: '',
     commentProperties: [
-      { name: '_content-type', template: 'Reference--Comment', type: 'text' },
+      { name: 'type', template: 'Reference--Comment', type: 'text' },
       { name: 'title', template: '{{ comment.title }}', type: 'text' },
       { name: 'aliases', template: '{{ comment.title | compact }}', type: 'list' },
       { name: 'comment-key', template: '{{ comment.key }}', type: 'text' },
@@ -173,6 +173,7 @@ export function defaultSettings(): Settings {
     citationNoteBodyTemplate: '',
     citationNoteBodyTemplatePath: '',
     citationNoteProperties: [
+      { name: 'type', template: 'Reference--Citation', type: 'text' },
       { name: 'citation-key', template: '{{ reference.citationKey }}', type: 'text' },
       { name: 'authors', template: '{{ reference.authors.list | default: reference.creators.list }}', type: 'list' },
       { name: 'title', template: '{{ reference.title }}', type: 'text' },
@@ -202,7 +203,7 @@ export function defaultSettings(): Settings {
     assetDirectoryTemplatePath: '',
     assetDirectoryAutoSanitize: true,
     properties: [
-      { name: '_content-type', template: 'Reference--Annotation', type: 'text' },
+      { name: 'type', template: 'Reference--Annotation', type: 'text' },
       { name: 'date-added', template: '{{ annotation.dateAdded }}', type: 'datetime' },
       { name: 'date-modified', template: '{{ annotation.dateModified }}', type: 'datetime' },
       { name: 'reference-citation-key', template: '{{ reference.citationKey }}', type: 'text' },

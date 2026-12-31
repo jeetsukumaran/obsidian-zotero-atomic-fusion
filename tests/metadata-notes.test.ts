@@ -32,6 +32,16 @@ function classifierSettings() {
 }
 
 describe('first-class metadata notes', () => {
+  it.each([['descriptor', 'Descriptor'], ['collection', 'Reference--Collection']] as const)(
+    'writes the default type for a %s note', async (kind, expected) => {
+      const state = setup(), nodes = buildMetadataNodes(state.catalog, state.settings);
+      const node = kind === 'descriptor' ? nodes.descriptors[0]! : nodes.collections[0]!;
+      const plan = (await state.notes.plan(node))!;
+      const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });
+      await state.notes.write(write!);
+      expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toMatchObject({ type: expected });
+    },
+  );
   it.each(['descriptor', 'collection'] as const)('identifies a failing related %s filename expression during citation generation', async kind => {
     const state = setup();
     const options = state.settings[kind === 'descriptor' ? 'descriptorNotes' : 'collectionNotes'];
@@ -280,7 +290,7 @@ describe('first-class metadata notes', () => {
     await state.notes.write(write!);
     const result = parseNote(await state.vault.read(plan.path));
     expect(result.body).toBe('\nUser body\n');
-    expect(result.document.toJS()).toEqual({ aliases: ['Old', 'islands'], custom: 'kept', title: 'islands' });
+    expect(result.document.toJS()).toEqual({ aliases: ['Old', 'islands'], custom: 'kept', title: 'islands', type: 'Descriptor' });
   });
 
   it('updates primary bodies and applies append/skip policies before dropping unmanaged fields', async () => {
@@ -307,7 +317,7 @@ describe('first-class metadata notes', () => {
     const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });
     write!.preservedProperties = new Set(['reference-citations']);
     await state.notes.write(write!);
-    expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toEqual({ title: 'islands', aliases: ['islands'], 'reference-citations': ['[[Manual]]'] });
+    expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toEqual({ title: 'islands', aliases: ['islands'], type: 'Descriptor', 'reference-citations': ['[[Manual]]'] });
   });
 
   it('writes the captured metadata settings when live settings change after planning', async () => {

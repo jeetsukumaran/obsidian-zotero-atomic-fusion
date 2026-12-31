@@ -1,3 +1,17 @@
+.callout[data-callout="annotation"] {
+  --callout-color: #a6681c;
+  --callout-icon: lucide-highlighter;
+  --callout-border-width: 1px;
+  --callout-border-opacity: .25;
+  border-inline-start: 3px solid var(--callout-color);
+  border-radius: var(--radius-m);
+}
+.theme-dark .callout[data-callout="annotation"] { --callout-color: #e0ab57; }
+.callout[data-callout="annotation"] .callout-content blockquote {
+  border-inline-start: 2px solid color-mix(in srgb, var(--callout-color) 50%, transparent);
+  color: var(--text-normal);
+}
+
 .zaf-modal { width: min(940px, 94vw); }
 .zaf-settings-recovery { width: min(640px, 94vw); }
 .zaf-settings-recovery .modal-close-button { display: none; }

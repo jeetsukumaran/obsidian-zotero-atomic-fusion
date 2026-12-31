@@ -71,7 +71,7 @@ describe('citation notes', () => {
     expect([...vault.files.keys()]).toEqual(['References/Sources/L/lovelace2024/@lovelace2024.md']);
     const text = await vault.read(result.notes[0]!.path);
     expect(properties(text)).toEqual({
-      'citation-key': 'lovelace2024', authors: ['Ada Lovelace'], title: 'The evolution of island diversity',
+      type: 'Reference--Citation', 'citation-key': 'lovelace2024', authors: ['Ada Lovelace'], title: 'The evolution of island diversity',
       aliases: ['The evolution of island diversity'],
       year: 2024, abstract: 'An abstract: with YAML punctuation.', citation: 'Lovelace, A. (2024). The evolution of island diversity.',
       'descriptor-tags': ['islands', 'evolution'],
@@ -97,7 +97,7 @@ describe('citation notes', () => {
     records[0]!.data = { itemType: 'book' };
     result = await exporter().export(contexts());
     expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(result.notes[0]!.path))).toEqual({ 'citation-key': '', authors: [], aliases: [], citation: '(N.d.).', 'descriptor-tags': [] });
+    expect(properties(await vault.read(result.notes[0]!.path))).toEqual({ type: 'Reference--Citation', 'citation-key': '', authors: [], aliases: [], citation: '(N.d.).', 'descriptor-tags': [] });
   });
 
   it('renders independent file templates, catalog tags, and resolved paths without annotation values', async () => {
@@ -162,7 +162,7 @@ describe('citation notes', () => {
     expect(loaded.annotationsBase).toBe('Custom');
     expect(loaded.properties).toEqual(saved.properties);
     expect(loaded.citationNotesBase).toBe('References/Sources');
-    expect(loaded.citationNoteProperties.map(property => property.name)).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
+    expect(loaded.citationNoteProperties.map(property => property.name)).toEqual(['type', 'citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
     expect(loaded.citationNoteBodyTemplate).toBe('');
     expect(loaded.citationNoteTitleTemplate).toBe('{{ reference.citation.apaLong | default: reference.title | default: reference.key }}');
     expect(loadSettings({ citationNoteTitleTemplate: '{{ reference.citation.apaShort }}' }).citationNoteTitleTemplate).toBe('{{ reference.citation.apaShort }}');

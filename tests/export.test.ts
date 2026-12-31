@@ -159,6 +159,8 @@ describe('annotation export', () => {
     expect(text).toContain('^zotero-12345-ANNOT001');
     expect(text).not.toContain('<!-- zotero-atomic:');
     const properties = frontmatter(text);
+    expect(properties.type).toBe('Reference--Annotation');
+    expect(properties).not.toHaveProperty('_content-type');
     expect(Object.keys(properties)).toEqual(settings.properties.map(row => row.name).filter(name => !['date-added', 'date-modified'].includes(name)));
     expect(properties['annotation-key']).toBe('ANNOT001');
     expect(properties['reference-title']).toBe('The evolution of island diversity');

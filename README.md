@@ -100,6 +100,7 @@ Turn the concepts you highlighted and assigned Zotero descriptor tags in Zotero 
 
 - Filter, flag, and group annotations while previewing text, images, and mathematics.
 - Generate individual Annotation notes to link or embed, with links back to Zotero and configurable topic-note links and backlinks.
+- The default `[!annotation]` callout has a highlighter icon and theme-aware styling while the plugin is enabled.
 - Assemble selections into a reading document or slide deck.
 
 ![Annotations workbench showing passages, comments, Zotero descriptor tags, and a preview](docs/assets/annotations.png)
@@ -215,6 +216,8 @@ duplicates its `title` property. This includes Citation, Annotation, Comment,
 Descriptor, and Collection notes and Compilations. Citation aliases use the Reference
 title stored in frontmatter. Compilations use the title entered in the creation
 dialog. Property templates remain configurable.
+
+The default `type` property is `Reference--Citation` for Citation notes, `Reference--Annotation` for Annotation notes, `Reference--Comment` for Comment notes, `Descriptor` for Descriptor notes, `Reference--Collection` for Collection notes, and `Reference--Compilation` for Compilations. The first five note types have configurable property templates.
 
 The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
 
