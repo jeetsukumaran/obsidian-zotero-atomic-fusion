@@ -19,9 +19,7 @@ export type NoteRoot = { kind: 'annotation'; context: AnnotationContext }
   | { kind: 'comment'; context: CommentContext }
   | { kind: 'citation'; context: ReferenceContext }
   | { kind: 'descriptor'; id: string }
-  | { kind: 'collection'; id: string }
-  | { kind: 'compilation'; path: string; title: string; contexts: Array<AnnotationContext | CommentContext>; body: string;
-      properties?: Record<string, Json>; assets?: Map<string, Uint8Array> };
+  | { kind: 'collection'; id: string };
 
 export interface NoteOperationOptions {
   relationships?: NoteRelationship[];
@@ -149,7 +147,6 @@ export class NoteOperations {
 
   private rootID(root: NoteRoot): string {
     if (root.kind === 'descriptor' || root.kind === 'collection') return root.id;
-    if (root.kind === 'compilation') return `compilation:${root.path}`;
     return `${root.kind}:${root.kind === 'citation' ? referenceIdentity(root.context) : root.context.zt.stableID}`;
   }
 
@@ -159,7 +156,6 @@ export class NoteOperations {
       const node = this.metadataByID.get(root.id);
       return `${definition}, ${JSON.stringify(node?.name ?? root.id)} (${node?.libraryIdentity ?? root.id})`;
     }
-    if (root.kind === 'compilation') return `${definition}, ${JSON.stringify(root.path)}`;
     const { context } = root, reference = `${stringValue(context.reference.citationKey) || context.zt.referenceKey} (${context.zt.libraryIdentity}, ${context.zt.referenceKey})`;
     return `${definition}, Reference ${reference}${root.kind === 'citation' ? '' : `, ${root.kind} ${root.kind === 'annotation' ? stringValue(root.context.annotation.key) : root.context.comment.key}`}`;
   }
@@ -174,8 +170,6 @@ export class NoteOperations {
       metadata = await this.metadata.plan(node, processing, signal, { content: false });
       if (!metadata) return undefined;
       destination = metadata; context = metadata.scope;
-    } else if (root.kind === 'compilation') {
-      destination = root; context = { compilation: { title: root.title, vaultNotePath: root.path }, members: root.contexts };
     } else {
       const resolved = root.kind === 'annotation' ? await this.templates.annotationDestination(root.context, this.settings, base)
         : root.kind === 'comment' ? await this.templates.commentDestination(root.context, this.settings, base)
@@ -227,12 +221,6 @@ export class NoteOperations {
   }
 
   private candidates(root: NoteRoot, destination: NoteRelationship['destination']): Array<{ request: NoteRoot; context?: NoteLinkContext }> {
-    if (root.kind === 'compilation') return root.contexts.flatMap(context => {
-      if (destination === 'annotation') return 'annotation' in context ? [{ request: { kind: 'annotation' as const, context }, context }] : [];
-      if (destination === 'comment') return 'comment' in context ? [{ request: { kind: 'comment' as const, context }, context }] : [];
-      return this.candidates('annotation' in context ? { kind: 'annotation', context } : { kind: 'comment', context }, destination)
-        .map(candidate => ({ ...candidate, context }));
-    });
     if (root.kind === 'descriptor' || root.kind === 'collection') {
       const node = this.metadataByID.get(root.id)!;
       if (destination === 'citation') return this.referencesForOwners(node.ownerIDs)
@@ -263,13 +251,11 @@ export class NoteOperations {
 
   private relationScope(origin: OperationNote, target: OperationNote, member?: NoteLinkContext): object {
     // A concrete record supplies Reference fields only for the relationship being rendered.
-    const record = origin.kind === 'compilation' ? member ?? {}
-      : origin.metadata ? target.metadata ? member ?? {} : target.context : origin.context;
+    const record = origin.metadata ? target.metadata ? member ?? {} : target.context : origin.context;
     const fields = target.context as Record<string, unknown>;
-    const field = { annotation: 'annotation', comment: 'comment', citation: 'citationNote', descriptor: 'descriptorNote', collection: 'collectionNote', compilation: 'compilation' }[target.kind];
+    const field = { annotation: 'annotation', comment: 'comment', citation: 'citationNote', descriptor: 'descriptorNote', collection: 'collectionNote' }[target.kind];
     const destinationFields = Object.hasOwn(fields, field) ? { [field]: fields[field] } : {};
     return { ...(target.metadata?.scope ?? {}), ...(origin.metadata?.scope ?? {}), ...record, ...destinationFields,
-      ...(origin.kind === 'compilation' ? origin.context : {}),
       origin: origin.origin, destination: target.origin };
   }
 
@@ -294,7 +280,7 @@ export class NoteOperations {
   async plan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
     this.metadata = new MetadataNotes(this.vault, this.templates, this.settings, this.dependencies.metadataReplacement);
     const plan: NoteOperationPlan = { notes: [], roots: [], relationships: [], metadataWrites: [], errors: [], warnings: [], skipped: 0, cancelled: false, options: { ...options },
-      preview: { annotation: 0, comment: 0, citation: 0, descriptor: 0, collection: 0, compilation: 0, roots: 0, destinations: 0 } };
+      preview: { annotation: 0, comment: 0, citation: 0, descriptor: 0, collection: 0, roots: 0, destinations: 0 } };
     const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, plan.warnings, this.dependencies.decidePropertyError);
     const resolved = new Map<string, OperationNote | undefined>(), scheduled = new Map<string, OperationNote>();
     try {
@@ -389,9 +375,6 @@ export class NoteOperations {
       return { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true,
         properties: await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
     }
-    if (note.request.kind === 'compilation') return { body: note.request.body,
-      properties: note.request.properties ?? { type: 'Reference--Compilation', title: note.request.title, aliases: [note.request.title] },
-      files: note.request.assets ?? new Map<string, Uint8Array>(), preserve: options.preserveUnmanagedFields ?? true };
     if (note.kind === 'annotation') {
       const context = note.context as AnnotationContext;
       const entry = await this.annotationsExporter.renderEntry(context, context.annotationsBase!, options.missingImagePolicy ?? this.settings.missingImagePolicy, warnings, note.path);
@@ -539,7 +522,7 @@ export class NoteOperations {
     };
     for (const note of plan.notes) if (written.has(note.path)) for (const row of rows) {
       if (row.origin === note.kind && row.forwardLink) designate(note.path, row.forwardProperty);
-      if (row.origin !== 'compilation' && row.destination === note.kind && row.backlink) designate(note.path, row.backlinkProperty);
+      if (row.destination === note.kind && row.backlink) designate(note.path, row.backlinkProperty);
     }
     for (const relation of plan.relationships) {
       if (!successful.has(relation.owner.id) || relation.failed || !this.vault.exists(relation.origin.path)) continue;
@@ -571,14 +554,6 @@ export class NoteOperations {
         if (!relation.failed) for (const { backward } of relation.targets) if (backward) add(backward);
       }
     }
-    const compilationProperties = new Set(rows.filter(row => row.origin === 'compilation' && row.backlink)
-      .map(row => row.backlinkProperty.trim()).filter(name => name && !name.includes('{{') && !name.includes('{%')));
-    const templatedCompilationProperty = rows.some(row => row.origin === 'compilation' && row.backlink
-      && (row.backlinkProperty.includes('{{') || row.backlinkProperty.includes('{%')));
-    const compilationPaths = plan.roots.filter(root => root.kind === 'compilation' && successful.has(root.id)).map(root => root.path.replace(/\.md$/i, ''));
-    for (const relation of plan.relationships) if (relation.origin.kind === 'compilation') for (const target of relation.targets) {
-      if (target.backward) compilationProperties.add(target.backward.property);
-    }
     const restrictedForward = new Map<string, Set<string>>();
     for (const relation of plan.relationships) if (!relation.origin.primary && relation.row.forwardLink) {
       const names = restrictedForward.get(relation.origin.path) ?? new Set<string>();
@@ -590,14 +565,8 @@ export class NoteOperations {
     for (const [path, properties] of values) {
       this.checkCancelled(signal);
       const before = (parseNote(await this.vault.read(path)).document.toJS({ maxAliasCount: 50 }) ?? {}) as Record<string, unknown>;
-      const preservedCompilationProperties = templatedCompilationProperty ? properties.keys() : compilationProperties;
-      for (const name of preservedCompilationProperties) if (properties.has(name) && Object.hasOwn(before, name)) {
-        const retained = appendBacklinks(before[name], [], name).filter(link => !compilationPaths.some(compilation =>
-          link.startsWith(`[[${compilation}|`) || link === `[[${compilation}]]`));
-        properties.set(name, appendBacklinks(retained, properties.get(name)!, name));
-      }
       for (const [name, links] of properties) if ((this.catalog.partial || restrictedForward.get(path)?.has(name))
-        && !compilationProperties.has(name) && Object.hasOwn(before, name)) {
+        && Object.hasOwn(before, name)) {
         const destinations = new Set([...links.map(link => /^\[\[([^\]|]+)/.exec(link)?.[1]),
           ...(this.catalog.partial ? plan.roots.filter(root => successful.has(root.id)).map(root => root.path.replace(/\.md$/i, '')) : [])]);
         const retained = appendBacklinks(before[name], [], name).filter(link => !destinations.has(/^\[\[([^\]|]+)/.exec(link)?.[1]));

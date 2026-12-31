@@ -47,8 +47,8 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
       const expected = group.toLowerCase().includes('citation')
         ? ['Open citation notes', 'Generate citation notes']
         : group.toLowerCase().includes('annotation')
-          ? ['Open annotation notes', 'Generate atomic annotation notes', 'Generate aggregate annotations note', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']
-          : ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard', 'Generate aggregate comment note'];
+          ? ['Open annotation notes', 'Generate atomic annotation notes', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']
+          : ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard'];
       await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);
       await page.screenshot({ path: join(artifacts, `${kind}-${group.toLowerCase().replaceAll(' ', '-')}.png`) });
     }
@@ -87,7 +87,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   for (const [group, expected] of [
     ['Associated citation notes', ['Open citation notes', 'Generate citation notes']],
     ['Associated comment notes', ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard']],
-    ['Associated annotation notes', ['Open annotation notes', 'Generate atomic annotation notes', 'Generate aggregate annotations note', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']],
+    ['Associated annotation notes', ['Open annotation notes', 'Generate atomic annotation notes', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']],
   ]) {
     await menu(group).hover();
     await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);

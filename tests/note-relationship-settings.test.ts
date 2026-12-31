@@ -29,7 +29,7 @@ vi.mock('../src/ui/note-relationship-controls', () => ({
   noteRelationshipSelection: mocks.selection,
   setRelationshipChoices: (row: NoteRelationship, value: boolean) => { row.forwardLink = value; row.createDestination = value; row.backlink = value; },
   NOTE_KIND_LABELS: { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
-    descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' },
+    descriptor: 'Descriptor notes', collection: 'Collection notes' },
 }));
 vi.mock('../src/ui/note-relationship-preview', () => ({ noteRelationshipPreview: mocks.preview }));
 vi.mock('../src/ui/settings/editor', () => ({
@@ -65,7 +65,7 @@ function renderRow(group: SettingDefinitionGroup | SettingDefinitionPage, name?:
 }
 
 describe('relationship creation defaults in note settings', () => {
-  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection', 'compilation'])('shows only the %s creation relationships', kind => {
+  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection'])('shows only the %s creation relationships', kind => {
     const { settings, ctx } = setup();
     const group = noteRelationshipDefaultsGroup(ctx, kind);
     expect(group.heading).toBe('Links and related notes');
@@ -95,7 +95,7 @@ describe('relationship creation defaults in note settings', () => {
     expect(ctx.update).not.toHaveBeenCalled();
   });
 
-  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection', 'compilation'])('selects all or none only for %s and keeps current link text', kind => {
+  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection'])('selects all or none only for %s and keeps current link text', kind => {
     const { settings, ctx, patch } = setup();
     renderRow(noteRelationshipDefaultsGroup(ctx, kind));
     const [, select] = mocks.selection.mock.calls[0]!;

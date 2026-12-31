@@ -113,8 +113,8 @@ describe('Markdown content rendering', () => {
     expect(JSON.parse(renderTabular([rows[0]!.fields], ['annotation.comment'], 'json'))).toEqual([{ 'annotation.comment': source }]);
     expect(renderTabular([rows[0]!.fields], ['annotation.comment'], 'csv')).toContain(source);
     const exporter = new AnnotationExporter(vault, settings, async () => []);
-    const result = await exportDocument(vault, exporter, settings, [catalog.annotations[0]!], { title: 'Original', base: '', filename: 'original', format: 'markdown' }, async () => new Uint8Array());
-    expect(await vault.read(result.path)).toContain(source);
+    const result = await exporter.export([catalog.annotations[0]!]);
+    expect(await vault.read(result.notes[0]!.path)).toContain(source);
   });
 
   it.each(['html', 'slides', 'pdf', 'pdf-slides'] as const)('renders Markdown and math before writing %s', async format => {

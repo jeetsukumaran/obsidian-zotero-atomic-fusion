@@ -155,7 +155,6 @@ export function noteTemplateScope(renderer: Renderer, settings: Settings, input:
     if (input.annotation.vaultNotePath !== undefined) {
       Object.assign(scope, { annotation: input.annotation, annotationsBase: input.annotationsBase, zt: input.zt });
     }
-    // Aggregate exports supply their own asset base without changing atomic-note destinations.
     if (input.annotationsBase !== undefined) Object.assign(scope, { annotationsBase: input.annotationsBase });
     if (input.citationNote?.vaultNotePath !== undefined) {
       Object.assign(scope, { citationNote: { ...input.citationNote, title: input.citationNote.title ?? scope.citationNote?.title }, citationNotesBase: input.citationNotesBase });

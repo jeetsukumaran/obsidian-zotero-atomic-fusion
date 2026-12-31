@@ -8,8 +8,7 @@ creation and the `reference-descriptor-notes` and
 ## Scope and settled behavior
 
 - The Notes settings group contains Citation, Comment, Annotation, Descriptor tag,
-  and Collection note settings, plus Relationship link property names. Aggregate
-  note dialogs remember their last folder and relationship choices.
+  and Collection note settings, plus Relationship link property names.
   Images and attachments settings appear in Policies. Descriptor and Collection templates independently
   define their folder, filename, title, body, and properties.
 - Metadata settings follow Filters, Destination, Content, Properties, and Links
@@ -30,14 +29,13 @@ creation and the `reference-descriptor-notes` and
   inclusions allow all. Filters leave workbench records intact. Zotero descriptor tags expose their raw name;
   Collections expose name, full path, and key.
 - Citation, Annotation, Comment, Descriptor, and Collection note settings have
-  a Links and related notes group. Aggregate note dialogs remember their last
-  successful choices. Forward links and backlinks are initially enabled;
+  a Links and related notes group. Forward links and backlinks are initially enabled;
   missing-destination creation is disabled, with one row per destination and one checkbox per choice.
 - Relationship link property names configures property names and display titles
-  for all 23 directed relationships. Both accept Liquid. The README contains
+  for all 18 directed relationships. Both accept Liquid. The README contains
   the complete property defaults table.
 - Creation dialogs show the same visible table. Ordinary note dialogs use an
-  operation draft; aggregate note dialogs remember successful choices.
+  operation draft.
 - Explicit roots expand once. Existing scheduled endpoints can be cross-linked;
   writing a backlink never schedules another note. Disabling Citation creation
   for an Annotation operation cannot be bypassed by its Descriptor destination.
@@ -51,8 +49,6 @@ creation and the `reference-descriptor-notes` and
   links update; missing-note creation controls only absent destinations.
 - `reference-citation-note` remains the singular Citation-note link where
   applicable. `reference-citation-text` remains bibliographic content.
-- Compilations have outward relationships and backlinks, but other note kinds
-  cannot automatically create a Compilation with unspecified membership.
 - No shared-profile format, per-note profile bindings, compatibility aliases,
   or migration machinery remains in this feature.
 
@@ -69,7 +65,7 @@ must not rerender that directory independently. `evaluateNoteReplacement` in
 
 `NoteOperations` in `src/note-operations.ts` resolves operation roots, direct
 relationships, destination scheduling, collision checks, writes, and final link
-reconciliation. Citation, Annotation, Comment, compilation, workbench, and command
+reconciliation. Citation, Annotation, Comment, workbench, and command
 entry points use it; they must not schedule related notes independently.
 
 `note-relationships.ts` supplies the complete directed table and validates
@@ -84,13 +80,12 @@ Run `npm run check` on Node 26 for source/CSS lint, lint regression checks,
 type checking, unit tests, query-engine checks, and the production build.
 Run `npm run docs:html` to verify the README. Application checks use isolated
 Obsidian vaults and synthetic Zotero libraries, including metadata-note
-settings/actions, general settings, Reference generation, and Child-note and
-compilation workbench actions. Inspect screenshots and actual generated files.
+settings/actions, general settings, Reference generation, and Child-note workbench actions. Inspect screenshots and actual generated files.
 
 Regressions must exercise Annotation → Descriptor with Citation disabled, reverse
 Descriptor → Citation creation, all independent switches, existing body preservation,
 same-target conflicts, literal replacement values, stable library identity,
-operation overrides, manual links, and compilation contexts.
+operation overrides and manual links.
 UI checks use the real settings and generation dialogs and inspect actual
 generated Markdown. Settings checks verify template and property
 persistence, keyboard navigation, live-library field previews, mapping-filter editing, and filtered note creation. They also verify

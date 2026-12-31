@@ -1,5 +1,4 @@
 import { defaultMetadataNoteSettings, loadMetadataNoteSettings } from './metadata-note-settings';
-import { loadCompilationPreferences } from './compilation-preferences';
 import { migrateSettings } from './settings-migration';
 import { defaultNoteRelationships, loadNoteRelationships } from './note-relationships';
 import { defaultGlobalFilters } from './filters';
@@ -158,7 +157,6 @@ export function defaultSettings(): Settings {
     betterBibtexLibraryID: '',
     zoteroDataDirectory: '',
     annotationsBase: 'References/Sources',
-    compilationPreferences: { directory: '', choices: {} },
     notePathMigrationVersion: 1,
     notePropertyMigrationVersion: 1,
     citationNotesBase: 'References/Sources',
@@ -244,14 +242,14 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   const defaults = defaultSettings();
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved?.[key as keyof Settings] ?? value])) as unknown as Settings;
   if (!['parent', 'vault'].includes(settings.assetLocation)) settings.assetLocation = defaults.assetLocation;
-  settings.compilationPreferences = loadCompilationPreferences(settings.compilationPreferences);
   if (!['auto', 'http'].includes(settings.connectionMethod)) settings.connectionMethod = defaults.connectionMethod;
   if (typeof settings.showSnapshotProgress !== 'boolean') settings.showSnapshotProgress = defaults.showSnapshotProgress;
   if (!['stop', 'ask', 'skip-log', 'skip-warn', 'skip-silent'].includes(settings.propertyErrorPolicy)) settings.propertyErrorPolicy = defaults.propertyErrorPolicy;
   if (!Number.isFinite(settings.zoteroWriteIntervalSeconds) || settings.zoteroWriteIntervalSeconds < 0) settings.zoteroWriteIntervalSeconds = defaults.zoteroWriteIntervalSeconds;
   settings.descriptorNotes = loadMetadataNoteSettings(settings.descriptorNotes, 'descriptor');
   settings.collectionNotes = loadMetadataNoteSettings(settings.collectionNotes, 'collection');
-  settings.noteRelationships = loadNoteRelationships(settings.noteRelationships);
+  const validRelationships = new Set(defaultNoteRelationships().map(row => `${row.origin}:${row.destination}`));
+  settings.noteRelationships = loadNoteRelationships(settings.noteRelationships.filter(row => validRelationships.has(`${row.origin}:${row.destination}`)));
   const filters = defaultGlobalFilters();
   settings.globalFilters = structuredClone(Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, settings.globalFilters[key as keyof typeof filters] ?? value])) as typeof filters);
   settings.commentProperties = structuredClone(settings.commentProperties);

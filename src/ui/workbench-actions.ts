@@ -40,9 +40,7 @@ export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: 
     const presentation: ActionPresentation = { table, targetLabel: label };
     add(child, 'Open annotation notes', () => owner.openAnnotationNotes(contexts, snapshot!), !contexts.length);
     child.addSeparator();
-    for (const action of ['annotation-notes', 'markdown'] as const) {
-      add(child, ANNOTATION_ACTION_LABELS[action], () => owner.annotationAction(action, contexts, snapshot!, presentation), !contexts.length);
-    }
+    add(child, ANNOTATION_ACTION_LABELS['annotation-notes'], () => owner.annotationAction('annotation-notes', contexts, snapshot!, presentation), !contexts.length);
     add(child, 'Copy annotations to clipboard', () => owner.copyAnnotationNotes(contexts, snapshot!, false), !contexts.length);
     add(child, 'Copy annotation notes to clipboard', () => owner.copyAnnotationNotes(contexts, snapshot!, true), !contexts.length);
   });
@@ -53,7 +51,6 @@ export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: 
     add(child, 'Generate comment notes', () => owner.itemOperations.generateComments(contexts, snapshot!), !contexts.length);
     add(child, 'Copy comments to clipboard', () => owner.itemOperations.copyComments(contexts, snapshot!, false), !contexts.length);
     add(child, 'Copy comment notes to clipboard', () => owner.itemOperations.copyComments(contexts, snapshot!, true), !contexts.length);
-    add(child, 'Generate aggregate comment note', () => owner.itemOperations.exportItems(contexts, snapshot!, 'markdown', table), !contexts.length);
   });
   if (kind === 'annotations') { annotations(); citation(); }
   else if (kind === 'comments') { comments(); citation(); annotations(); }

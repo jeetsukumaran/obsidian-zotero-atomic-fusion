@@ -9,7 +9,7 @@ import { ObsidianStore } from '../obsidian-store';
 import { RichContentRenderer } from '../rich-content';
 import { errorMessage, stringValue, type AttachmentContext, type CommentContext, type ItemContext } from '../types';
 import { attachmentPath, attachmentRenameFilename, copyAttachments } from '../workbench/attachments';
-import { defaultFormatting, documentExtension, exportCommentCompilation, renderDocument, type DocumentFormat } from '../workbench/documents';
+import { defaultFormatting, documentExtension, exportCommentMarkdown, renderDocument, type DocumentFormat } from '../workbench/documents';
 import { contextID } from '../workbench/items';
 import { printPDF } from '../workbench/pdf';
 import { type WorkbenchSnapshot } from '../workbench/session';
@@ -19,14 +19,11 @@ import { zoteroDescriptorTagNames } from './annotation-review';
 import { exportTable } from './export-fields';
 import { propertyErrorDecision } from './property-error-dialog';
 import { reviewOperation, type ReviewCell } from './review-dialog';
-import { SettingsEditor, textField, toggleField } from './settings/editor';
-import { chooseVaultNoteLocation } from './vault-note-location';
+import { SettingsEditor, selectField, textField, toggleField } from './settings/editor';
 import { confirmBulkOpen } from './bulk-open';
 import type { NoteRelationship } from '../note-relationships';
 import type { Settings } from '../types';
 import { noteGenerationSummary } from './note-generation-summary';
-import { resolveVaultPath } from '../paths';
-import { compilationDefaultTitle, compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
 
 function confirmCreation(app: App, paths: string[], contexts: CommentContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
@@ -162,31 +159,22 @@ export class ItemOperations {
       }), 'Zotero export');
       return;
     }
-    const contexts = structuredClone(input), exporter = this.exporter(snapshot), settings = structuredClone(this.owner.settings);
-    const directory = compilationDirectory(settings.compilationPreferences, path => !!this.owner.app.vault.getFolderByPath(path));
-    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: format === 'markdown' ? compilationDefaultTitle('comment') : 'Zotero export', relationships: compilationRelationships(settings.noteRelationships, settings.compilationPreferences) }, {
+    const contexts = structuredClone(input), exporter = this.exporter(snapshot);
+    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export', format }, {
       saveLabel: 'Export', cancellable: true,
       render: (container, draft) => {
-        const preview = format === 'markdown' ? noteGenerationSummary(this.owner.app, settings, snapshot,
-          async () => [{ kind: 'compilation', path: resolveVaultPath(await exporter.templates.renderText(compilationFilenameTemplate('comment'), {}), directory, 'md', settings.maxFilenameLength, true), title: draft.title,
-            contexts: contexts.filter((context): context is CommentContext => 'comment' in context), body: '' }],
-          () => ({}), draft.relationships, ['compilation']) : undefined;
-        textField(container, 'Document title', draft.title, value => { draft.title = value; preview?.refresh(); });
-        if (preview) { preview.controls(container); preview.summary(container); return preview.dispose; }
+        textField(container, 'Document title', draft.title, value => { draft.title = value; });
+        selectField(container, 'Format', draft.format, { markdown: 'Markdown', html: 'HTML', slides: 'HTML slides', pdf: 'PDF', 'pdf-slides': 'PDF slides' }, value => { draft.format = value as Exclude<DocumentFormat, 'csv' | 'json'>; });
       },
       save: async (options, signal) => {
-        const extension = documentExtension(format);
-        const path = format === 'markdown'
-          ? await chooseVaultNoteLocation(this.owner.app, directory, `${await exporter.templates.renderText(compilationFilenameTemplate('comment'), {})}.md`, settings.maxFilenameLength)
-          : (await dialog.showSaveDialog({ title: 'Export to file', defaultPath: `${options.title}.${extension}`, filters: [{ name: format, extensions: [extension] }] })).filePath;
+        const extension = documentExtension(options.format);
+        const path = (await dialog.showSaveDialog({ title: 'Export to file', defaultPath: `${options.title}.${extension}`, filters: [{ name: options.format, extensions: [extension] }] })).filePath;
         if (!path) return;
         await this.owner.session.run(async () => {
           this.owner.session.assertGlobalFilters(snapshot.settings);
-          if (format === 'markdown') {
+          if (options.format === 'markdown') {
             if (!contexts.every((context): context is CommentContext => 'comment' in context)) throw new Error('Document exports require Comment notes.');
-            const result = await exportCommentCompilation(new ObsidianStore(this.owner.app), exporter, settings, contexts, path,
-              options.title, signal, propertyErrorDecision(this.owner.app), snapshot.catalog, options.relationships);
-            await this.owner.rememberCompilation(path, options.relationships);
+            const result = await exportCommentMarkdown(exporter, contexts, path, options.title, signal);
             if (result.warnings.length) this.owner.report('Comment export details', result.warnings);
             new Notice(`Created ${path}`, 8000);
             return;
@@ -198,8 +186,8 @@ export class ItemOperations {
             const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
             sections.push(`<section>${new RichContentRenderer(entry.embeddedImages).render(entry.body)}</section>`);
           }
-          const html = renderDocument(options.title, sections, format, defaultFormatting());
-          const content = format === 'pdf' || format === 'pdf-slides' ? await printPDF(html) : html;
+          const html = renderDocument(options.title, sections, options.format, defaultFormatting());
+          const content = options.format === 'pdf' || options.format === 'pdf-slides' ? await printPDF(html) : html;
           if (warnings.length) this.owner.report('Comment export details', warnings);
 
           if (signal.aborted) return;

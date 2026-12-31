@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnComponent, RowComponent } from 'tabulator-tables';
 import { buildCatalog } from '../src/catalog';
 import { localDateTime } from '../src/date-time';
-import { compilationDefaultTitle, compilationFilenameTemplate } from '../src/compilation-preferences';
 import { defaultSettings } from '../src/defaults';
 import { Templates } from '../src/templates';
 import { projectAnnotationCatalog, projectReferenceCatalog } from '../src/workbench/model';
@@ -14,18 +13,6 @@ beforeEach(() => vi.stubEnv('TZ', 'America/Los_Angeles'));
 afterEach(() => vi.unstubAllEnvs());
 
 describe('local timestamp display', () => {
-  it('renders aggregate-note filename templates using the current local calendar day', async () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date('2024-01-01T01:30:00Z'));
-      expect(compilationDefaultTitle('annotation')).toBe('Reference annotations 2023-12-31');
-      expect(compilationDefaultTitle('comment')).toBe('Reference comments 2023-12-31');
-      const templates = new Templates(new MemoryVault());
-      expect(await templates.renderText(compilationFilenameTemplate('annotation'), {})).toBe('Reference Annotations 20231231');
-      expect(await templates.renderText(compilationFilenameTemplate('comment'), {})).toBe('Reference Comments 20231231');
-    } finally { vi.useRealTimers(); }
-  });
-
   it('formats UTC, offset, and database instants to local seconds across seasonal offsets and midnight', () => {
     expect(localDateTime('2024-01-01T00:00:00Z')).toBe('2023-12-31T16:00:00');
     expect(localDateTime('2024-07-01T00:00:00.123Z')).toBe('2024-06-30T17:00:00');

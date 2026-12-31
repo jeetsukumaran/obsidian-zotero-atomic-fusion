@@ -45,11 +45,10 @@ does not replace application or platform testing.
 
 Relationship creation defaults for Citation, Annotation, Comment, Descriptor,
 and Collection notes belong in each note type's **Links and related notes**
-group. Their dialog choices modify only an operation draft. Aggregate note
-dialogs remember their last successful relationship choices. The central
+group. Their dialog choices modify only an operation draft. The central
 relationship editor controls property names and display text; saving those
-templates must preserve creation defaults and remembered choices. UI checks
-should cover saved defaults, temporary overrides, and aggregate preferences.
+templates must preserve creation defaults. UI checks
+should cover saved defaults and temporary overrides.
 
 Lint exceptions are narrow and explained at their call sites. Control-character
 regexes intentionally validate names and paths. Liquid text conversion and

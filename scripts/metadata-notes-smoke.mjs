@@ -386,7 +386,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
 
   await home(); await row('Relationship link property names').click();
   const rows = (await saved()).noteRelationships;
-  expect(rows).toHaveLength(23);
+  expect(rows).toHaveLength(18);
   for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([true, false, true]);
   await relation('Annotation', 'Descriptor').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('reference-descriptor-notes');
@@ -402,15 +402,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByLabel('Backlink preview', { exact: true }).scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'raw-tag-link-label-preview.png') });
   await save();
-  await row('Compilations → Collection notes').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Backlink property', { exact: true })).toHaveValue('reference-compilations');
-  for (const name of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
-    await expect(editor().getByLabel(name, { exact: true })).toHaveCount(0);
-  }
-  await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('All 23 relationships default to enabled links and disabled missing-note creation; central editors configure property names and display text while note-type settings and aggregate dialogs control creation choices.');
+  checks.push('All 18 relationships default to enabled links and disabled missing-note creation; central editors configure property names and display text while note-type settings control creation choices.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   records.find(record => record.key === 'ANNOT001').data.tags.push({ tag: '~Concept > excluded-topic : omits' }, { tag: '~Other > outside-inclusions : omits' });

@@ -6,7 +6,7 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 
 /** Check persisted defaults and temporary operation choices through the actual Obsidian UI. */
 export async function verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks }) {
-  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' };
+  const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', descriptor: 'Descriptor notes', collection: 'Collection notes' };
   const choices = { forwardLink: 'Create/update forward link', createDestination: 'Create if required', backlink: 'Create/update backlink' };
   const label = (relation, key) => `${labels[relation.origin]} → ${labels[relation.destination]}: ${choices[key]}`;
   const saved = async () => {
@@ -38,7 +38,6 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   };
   const matrix = ui.locator('.zaf-note-relationship-matrix:visible');
   for (const [kind, name] of Object.entries(labels)) {
-    if (kind === 'compilation') continue;
     await navigate(kind === 'descriptor' ? 'Descriptor tag notes' : name);
     const defaults = initial.filter(relation => relation.origin === kind);
     await expect(matrix.locator('tbody tr')).toHaveCount(defaults.length);
@@ -217,15 +216,6 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await expect(summary).toContainText('0 comment notes');
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  await page.evaluate(id => {
-    const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
-    plugin.annotationAction('markdown', [snapshot.catalog.annotations[0]], snapshot,
-      { targetLabel: 'Selected annotation', table: { availableFields: [], displayedFields: [], rows: [] } });
-  }, pluginID);
-  await expect(operationMatrix.locator('tbody th').nth(1)).toHaveText('Annotation notes (1)');
-  await expect(summary).toContainText('1 compilation');
-  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
-
   for (const [command, kind] of [['create-descriptor-note', 'descriptor'], ['create-collection-note', 'collection']]) {
     await page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
     await page.locator('.prompt:visible .suggestion-item').first().click();
@@ -245,5 +235,5 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (0)');
   await expect(summary).toContainText('1 citation note');
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
-  checks.push('Annotation creation, missing-note confirmation, Comment generation, compilations, Descriptor notes, and Collection notes show row totals and generation counts, including existing destinations and update-only mode.');
+  checks.push('Annotation creation, missing-note confirmation, Comment generation, Descriptor notes, and Collection notes show row totals and generation counts, including existing destinations and update-only mode.');
 }

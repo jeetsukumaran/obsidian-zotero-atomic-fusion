@@ -206,7 +206,7 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
   }
   add('collection.key', 'Text', 'Native Zotero collection key.');
   add('collection.library', 'Object', 'Library object for this collection, with type, id, and optional name.');
-  add('members', 'Object or list', 'Descriptor and Collection note templates: explicit member context lists. Compilation relationship templates: selected Annotation or Comment contexts as a list. Metadata note templates do not select an arbitrary scalar Reference.');
+  add('members', 'Object or list', 'Descriptor and Collection note templates: explicit member context lists. Metadata note templates do not select an arbitrary scalar Reference.');
   add('members.references', 'List', 'Descriptor notes: Reference contexts with directly assigned descriptor tags. Collection notes: directly contained Reference contexts. Each entry exposes reference.*, citationNote.*, zt.*, and raw.* when available.');
   add('members.annotations', 'List', 'Descriptor notes: Annotation contexts with directly assigned descriptor tags. Collection notes: Annotation contexts owned by contained References. Each entry exposes annotation.*, reference.*, and zt.*.');
   add('members.comments', 'List', 'Descriptor notes: child-note contexts with directly assigned descriptor tags. Collection notes: child-note contexts owned by contained References. Each entry exposes comment.*, reference.*, and zt.*.');
@@ -219,7 +219,5 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
   add('assets', 'List', 'Imported assets in body/property templates. Each entry has key, kind, extension, and path; loop with {% for asset in assets %}.');
   for (const field of ['key', 'kind', 'extension']) add(`asset.${field}`, 'Text', 'Available when looping over imported assets in body/property templates.');
   add('asset.path', 'Text', 'Available when looping over imported assets in body/property templates.');
-  add('document.title', 'Text', 'Aggregate annotation document filename and base-folder templates: title entered in the generation dialog.');
-  add('document.count', 'Number', 'Aggregate annotation document filename and base-folder templates: number of selected annotations.');
   return [...fields.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

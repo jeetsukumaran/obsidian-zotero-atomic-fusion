@@ -62,7 +62,7 @@ describe('LiquidJS variable glossary', () => {
     for (const name of ['annotation.highlight', 'annotation.compiledText', 'reference.compiledTitleAbstractCollectionNames',
       'annotation.zoteroDescriptorTagsCombined', 'annotation.zoteroDescriptorTagsCombined.raw', 'annotation.zoteroDescriptorTagsCombined.string', 'annotation.zoteroDescriptorTagsCombined.list',
       'reference.date', 'reference.date.year', 'reference.authors', 'reference.citation.apaLong', 'reference.citation.apaShort', 'reference.citation.bibtex', 'citationNote.vaultNotePath', 'annotation.vaultNotePath', 'attachment.filename', 'zt.itemID', 'zt.blockID',
-      'raw.annotation', 'raw.reference', 'collections', 'annotationsBase', 'assets', 'asset.path', 'document.title', 'document.count']) {
+      'raw.annotation', 'raw.reference', 'collections', 'annotationsBase', 'assets', 'asset.path']) {
       expect(fields.find(field => field.name === name)?.description).toBeTruthy();
     }
     expect(fields.find(field => field.name === 'annotation.zoteroDescriptorTagsCombined.raw')?.description).toContain('tag records');

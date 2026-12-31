@@ -2,7 +2,7 @@ import type { NoteKind } from './types';
 
 export interface NoteRelationship {
   origin: NoteKind;
-  destination: Exclude<NoteKind, 'compilation'>;
+  destination: NoteKind;
   forwardLink: boolean;
   createDestination: boolean;
   backlink: boolean;
@@ -13,13 +13,13 @@ export interface NoteRelationship {
 }
 
 export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
-  citation: 'Citation', annotation: 'Annotation', comment: 'Comment', descriptor: 'Descriptor', collection: 'Collection', compilation: 'Compilation',
+  citation: 'Citation', annotation: 'Annotation', comment: 'Comment', descriptor: 'Descriptor', collection: 'Collection',
 };
 
-const destinations: Record<NoteKind, Exclude<NoteKind, 'compilation'>[]> = {
+const destinations: Record<NoteKind, NoteKind[]> = {
   annotation: ['citation', 'descriptor', 'collection'], comment: ['citation', 'descriptor', 'collection'],
   citation: ['annotation', 'comment', 'descriptor', 'collection'], descriptor: ['citation', 'annotation', 'comment', 'collection'],
-  collection: ['citation', 'annotation', 'comment', 'descriptor'], compilation: ['citation', 'annotation', 'comment', 'descriptor', 'collection'],
+  collection: ['citation', 'annotation', 'comment', 'descriptor'],
 };
 
 export function relationshipID(relationship: Pick<NoteRelationship, 'origin' | 'destination'>): string {
@@ -29,11 +29,11 @@ export function relationshipID(relationship: Pick<NoteRelationship, 'origin' | '
 export function relationshipProperty(kind: NoteKind, other: NoteKind): string {
   if (kind === 'citation') return other === 'annotation' || other === 'comment' ? 'reference-citation-note' : 'reference-citations';
   return { annotation: 'reference-annotations', comment: 'reference-comments', descriptor: 'reference-descriptor-notes',
-    collection: 'reference-collection-notes', compilation: 'reference-compilations' }[kind];
+    collection: 'reference-collection-notes' }[kind];
 }
 
 export function defaultNoteRelationships(): NoteRelationship[] {
-  return (['annotation', 'comment', 'citation', 'descriptor', 'collection', 'compilation'] as NoteKind[]).flatMap(origin =>
+  return (['annotation', 'comment', 'citation', 'descriptor', 'collection'] as NoteKind[]).flatMap(origin =>
     destinations[origin].map(destination => ({ origin, destination, forwardLink: true, createDestination: false, backlink: true,
       forwardProperty: relationshipProperty(destination, origin), forwardTitle: '', backlinkProperty: relationshipProperty(origin, destination), backlinkTitle: '' })));
 }

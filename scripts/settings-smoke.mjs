@@ -68,7 +68,6 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       await expect(row(name).locator('.setting-item-description')).toHaveText(`Configure Obsidian notes generated from Zotero ${item}`);
     }
     for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks', 'Shared link profiles']) await expect(row(name)).toHaveCount(0);
-    await expect(row('Compilations')).toHaveCount(0);
     await settingsPage.setViewportSize({ width: 1300, height: 1400 });
     await settingsPage.screenshot({ path: join(artifacts, 'settings-home.png') });
     await row('Relationship link property names').scrollIntoViewIfNeeded();

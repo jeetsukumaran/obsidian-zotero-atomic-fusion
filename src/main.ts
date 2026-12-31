@@ -43,8 +43,6 @@ import { planZoteroOpen, type ZoteroOpenKind } from './workbench/zotero-open';
 import type { ZoteroWriteClient } from './workbench/write-client';
 import { AnnotationWriter, type ZoteroDescriptorTagOrDeleteWrite } from './workbench/writes';
 import { exportDocument } from './workbench/documents';
-import { rememberCompilation } from './compilation-preferences';
-import type { NoteRelationship } from './note-relationships';
 import { printPDF } from './workbench/pdf';
 import type { AnnotationContext, NoteLinkContext } from './types';
 
@@ -165,12 +163,6 @@ export default class AtomicFusionPlugin extends Plugin {
     this.saveQueue = this.saveQueue.catch(() => {}).then(() => this.saveData(snapshot));
     await this.saveQueue;
     this.snapshotProgress.sync();
-  }
-
-  async rememberCompilation(path: string, relationships: readonly NoteRelationship[]): Promise<void> {
-    this.settings.compilationPreferences = rememberCompilation(path, relationships);
-    try { await this.saveSettings(); }
-    catch (error) { new Notice(`Note created, but its preferences could not be saved: ${errorMessage(error)}`, 8000); }
   }
 
   async setGlobalFilters(filters: GlobalFilters): Promise<void> {
@@ -371,9 +363,8 @@ export default class AtomicFusionPlugin extends Plugin {
           if (result.errors.length || result.warnings.length) this.report('Annotation note export', [summary, ...result.errors, ...result.warnings]);
         } else {
           progress('Rendering annotations…');
-          const result = await exportDocument(vault, exporter, settings, targets, options.document, printPDF, signal, captured.table.rows, snapshot.catalog, options.relationships);
-          if (action === 'export') { this.exportDirectory = options.document.base.trim(); this.app.saveLocalStorage(EXPORT_DIRECTORY_KEY, this.exportDirectory); }
-          else await this.rememberCompilation(result.path, options.relationships);
+          const result = await exportDocument(vault, exporter, settings, targets, options.document, printPDF, signal, captured.table.rows);
+          this.exportDirectory = options.document.base.trim(); this.app.saveLocalStorage(EXPORT_DIRECTORY_KEY, this.exportDirectory);
           new Notice(`Created ${result.path}`, 8000);
           if (result.warnings.length) this.report('Export details', result.warnings);
         }

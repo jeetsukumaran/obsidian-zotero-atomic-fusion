@@ -23,7 +23,7 @@ describe('settings startup recovery', () => {
   it('migrates old paths in data.json once, preserving custom and unrelated settings', async () => {
     const old = { annotationsBase: 'Sources/Notes', commentsBase: 'Sources/Notes/Custom', citationNotesBase: 'Custom',
       filenameTemplate: '{{ sourceKey }}/{{ annotation.key }}', commentFilenameTemplate: 'custom/{{ comment.key }}',
-      citationNoteFilenameTemplate: '{{ sourceKey }}/@{{ sourceKey }}', compilationsBase: 'Sources/Compilations',
+      citationNoteFilenameTemplate: '{{ sourceKey }}/@{{ sourceKey }}',
       descriptorNotes: { baseDirectory: 'Sources/Descriptors' }, collectionNotes: { baseDirectory: 'Elsewhere' },
       properties: [{ name: 'keywords', template: '{{ custom }}', type: 'list', emptyValue: 'keep' }],
       commentProperties: [{ name: 'keywords', template: '{{ comment.note }}', type: 'text' }],
@@ -43,7 +43,6 @@ describe('settings startup recovery', () => {
     expect(settings.citationNoteProperties[0]).toMatchObject({ name: 'descriptor-tags', template: '{{ reference.title }}' });
     const disk = JSON.parse(contents.get(path)!);
     expect(disk.unknown).toEqual({ value: 3 });
-    expect(disk.compilationsBase).toBeUndefined();
     expect(disk.notePathMigrationVersion).toBe(1);
     expect(disk.notePropertyMigrationVersion).toBe(1);
     await loadPluginSettings(files, path, recover);

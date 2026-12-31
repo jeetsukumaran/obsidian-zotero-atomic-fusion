@@ -49,7 +49,7 @@ then connect them to Citation, Annotation, and Comment notes through configurabl
 - **Metadata that fits your vault.** Give Descriptor and Collection notes their own templates, properties, and folder hierarchies. Configure link names and display text centrally.
 - **Hierarchical views for rediscovery.** Browse collection trees, expand References into their related records, and expand Zotero descriptor tags into assigned materials organized by type. Group Zotero descriptor tag names to bring related topics together.
 - **Naming and Zotero descriptor tag management.** Control generated note titles, folders, and filenames; preview Zotero descriptor tag renames, find-and-replace operations, deletions, and color changes.
-- **Selections across papers.** Combine filters, queries, previews, and flags to gather material, then generate notes and documents. Copy citations and bibliographies; export Markdown, HTML, PDF, slides, CSV, and JSON where supported.
+- **Selections across papers.** Combine filters, queries, previews, and flags to gather material, then generate notes and documents. Copy citations and bibliographies; export selected annotations or child notes as a single Markdown, HTML, PDF, or slides file, and export tabular data as CSV or JSON. Markdown exports embed images in the file.
 - **Local access.** Auto reads a detected local Zotero database, including with Zotero closed, and otherwise uses the local HTTP API. All Zotero changes use HTTP. No other Obsidian plugin is required.
 
 <details>
@@ -204,20 +204,17 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
 | Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
 | Imported Annotation and Comment assets | `References/Sources/<initial>/<source-key>/_assets/` |
-| Aggregate annotations note | `Reference Annotations YYYYMMDD.md` on first use |
-| Aggregate comment note | `Reference Comments YYYYMMDD.md` on first use |
 
-Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Aggregate-note filenames use the current local date. Their dialogs start in the vault root and remember the folder and link choices used for the last successful aggregate note; if that folder no longer exists they start at the root. Forward links and backlinks are enabled initially, while creation of missing related notes is disabled.
+Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Forward links and backlinks are enabled initially, while creation of missing related notes is disabled.
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 
 By default, every created note includes an `aliases` list whose first entry
 duplicates its `title` property. This includes Citation, Annotation, Comment,
-Descriptor, and Collection notes and Compilations. Citation aliases use the Reference
-title stored in frontmatter. Compilations use the title entered in the creation
-dialog, which defaults to `Reference annotations YYYY-MM-DD` or `Reference comments YYYY-MM-DD` using the local date. Property templates remain configurable.
+Descriptor, and Collection notes. Citation aliases use the Reference
+title stored in frontmatter. Property templates remain configurable.
 
-The default `type` property is `Reference--Citation` for Citation notes, `Reference--Annotation` for Annotation notes, `Reference--Comment` for Comment notes, `Descriptor` for Descriptor notes, `Reference--Collection` for Collection notes, and `Reference--Compilation` for Compilations. The first five note types have configurable property templates.
+The default `type` property is `Reference--Citation` for Citation notes, `Reference--Annotation` for Annotation notes, `Reference--Comment` for Comment notes, `Descriptor` for Descriptor notes, `Reference--Collection` for Collection notes. All five note types have configurable property templates.
 
 The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
 
@@ -225,7 +222,7 @@ The built-in `sourceKey` variable supplies the citation key or Zotero item key w
 {{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}
 ```
 
-Under **Policies → Images and attachments**, choose **Save in subdirectory of asset parent** to put imported images and attachments in a subdirectory of the generated note's folder. The subdirectory defaults to `_assets` and follows custom note filenames, folders, and operation overrides. Aggregate-note assets use the aggregate note's folder. Alternatively, choose **Save in vault directory** and configure a Liquid template for the vault-relative directory. That template has Reference and Citation note context, including `sourceKey`; Annotation and Comment fields are not available. Asset filenames use the source key, Zotero item key, and asset key so assets from different notes remain distinct. Existing files are not moved when the location changes.
+Under **Policies → Images and attachments**, choose **Save in subdirectory of asset parent** to put imported images and attachments in a subdirectory of the generated note's folder. The subdirectory defaults to `_assets` and follows custom note filenames, folders, and operation overrides. Alternatively, choose **Save in vault directory** and configure a Liquid template for the vault-relative directory. That template has Reference and Citation note context, including `sourceKey`; Annotation and Comment fields are not available. Asset filenames use the source key, Zotero item key, and asset key so assets from different notes remain distinct. Existing files are not moved when the location changes.
 
 Filename and vault asset-directory editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering. Both `/` and `\` separate folders, including separators supplied by template values; repeated separators collapse to `/`. Invalid characters, including `~` and `:`, become `-`. Leading dots, hyphens, and whitespace are trimmed after replacement, as are trailing dots and whitespace. Internal spaces are preserved, including repeated spaces. Components emptied by cleanup become `untitled`.
 
@@ -364,7 +361,7 @@ direct creation, and related-note creation.
 ### Links and related notes
 
 Open a note type's settings and find **Links and related notes** to set its
-creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. Aggregate note dialogs remember their last successful choices separately. The table lists the related note
+creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. The table lists the related note
 types with three checkboxes per row. Forward links and backlinks are enabled by default; creating missing notes is disabled by default:
 
 - **Create if required** creates the destination note when absent.
@@ -422,11 +419,6 @@ property, separate from these note links.
 | Collection | Annotation | `reference-annotations` | `reference-collection-notes` |
 | Collection | Comment | `reference-comments` | `reference-collection-notes` |
 | Collection | Descriptor | `reference-descriptor-notes` | `reference-collection-notes` |
-| Compilation | Citation | `reference-citations` | `reference-compilations` |
-| Compilation | Annotation | `reference-annotations` | `reference-compilations` |
-| Compilation | Comment | `reference-comments` | `reference-compilations` |
-| Compilation | Descriptor | `reference-descriptor-notes` | `reference-compilations` |
-| Compilation | Collection | `reference-collection-notes` | `reference-compilations` |
 
 ### Creation scope
 
@@ -446,18 +438,13 @@ its Annotations and Comments. Descriptor ↔ Collection relationships connect co
 containing those References. Creating a Collection note uses that collection's
 direct memberships. Global filters apply to the eligible catalog.
 
-Compilations link from their included records and keep each record's context for
-labels. Reverse automatic compilation creation is unavailable because membership
-must be selected. Attachment workbench actions use applicable Citation,
+Attachment workbench actions use applicable Citation,
 Annotation, Comment, Descriptor, and Collection notes; there is no Attachment-note type.
 Clipboard and document previews do not create notes.
 
 Relationship properties are generated from the current settings and available catalog.
 Updates replace managed property values. Operations with a partial catalog and
-forward links on related notes retain links outside their available data. Compilation backlinks to other compilations
-are retained; writing a compilation updates links to its own path. When a
-compilation backlink property is templated or shared, existing values in the
-affected property are retained. Changes to settings take effect on the next note
+forward links on related notes retain links outside their available data. Changes to settings take effect on the next note
 operation.
 
 ## License

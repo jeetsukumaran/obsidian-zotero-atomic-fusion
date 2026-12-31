@@ -385,6 +385,27 @@ try {
     expect(errors).toEqual([]);
     await writeFile(join(artifacts, 'workbench-menus-smoke.json'), JSON.stringify({ checks, errors, mutations }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_EXPORT_ONLY === '1') {
+    await execute('open-annotations-workbench');
+    const workbench = page.locator('.zaf-workbench:visible').last();
+    await expect(workbench.locator('.zaf-workbench-status')).toContainText('2 filtered');
+    await workbench.getByLabel('Action target', { exact: true }).selectOption('all-filtered');
+    await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
+    await page.getByText('Export annotations to file…', { exact: true }).click();
+    const modal = page.locator('.modal:visible').last();
+    await expect(modal.getByLabel('Format', { exact: true })).toHaveValue('markdown');
+    await modal.getByLabel('Title', { exact: true }).fill('Selected annotations');
+    await modal.getByLabel('Directory', { exact: true }).fill(artifacts);
+    await page.screenshot({ path: join(artifacts, 'export-annotations-markdown.png') });
+    await modal.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(page.locator('.modal:visible')).toHaveCount(0);
+    const content = await readFile(join(artifacts, 'Selected annotations.md'), 'utf8');
+    expect(content).toContain('Diversity depends on isolation.');
+    expect(content).toContain('Species richness across islands');
+    expect(content).toContain('data:image/png;base64,');
+    checks.push('Selected annotations export together as Markdown with embedded images.');
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_ITEMS_ONLY === '1') {
     const { verifyItemWorkbenches } = await import('./item-workbenches-smoke.mjs');
     await verifyItemWorkbenches({ page, context, pluginID, vault, artifacts, checks, records, data, mutations });
@@ -891,7 +912,7 @@ try {
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   const menuLabels = [
     'Flag', 'Unflag',
-    'Annotation notes', 'Associated citation notes', 'Export annotations to file…', 'Open Zotero workbench for', 'Zotero', 'Close workbench',
+    'Annotation notes', 'Associated citation notes', 'Create and link descriptor notes', 'Create and link collection notes', 'Export annotations to file…', 'Open Zotero workbench for', 'Zotero', 'Close workbench',
   ];
   expect(await page.locator('.menu-item-title').allTextContents()).toEqual(['0 annotations · Flagged', ...menuLabels]);
   expect(await page.locator('.menu-item').filter({ hasText: 'Associated citation notes' }).evaluate(element => element.closest('.menu-group')?.querySelectorAll('.menu-item').length)).toBe(2);
@@ -1196,7 +1217,7 @@ try {
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   await expect(page.locator('.notice').filter({ hasText: '2 unchanged' }).last()).toBeVisible();
   await action('Generate atomic annotation notes');
-  await modal.getByLabel('Annotation base folder', { exact: true }).fill('Batches/Reading');
+  await modal.getByLabel('Base directory', { exact: true }).fill('Batches/Reading');
   await page.screenshot({ path: join(artifacts, 'atomic-note-generation.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
@@ -1205,19 +1226,18 @@ try {
   expect(await readFile(join(vault, 'Batches/Reading/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
   checks.push('Atomic generation writes the selected notes and assets to the chosen base folder and completes without another save prompt.');
 
-  await action('Generate aggregate annotations note');
-  await modal.getByLabel('Title', { exact: true }).fill('Aggregate');
-  await modal.getByRole('button', { name: 'Generate', exact: true }).click();
-  await expect(page.locator('.modal:visible')).toHaveCount(0);
-  const aggregateDate = await page.evaluate(() => {
-    const date = new Date();
-    return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
-  });
-  expect(await readFile(join(vault, `Reference Annotations ${aggregateDate}.md`), 'utf8')).toContain('Diversity depends on isolation.');
   const exportDirectory = join(temporary, 'exports');
+  await action('Export annotations to file…');
+  await expect(modal.getByLabel('Format', { exact: true })).toHaveValue('markdown');
+  await modal.getByLabel('Title', { exact: true }).fill('Selected annotations');
+  await modal.getByLabel('Directory', { exact: true }).fill(exportDirectory);
+  await page.screenshot({ path: join(artifacts, 'export-markdown.png') });
+  await modal.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.locator('.modal:visible')).toHaveCount(0);
+  expect(await readFile(join(exportDirectory, 'Selected annotations.md'), 'utf8')).toContain('Diversity depends on isolation.');
   for (const [format, title, extension] of [['html', 'Web', 'html'], ['slides', 'Slides', 'html'], ['pdf', 'Printed', 'pdf'], ['pdf-slides', 'PDF Slides', 'pdf']]) {
     await action('Export annotations to file…');
-    await expect(modal.getByLabel('Filename', { exact: true })).toHaveValue('lovelace2024 annotations.pdf');
+    await expect(modal.getByLabel('Filename', { exact: true })).toHaveValue('lovelace2024 annotations.md');
     if (format !== 'html') await expect(modal.getByLabel('Directory', { exact: true })).toHaveValue(exportDirectory);
     await modal.getByLabel('Title', { exact: true }).fill(title);
     await modal.getByLabel('Format', { exact: true }).selectOption(format);
@@ -1306,7 +1326,7 @@ try {
   await slidePage.waitForFunction(() => window.Reveal?.isReady());
   expect(await slidePage.locator('.slides section').count()).toBe(2);
   await slidePage.close();
-  checks.push('Atomic and aggregate notes plus HTML, RevealJS, PDF and PDF slides render; custom filenames, formatting and remembered external directories work.');
+  checks.push('Atomic notes plus HTML, RevealJS, PDF and PDF slides render; custom filenames, formatting and remembered external directories work.');
   await searchSettings(workbench, dialog => dialog.getByLabel('Search target', { exact: true }).selectOption('annotations'));
   await workbench.getByLabel('Search Zotero', { exact: true }).fill('dispersal');
   await expect(status).toContainText('1 filtered');

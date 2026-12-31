@@ -51,7 +51,7 @@ export interface CitationNoteFields {
   vaultNotePath?: string;
 }
 
-export type NoteKind = 'annotation' | 'comment' | 'citation' | 'descriptor' | 'collection' | 'compilation';
+export type NoteKind = 'annotation' | 'comment' | 'citation' | 'descriptor' | 'collection';
 
 export interface NoteOrigin {
   recordID: string;
@@ -292,7 +292,6 @@ export interface Settings {
   attachmentRenameFile: boolean;
   zoteroDescriptorTagEditorHideAssigned: boolean;
   annotationsBase: string;
-  compilationPreferences: import('./compilation-preferences').CompilationPreferences;
   notePathMigrationVersion: number;
   notePropertyMigrationVersion: number;
   citationNotesBase: string;

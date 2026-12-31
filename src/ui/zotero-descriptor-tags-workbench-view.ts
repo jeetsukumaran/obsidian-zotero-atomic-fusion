@@ -411,7 +411,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       });
       workbenchSubmenu(menu, 'Associated annotation notes', !!annotations.length && available(), child => {
         add(child, 'Open annotation notes', () => this.owner.openAnnotationNotes(annotations, snapshot));
-        for (const action of ['annotation-notes', 'markdown'] as const) add(child, ANNOTATION_ACTION_LABELS[action], () => this.owner.annotationAction(action, annotations, snapshot, { targetLabel: TARGET_LABELS[target], table: { availableFields: [], displayedFields: [], rows: [] } }));
+        for (const action of ['annotation-notes'] as const) add(child, ANNOTATION_ACTION_LABELS[action], () => this.owner.annotationAction(action, annotations, snapshot, { targetLabel: TARGET_LABELS[target], table: { availableFields: [], displayedFields: [], rows: [] } }));
         add(child, 'Copy annotations to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot, false));
         add(child, 'Copy annotation notes to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot, true));
       });

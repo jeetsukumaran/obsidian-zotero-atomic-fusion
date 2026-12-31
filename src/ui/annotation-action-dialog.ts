@@ -2,24 +2,21 @@ import { scalarText } from '../scalar-text';
 import { ButtonComponent, Modal, Setting, type App } from 'obsidian';
 import { errorMessage, type AnnotationContext, type Settings } from '../types';
 import { defaultFormatting, documentExtension, type DocumentFormat, type DocumentOptions } from '../workbench/documents';
-import { resolveVaultFolder, resolveVaultPath, sanitizeFilename } from '../paths';
+import { sanitizeFilename } from '../paths';
 import { exportFields } from './export-fields';
 import type { ExportTable } from '../workbench/tabular';
 import type { NoteRelationship } from '../note-relationships';
 import { noteGenerationSummary } from './note-generation-summary';
-import { ObsidianStore } from '../obsidian-store';
-import { Templates } from '../templates';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import { compilationDefaultTitle, compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
 
-export type AnnotationAction = 'annotation-notes' | 'markdown' | 'export' | 'delete';
+export type AnnotationAction = 'annotation-notes' | 'export' | 'delete';
 export interface AnnotationActionOptions {
   baseOverride: string; preserveUnmanagedFields: boolean; missingImagePolicy: Settings['missingImagePolicy'];
   document: DocumentOptions;
   relationships: NoteRelationship[];
 }
 export const ANNOTATION_ACTION_LABELS: Record<AnnotationAction, string> = {
-  'annotation-notes': 'Generate atomic annotation notes', markdown: 'Generate aggregate annotations note',
+  'annotation-notes': 'Generate atomic annotation notes',
   export: 'Export annotations to file…',
   delete: 'Delete annotations in Zotero…',
 };
@@ -39,35 +36,23 @@ export class AnnotationActionDialog extends Modal {
     const options: AnnotationActionOptions = {
       baseOverride: this.settings.annotationsBase,
       preserveUnmanagedFields: this.settings.preserveUnmanagedFields, missingImagePolicy: this.settings.missingImagePolicy,
-      document: { title: this.action === 'markdown' ? compilationDefaultTitle('annotation') : 'Annotations', base: this.action === 'export' ? this.preferences.directory : compilationDirectory(this.settings.compilationPreferences, path => !!this.app.vault.getFolderByPath(path)),
-        filename: this.action === 'export' ? 'Annotations.pdf' : compilationFilenameTemplate('annotation'), format: this.action === 'export' ? 'pdf' : 'markdown',
-        destination: this.action === 'export' ? 'file' : 'vault', formatting: defaultFormatting() },
-      relationships: this.action === 'markdown' ? compilationRelationships(this.settings.noteRelationships, this.settings.compilationPreferences) : structuredClone(this.settings.noteRelationships),
+      document: { title: 'Annotations', base: this.preferences.directory, filename: 'Annotations.md', format: 'markdown',
+        destination: 'file', formatting: defaultFormatting() },
+      relationships: structuredClone(this.settings.noteRelationships),
     };
     const text = (name: string, value: string, change: (value: string) => void): void => {
       new Setting(this.contentEl).setName(name).addText(input => { input.setValue(value).onChange(change); input.inputEl.setAttribute('aria-label', name); });
     };
     let submit: ButtonComponent | undefined;
-    const preview = this.action === 'export' ? undefined : noteGenerationSummary(this.app, this.settings, this.snapshot, async () => {
-      if (this.action === 'annotation-notes') return this.contexts.map(context => ({ kind: 'annotation' as const, context }));
-      const scope = { ...this.contexts[0], document: { title: options.document.title, count: this.contexts.length } };
-      const templates = new Templates(new ObsidianStore(this.app), this.settings);
-      const base = resolveVaultFolder(await templates.renderText(options.document.base, scope));
-      const path = resolveVaultPath(await templates.renderText(options.document.filename, scope), base, 'md', this.settings.maxFilenameLength);
-      return [{ kind: 'compilation', path, title: options.document.title, contexts: this.contexts, body: '' }];
-    }, () => this.action === 'annotation-notes' ? { baseOverride: options.baseOverride } : {}, options.relationships, [this.action === 'annotation-notes' ? 'annotation' : 'compilation']);
+    const preview = this.action === 'export' ? undefined : noteGenerationSummary(this.app, this.settings, this.snapshot,
+      () => this.contexts.map(context => ({ kind: 'annotation' as const, context })),
+      () => ({ baseOverride: options.baseOverride }), options.relationships, ['annotation']);
     if (preview) this.disposePreview = preview.dispose;
     if (this.action === 'annotation-notes') {
       this.contentEl.createEl('p', { text: 'Generate one note per annotation in this operation. Existing notes at the configured paths have their bodies and generated properties replaced.' });
       text('Base directory', options.baseOverride, value => { options.baseOverride = value; preview?.refresh(); });
       new Setting(this.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(options.preserveUnmanagedFields).onChange(value => { options.preserveUnmanagedFields = value; }));
       new Setting(this.contentEl).setName('Missing images').addDropdown(dropdown => dropdown.addOptions({ abort: 'Skip annotation', export: 'Export without image' }).setValue(options.missingImagePolicy).onChange(value => { options.missingImagePolicy = value as Settings['missingImagePolicy']; }));
-      preview?.controls(this.contentEl);
-    } else if (this.action === 'markdown') {
-      text('Base directory', options.document.base, value => { options.document.base = value; preview?.refresh(); });
-      text('Filename template', options.document.filename, value => { options.document.filename = value; preview?.refresh(); });
-      text('Title', options.document.title, value => { options.document.title = value; preview?.refresh(); });
-      this.contentEl.createEl('p', { text: 'Combine the annotation body templates directly in one note, with their assets. Existing destinations are not overwritten.' });
       preview?.controls(this.contentEl);
     } else if (this.action === 'export') {
       this.exportOptions(options.document);
@@ -87,7 +72,7 @@ export class AnnotationActionDialog extends Modal {
   private exportOptions(options: DocumentOptions): void {
     const references = [...new Set(this.contexts.map(context => scalarText(context.reference.citationKey || context.reference.title || 'Annotations')))];
     options.title = references.length === 1 ? `${references[0]} annotations` : `${this.contexts.length} annotations`;
-    options.filename = `${sanitizeFilename(options.title, 160)}.pdf`;
+    options.filename = `${sanitizeFilename(options.title, 160)}.md`;
     let filenameInput: import('obsidian').TextComponent;
     let customFilename = false;
     new Setting(this.contentEl).setClass('zaf-export-field').setName('Title').addText(input => {
@@ -97,7 +82,7 @@ export class AnnotationActionDialog extends Modal {
       });
     });
     new Setting(this.contentEl).setName('Format').addDropdown(dropdown => {
-      dropdown.addOptions({ pdf: 'PDF', html: 'HTML', slides: 'RevealJS slides', 'pdf-slides': 'PDF slides', csv: 'CSV', json: 'JSON' }).setValue(options.format).onChange(value => {
+      dropdown.addOptions({ markdown: 'Markdown', pdf: 'PDF', html: 'HTML', slides: 'RevealJS slides', 'pdf-slides': 'PDF slides', csv: 'CSV', json: 'JSON' }).setValue(options.format).onChange(value => {
         const previous = documentExtension(options.format); options.format = value as DocumentFormat;
         options.filename = options.filename.replace(new RegExp(`\\.${previous}$`, 'i'), '') + `.${documentExtension(options.format)}`;
         filenameInput.setValue(options.filename); renderFormatting();
@@ -118,8 +103,8 @@ export class AnnotationActionDialog extends Modal {
     exportFields(fields, this.preferences.table, included => { options.fields = included; });
     const renderFormatting = (): void => {
       const tabular = options.format === 'csv' || options.format === 'json';
-      details.hidden = tabular; fields.hidden = !tabular;
-      if (tabular) return;
+      details.hidden = tabular || options.format === 'markdown'; fields.hidden = !tabular;
+      if (tabular || options.format === 'markdown') return;
       container.empty(); const formatting = options.formatting!;
       new Setting(container).setName('Font').addDropdown(dropdown => dropdown.addOptions({ 'sans-serif': 'Sans serif', serif: 'Serif' }).setValue(formatting.font).onChange(value => { formatting.font = value as typeof formatting.font; }));
       new Setting(container).setName('Font size').addText(input => {

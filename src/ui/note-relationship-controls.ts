@@ -3,7 +3,7 @@ import type { NoteKind } from '../types';
 
 export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
   citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
-  descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations',
+  descriptor: 'Descriptor notes', collection: 'Collection notes',
 };
 
 type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';
@@ -62,9 +62,7 @@ export function noteRelationshipControls(container: HTMLElement, relationships: 
     for (const relation of visible) setRelationshipChoices(relation, value);
     matrix.refresh(); changed?.();
   });
-  section.createEl('p', { cls: 'setting-item-description', text: origins.length === 1 && origins[0] === 'compilation'
-    ? 'Choices are remembered after successful generation. Each row is independent; related notes do not create further notes.'
-    : 'For this operation only. Each row is independent; related notes do not create further notes.' });
+  section.createEl('p', { cls: 'setting-item-description', text: 'For this operation only. Each row is independent; related notes do not create further notes.' });
   const matrix = noteRelationshipMatrix(section, visible, (relation, key, value) => {
     relation[key] = value; changed?.();
   }, counts);

@@ -6,11 +6,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { AnnotationExporter } from '../exporter';
 import { CommentExporter } from '../comment-exporter';
-import { NoteOperations, catalogForContexts } from '../note-operations';
-import type { NoteRelationship } from '../note-relationships';
-import type { PropertyErrorDecision } from '../property-processing';
 import { resolveVaultFolder, resolveVaultPath } from '../paths';
-import type { AnnotationContext, Catalog, CommentContext, Settings, VaultStore } from '../types';
+import type { AnnotationContext, CommentContext, Settings, VaultStore } from '../types';
 import { renderTabular } from './tabular';
 import { RichContentRenderer } from '../rich-content';
 import { richContentStyles } from '../rich-content-styles';
@@ -36,9 +33,9 @@ export function renderDocument(title: string, sections: string[], format: Docume
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:"><title>${escapeHTML(title)}</title><style>${slides ? revealCSS : ''}\n${css}\n${richContentStyles}</style></head><body>${slides ? '<div class="reveal"><div class="slides">' : pdfSlides ? '' : `<h1>${escapeHTML(title)}</h1>`}${sections.join('\n')}${slides ? `</div></div><script>/* ${revealLicense} */\n${revealScript.replace(/<\/script/gi, '<\\/script')}</script><script>Reveal.initialize({hash:true,embedded:false,transition:'none',width:${width},height:720});</script>` : ''}</body></html>`;
 }
 
-/** Aggregate Markdown retains included-record contexts for its outward relationships. */
+/** Export selected annotations as a single file. */
 export async function exportDocument(vault: VaultStore, exporter: AnnotationExporter, settings: Settings, contexts: AnnotationContext[], options: DocumentOptions,
-  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[], catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
+  printPDF: (html: string) => Promise<Uint8Array>, signal?: AbortSignal, tableRows?: Record<string, string>[]): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one annotation.');
   const scope = { ...contexts[0], document: { title: options.title, count: contexts.length } };
   const external = options.destination === 'file';
@@ -47,7 +44,6 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   const extension = documentExtension(options.format);
   let path: string;
   if (external) {
-    if (options.format === 'markdown') throw new Error('Aggregate notes must be generated inside the vault.');
     if (!isAbsolute(options.base.trim())) throw new Error('Choose an absolute directory path.');
     const filename = options.filename.trim();
     // eslint-disable-next-line no-control-regex -- Deliberately reject forbidden control characters in user-provided names and paths.
@@ -62,8 +58,8 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
     if (!tableRows || tableRows.length !== contexts.length) throw new Error('The captured table does not match the annotations being exported.');
     const content = renderTabular(tableRows, options.fields ?? [], options.format as 'csv' | 'json');
     if (signal?.aborted) throw new Error('Export cancelled.');
-    if (external) await writeExportFile(path, options.base.trim(), content);
-    else await vault.create(path, content);
+    if (!external) throw new Error('Choose a file destination for Markdown export.');
+    await writeExportFile(path, options.base.trim(), content);
     return { path, warnings: [] };
   }
   const formatting = options.formatting ?? defaultFormatting();
@@ -72,14 +68,12 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
     ? `<div class="zaf-rich-content">${renderer.render(source)}</div>`
     : `<div class="zaf-literal-content">${escapeHTML(source)}</div>`;
   const bodies: string[] = [], sections: string[] = [], warnings: string[] = [];
-  const members: AnnotationContext[] = [];
   const files = new Map<string, Uint8Array>();
   for (const original of contexts) {
     if (signal?.aborted) throw new Error('Export cancelled.');
     const context = await exporter.templates.prepare(original, settings);
-    const entry = await exporter.renderEntry(context, base, settings.missingImagePolicy, warnings, options.format === 'markdown' ? path : undefined);
-    members.push(entry.scope);
-    bodies.push(entry.body);
+    const entry = await exporter.renderEntry(context, base, settings.missingImagePolicy, warnings, options.format === 'markdown' && !external ? path : undefined);
+    bodies.push(inlineAssets(entry.body, entry.files));
     for (const [assetPath, bytes] of entry.files) {
       if (assetPath === path) throw new Error(`An asset collides with the document: ${path}`);
       if (files.has(assetPath) && !Buffer.from(files.get(assetPath)!).equals(bytes)) throw new Error(`Different assets render to ${assetPath}.`);
@@ -94,12 +88,9 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   }
   if (signal?.aborted) throw new Error('Export cancelled.');
   if (options.format === 'markdown') {
-    const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { loadAssets: exporter.loadAssets });
-    const result = await operation.execute([{ kind: 'compilation', path, title: options.title, contexts: members, assets: files,
-      body: `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
-    warnings.push(...result.warnings);
-    if (result.errors.length) throw new Error(result.errors.join('\n'));
-    if (result.cancelled) throw new Error('Export cancelled.');
+    const content = `# ${options.title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n`;
+    if (!external) throw new Error('Choose a file destination for Markdown export.');
+    await writeExportFile(path, options.base.trim(), content);
   } else {
     const html = renderDocument(options.title, sections, options.format, formatting);
     const content = options.format === 'pdf' || options.format === 'pdf-slides' ? await printPDF(html) : html;
@@ -112,31 +103,33 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   return { path, warnings };
 }
 
-/** Comment compilations use the same operation planner as Annotation compilations. */
-export async function exportCommentCompilation(vault: VaultStore, exporter: CommentExporter, settings: Settings,
-  contexts: CommentContext[], path: string, title: string, signal?: AbortSignal,
-  decide?: PropertyErrorDecision, catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
+/** Export selected child notes as a single Markdown file with embedded images. */
+export async function exportCommentMarkdown(exporter: CommentExporter, contexts: CommentContext[], path: string, title: string,
+  signal?: AbortSignal): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one child note.');
-  if (vault.exists(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
-  const warnings: string[] = [], bodies: string[] = [], members: CommentContext[] = [], assets = new Map<string, Uint8Array>();
+  const warnings: string[] = [], bodies: string[] = [];
   for (const context of contexts) {
     if (signal?.aborted) throw new Error('Export cancelled.');
-    const entry = await exporter.renderEntry((await exporter.destination(context)).context, false, warnings, path);
-    bodies.push(entry.body); members.push(entry.scope);
-    for (const [assetPath, bytes] of entry.files) {
-      if (assetPath === path) throw new Error(`An asset collides with the document: ${path}`);
-      const previous = assets.get(assetPath);
-      if (previous && !Buffer.from(previous).equals(bytes)) throw new Error(`Different assets render to ${assetPath}.`);
-      assets.set(assetPath, bytes);
-    }
+    const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
+    bodies.push(entry.body);
   }
-  const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { source: exporter.source, decidePropertyError: decide });
-  const result = await operation.execute([{ kind: 'compilation', path, title, contexts: members, assets,
-    body: `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
-  warnings.push(...result.warnings);
-  if (result.errors.length) throw new Error(result.errors.join('\n'));
-  if (result.cancelled) throw new Error('Export cancelled.');
+  if (signal?.aborted) throw new Error('Export cancelled.');
+  await writeFile(path, `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n`, { flag: 'wx' });
   return { path, warnings };
+}
+
+/** Replace generated asset links with data URLs for a portable single-file export. */
+function inlineAssets(body: string, files: Map<string, Uint8Array>): string {
+  for (const [path, bytes] of files) {
+    const extension = path.split('.').at(-1)?.toLowerCase();
+    const mime = ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', pdf: 'application/pdf' } as Record<string, string>)[extension ?? ''] ?? 'application/octet-stream';
+    const uri = `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+    const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    body = body.replace(new RegExp(`!\\[\\[${escaped}(?:\\|[^\\]]*)?\\]\\]`, 'g'), `![Annotation image](${uri})`)
+      .replaceAll(`[[${path}|Original attachment]]`, `[Original attachment](${uri})`)
+      .replaceAll(path, uri);
+  }
+  return body;
 }
 
 async function writeExportFile(path: string, directory: string, content: string | Uint8Array): Promise<void> {

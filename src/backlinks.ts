@@ -4,7 +4,7 @@ import { stringValue, type NoteLinkContext, type NoteOrigin } from './types';
 import type { Backlink } from './note';
 
 export const BACKLINK_PROPERTIES: Record<NoteOrigin['kind'], string> = {
-  annotation: 'reference-annotations', comment: 'reference-comments', citation: 'reference-citations', compilation: 'reference-compilations',
+  annotation: 'reference-annotations', comment: 'reference-comments', citation: 'reference-citations',
   descriptor: 'reference-descriptor-notes', collection: 'reference-collection-notes',
 };
 
@@ -14,7 +14,7 @@ export function noteOrigin(context: NoteLinkContext, path?: string, kind?: NoteO
   const recordID = 'stableID' in context.zt ? context.zt.stableID : `${context.zt.libraryIdentity}:${context.zt.referenceKey}`;
   const fields = 'annotation' in context ? context.annotation : 'comment' in context ? context.comment : context.citationNote;
   const vaultNotePath = path ?? stringValue(fields?.vaultNotePath);
-  return { kind, recordID, id: kind === 'compilation' ? `compilation:${vaultNotePath}:${recordID}` : `${kind}:${recordID}`,
+  return { kind, recordID, id: `${kind}:${recordID}`,
     vaultNotePath, title: title ?? (stringValue(fields?.title) || ('annotation' in context ? context.annotation.heading : stringValue(context.reference.title))),
     backlinkProperty: BACKLINK_PROPERTIES[kind] };
 }

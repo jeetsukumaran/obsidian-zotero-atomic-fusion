@@ -4,10 +4,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parse } from 'yaml';
 
 export async function verifyItemWorkbenches({ page, context, pluginID, vault, artifacts, checks, records, data, mutations }) {
-  const today = await page.evaluate(() => {
-    const date = new Date();
-    return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
-  });
   const library = records[0].library;
   const attachment = records.find(record => record.key === 'ATTACH01');
   Object.assign(attachment.data, { note: '<p>Attachment memo stays here</p>', linkMode: 'imported_file', filename: 'paper.pdf' });
@@ -83,23 +79,25 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   expect(commentProperties['reference-descriptor-notes']).toEqual(['[[References/Descriptors/questions]]']);
   const zoteroDescriptorTagProperties = parse((await readFile(join(vault, 'References/Descriptors/questions.md'), 'utf8')).split('---\n')[1]);
   expect(zoteroDescriptorTagProperties['reference-comments']).toContain(`[[${firstPath.slice(0, -3)}]]`);
-  await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
-  await menu('Comment notes').hover(); await menu('Generate aggregate comment note').click();
-  await expect(modal.locator('.zaf-note-relationship-matrix input:checked')).toHaveCount(10);
-  await modal.getByLabel('Document title', { exact: true }).fill('Research comments');
-  await modal.getByRole('checkbox', { name: 'Compilations → Citation notes: Create/update forward link', exact: true }).check();
-  await modal.getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(modal).toContainText('Save note');
-  await expect(modal.getByLabel('Folder', { exact: true })).toHaveValue('/');
-  await expect(modal.getByLabel('Filename', { exact: true })).toHaveValue(`Reference Comments ${today}.md`);
-  await modal.getByLabel('Folder', { exact: true }).fill('Aggregates');
-  await page.screenshot({ path: join(artifacts, 'aggregate-comment-location.png') });
-  await modal.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('.modal:visible')).toHaveCount(0);
-  const aggregate = await readFile(join(vault, `Aggregates/Reference Comments ${today}.md`), 'utf8');
-  expect(aggregate).toContain('# Research comments');
-  expect(aggregate).toContain('First **research** question'); expect(aggregate).toContain('Second hypothesis');
-  checks.push('Comment generation creates its selected Citation and Descriptor notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
+  checks.push('Comment generation creates its selected Citation and Descriptor notes with cross-links.');
+  const commentExport = join(artifacts, 'selected-comments.md');
+  await page.evaluate(path => {
+    const remote = require('@electron/remote'); window.__commentSaveDialog = remote.dialog.showSaveDialog;
+    remote.dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
+  }, commentExport);
+  try {
+    await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
+    await menu('Export to file').hover(); await menu('Markdown').click();
+    await expect(modal.getByLabel('Format', { exact: true })).toHaveValue('markdown');
+    await modal.getByLabel('Document title', { exact: true }).fill('Research comments');
+    await page.screenshot({ path: join(artifacts, 'export-comments-markdown.png') });
+    await modal.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(page.locator('.modal:visible')).toHaveCount(0);
+    const exported = await readFile(commentExport, 'utf8');
+    expect(exported).toContain('First **research** question');
+    expect(exported).toContain('Second hypothesis');
+  } finally { await page.evaluate(() => { require('@electron/remote').dialog.showSaveDialog = window.__commentSaveDialog; }); }
+  checks.push('Selected child notes export together as Markdown.');
 
   workbench = await open('annotations');
   const annotationRow = workbench.locator('.tabulator-row').filter({ hasText: 'Diversity depends on isolation.' });
@@ -111,32 +109,6 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await annotationRow.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
   await menu('Annotation notes').hover(); await menu('Copy annotation notes to clipboard').click();
   await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toMatch(/^---\n/);
-  await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
-  await menu('Annotation notes').hover(); await menu('Generate aggregate annotations note').click();
-  await expect(modal.getByLabel('Base directory', { exact: true })).toHaveValue('Aggregates');
-  await expect(modal.getByLabel('Filename template', { exact: true })).toHaveValue('Reference Annotations {{ "now" | date: "%Y%m%d" }}');
-  await modal.getByLabel('Title', { exact: true }).fill('Research annotations');
-  await expect(modal.getByRole('checkbox', { name: 'Compilations → Citation notes: Create/update forward link', exact: true })).toBeChecked();
-  await modal.getByRole('button', { name: 'Select none', exact: true }).click();
-  await page.screenshot({ path: join(artifacts, 'aggregate-annotations-location.png') });
-  await modal.getByRole('button', { name: 'Generate', exact: true }).click();
-  await expect(page.locator('.modal:visible')).toHaveCount(0);
-  const annotations = await readFile(join(vault, `Aggregates/Reference Annotations ${today}.md`), 'utf8');
-  expect(annotations).toContain('Diversity depends on isolation.');
-  expect(annotations).toContain('# Research annotations');
-  await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
-  await menu('Annotation notes').hover(); await menu('Generate aggregate annotations note').click();
-  await expect(modal.getByLabel('Base directory', { exact: true })).toHaveValue('Aggregates');
-  await expect(modal.locator('.zaf-note-relationship-matrix input:checked')).toHaveCount(0);
-  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.evaluate(id => { window.app.plugins.plugins[id].settings.compilationPreferences = { directory: 'Missing', choices: { 'compilation:citation': { forwardLink: 'invalid' } } }; }, pluginID);
-  await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
-  await menu('Annotation notes').hover(); await menu('Generate aggregate annotations note').click();
-  await expect(modal.getByLabel('Base directory', { exact: true })).toHaveValue('');
-  await expect(modal.locator('.zaf-note-relationship-matrix input:checked')).toHaveCount(10);
-  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
-  checks.push('Aggregate notes use dated default filenames independently of their titles, start at the vault root with links enabled and creation disabled, share last successful folder and matrix choices, and reset missing folders and invalid choices.');
-
   workbench = await open('attachments');
   await expect(workbench.locator('.zaf-workbench-status')).toContainText('3 attachments from 2 references');
   await expect(workbench.locator('.tabulator-row')).toHaveCount(3);

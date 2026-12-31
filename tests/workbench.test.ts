@@ -336,18 +336,6 @@ describe('selection documents', () => {
     expect(slides).toContain('Reveal.initialize'); expect(slides).toContain('width:1280,height:720');
     expect(() => renderDocument('Bad size', [], 'html', { ...defaultFormatting(), fontSize: NaN })).toThrow('Font size');
   });
-  it('creates only the aggregate when related-note creation is disabled and refuses to replace it', async () => {
-    const vault = new MemoryVault(), settings = defaultSettings(), contexts = fixture().catalog.annotations;
-    for (const row of settings.noteRelationships) row.forwardLink = row.createDestination = row.backlink = false;
-    const exporter = new AnnotationExporter(vault, settings, async context => context.zt.itemKey === 'ANNOT002' ? [{ key: 'image', kind: 'image', extension: 'png', bytes: png }] : []);
-    const options = { title: 'Collected annotations', base: 'exports/{{ document.count }}', filename: '{{ document.title | sanitizeFilepath }}', format: 'markdown' as const };
-    const result = await exportDocument(vault, exporter, settings, contexts, options, async () => new Uint8Array());
-    expect(result.path).toBe('exports/2/Collected annotations.md');
-    expect([...vault.files.keys()].filter(path => path.endsWith('.md'))).toEqual([result.path]);
-    expect(await vault.read(result.path)).toContain('Diversity depends on isolation.');
-    expect(await vault.read(result.path)).toContain('Species richness across islands');
-    await expect(exportDocument(vault, exporter, settings, contexts, options, async () => new Uint8Array())).rejects.toThrow('already exists');
-  });
   it('embeds images in standalone HTML and escapes annotation markup', async () => {
     const vault = new MemoryVault(), settings = defaultSettings(), contexts = fixture().catalog.annotations;
     contexts[0]!.annotation.highlight = '<script>bad()</script>';

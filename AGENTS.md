@@ -24,8 +24,7 @@ project-wide removal of existing compatibility code.
   title and vault path; reserve `reference.*` for Zotero record data.
 - **Source key** (default paths): the Reference citation key, falling back to its
   Zotero item key. Citation, Annotation, and Comment notes share
-  `References/Sources/<initial>/<source-key>/`; aggregate notes start at the
-  vault root and remember the last selected folder.
+  `References/Sources/<initial>/<source-key>/`.
 - **Annotation note**: the Obsidian note for an individual Zotero annotation.
 - **Comment note**: the Obsidian note for a separate Zotero child-note item.
   Annotation-comment text remains part of an Annotation; attachment-stored note

@@ -6,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 import { AnnotationExporter } from '../src/exporter';
 import { CommentExporter } from '../src/comment-exporter';
 import { previewNoteScope } from '../src/template-preview';
-import { exportCommentCompilation, exportDocument } from '../src/workbench/documents';
 import { itemFixture } from './item-fixtures';
 import { MemoryVault, png } from './fixtures';
 
@@ -83,12 +82,5 @@ describe('shared asset destinations', () => {
     expect(state.vault.writes).toBe(0);
   });
 
-  it('puts aggregate Annotation and Comment assets beside the aggregate note', async () => {
-    const state = await setup();
-    await exportDocument(state.vault, state.annotation, state.settings, [state.catalog.annotations[0]!],
-      { title: 'Annotations', base: 'Aggregates', filename: 'Annotations', format: 'markdown' }, async () => new Uint8Array(), undefined, undefined, state.catalog);
-    await exportCommentCompilation(state.vault, state.comment, state.settings, [state.comments[0]!], 'Aggregates/Comments.md', 'Comments', undefined, undefined, state.catalog);
-    for (const name of ['lovelace2024-ANNOT001-image.png', 'lovelace2024-COMMENT1-EMBED001.png']) expect(state.vault.exists(`Aggregates/_assets/${name}`)).toBe(true);
-    expect(await state.vault.read('Aggregates/Comments.md')).toContain('![[Aggregates/_assets/lovelace2024-COMMENT1-EMBED001.png]]');
-  });
+
 });

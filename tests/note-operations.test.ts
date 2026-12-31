@@ -40,11 +40,10 @@ describe('one-hop note operations', () => {
     expect(operation().relationshipCounts([root, root], rows)).toEqual(count);
   });
 
-  it('defaults to links without creating missing notes and has no reverse Compilation creation', () => {
+  it('defaults to links without creating missing notes', () => {
     const rows = defaultNoteRelationships();
-    expect(rows).toHaveLength(23);
+    expect(rows).toHaveLength(18);
     expect(rows.every(row => row.forwardLink && !row.createDestination && row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
-    expect(rows.some(row => String(row.destination) === 'compilation')).toBe(false);
     expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
     expect(rows.find(row => row.origin === 'descriptor' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
   });

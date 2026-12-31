@@ -9,14 +9,14 @@ import type { NotePreviewSession } from './settings/note-preview';
 
 /** Render example edges through the production planner without creating any notes. */
 export async function noteRelationshipPreview(owner: AtomicFusionPlugin, settings: Settings, relation: NoteRelationship, previews: NotePreviewSession, signal?: AbortSignal): Promise<{ forward: string; backward: string }> {
-  if (relation.origin !== 'compilation') previews.requireLibraryInput(relation.origin);
+  previews.requireLibraryInput(relation.origin);
   await previews.ensure();
   const catalog = previews.catalog;
   if (!catalog) throw new Error('Load your Zotero library to preview relationship links.');
   const relationships = settings.noteRelationships.map(row => relationshipID(row) === relationshipID(relation) ? relation
     : { ...row, forwardLink: false, createDestination: false, backlink: false });
   const plan = await new NoteOperations(new ObsidianStore(owner.app), { ...settings, propertyErrorPolicy: 'stop' }, catalog)
-    .plan([previewNoteRoot(settings, relation.origin, previews, relation.destination)], { relationships }, signal);
+    .plan([previewNoteRoot(relation.origin, previews)], { relationships }, signal);
   if (plan.errors.length) throw new Error(plan.errors.join('\n'));
   const edges = plan.relationships.find(row => relationshipID(row.row) === relationshipID(relation))?.targets ?? [];
   const missing = plan.roots.length ? 'The selected library record has no matching destination.' : 'The selected library record does not match the note settings.';

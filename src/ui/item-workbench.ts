@@ -29,7 +29,7 @@ export function itemActionsMenu(menu: Menu, owner: AtomicFusionPlugin, targets: 
   }
   menu.addItem(item => {
     const child = item.setTitle('Export to file').setSubmenu();
-    for (const [format, title] of [['csv', 'CSV'], ['json', 'JSON'], ...(kind === 'comments' ? [['html', 'HTML'], ['slides', 'HTML slides'], ['pdf', 'PDF'], ['pdf-slides', 'PDF slides']] : [])] as const) {
+    for (const [format, title] of [...(kind === 'comments' ? [['markdown', 'Markdown'], ['html', 'HTML'], ['slides', 'HTML slides'], ['pdf', 'PDF'], ['pdf-slides', 'PDF slides']] : []), ['csv', 'CSV'], ['json', 'JSON']] as const) {
       add(title, () => owner.itemOperations.exportItems(targets, snapshot!, format as import('../workbench/documents').DocumentFormat, table), false, child);
     }
   });

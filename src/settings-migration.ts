@@ -14,7 +14,6 @@ export function migratePathSettings(saved: Record<string, unknown>): Record<stri
     const value = result[key];
     if (typeof value === 'string' && value.startsWith('{{ sourceKey }}/')) result[key] = `{{ sourceKey | first | upcase }}/${value}`;
   }
-  delete result.compilationsBase;
   result.notePathMigrationVersion = 1;
   return result;
 }
