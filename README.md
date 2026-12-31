@@ -215,7 +215,7 @@ By default, every created note includes an `aliases` list whose first entry
 duplicates its `title` property. This includes Citation, Annotation, Comment,
 Descriptor, and Collection notes and Compilations. Citation aliases use the Reference
 title stored in frontmatter. Compilations use the title entered in the creation
-dialog. Property templates remain configurable.
+dialog, which defaults to `Reference annotations YYYY-MM-DD` or `Reference comments YYYY-MM-DD` using the local date. Property templates remain configurable.
 
 The default `type` property is `Reference--Citation` for Citation notes, `Reference--Annotation` for Annotation notes, `Reference--Comment` for Comment notes, `Descriptor` for Descriptor notes, `Reference--Collection` for Collection notes, and `Reference--Compilation` for Compilations. The first five note types have configurable property templates.
 

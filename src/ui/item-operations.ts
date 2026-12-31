@@ -26,7 +26,7 @@ import type { NoteRelationship } from '../note-relationships';
 import type { Settings } from '../types';
 import { noteGenerationSummary } from './note-generation-summary';
 import { resolveVaultPath } from '../paths';
-import { compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
+import { compilationDefaultTitle, compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
 
 function confirmCreation(app: App, paths: string[], contexts: CommentContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
@@ -164,7 +164,7 @@ export class ItemOperations {
     }
     const contexts = structuredClone(input), exporter = this.exporter(snapshot), settings = structuredClone(this.owner.settings);
     const directory = compilationDirectory(settings.compilationPreferences, path => !!this.owner.app.vault.getFolderByPath(path));
-    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export', relationships: compilationRelationships(settings.noteRelationships, settings.compilationPreferences) }, {
+    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: format === 'markdown' ? compilationDefaultTitle('comment') : 'Zotero export', relationships: compilationRelationships(settings.noteRelationships, settings.compilationPreferences) }, {
       saveLabel: 'Export', cancellable: true,
       render: (container, draft) => {
         const preview = format === 'markdown' ? noteGenerationSummary(this.owner.app, settings, snapshot,

@@ -10,7 +10,7 @@ import { noteGenerationSummary } from './note-generation-summary';
 import { ObsidianStore } from '../obsidian-store';
 import { Templates } from '../templates';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import { compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
+import { compilationDefaultTitle, compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
 
 export type AnnotationAction = 'annotation-notes' | 'markdown' | 'export' | 'delete';
 export interface AnnotationActionOptions {
@@ -39,7 +39,7 @@ export class AnnotationActionDialog extends Modal {
     const options: AnnotationActionOptions = {
       baseOverride: this.settings.annotationsBase,
       preserveUnmanagedFields: this.settings.preserveUnmanagedFields, missingImagePolicy: this.settings.missingImagePolicy,
-      document: { title: 'Annotations', base: this.action === 'export' ? this.preferences.directory : compilationDirectory(this.settings.compilationPreferences, path => !!this.app.vault.getFolderByPath(path)),
+      document: { title: this.action === 'markdown' ? compilationDefaultTitle('annotation') : 'Annotations', base: this.action === 'export' ? this.preferences.directory : compilationDirectory(this.settings.compilationPreferences, path => !!this.app.vault.getFolderByPath(path)),
         filename: this.action === 'export' ? 'Annotations.pdf' : compilationFilenameTemplate('annotation'), format: this.action === 'export' ? 'pdf' : 'markdown',
         destination: this.action === 'export' ? 'file' : 'vault', formatting: defaultFormatting() },
       relationships: this.action === 'markdown' ? compilationRelationships(this.settings.noteRelationships, this.settings.compilationPreferences) : structuredClone(this.settings.noteRelationships),

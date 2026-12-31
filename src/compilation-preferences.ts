@@ -1,4 +1,5 @@
 import { resolveVaultFolder } from './paths';
+import { localDateTime } from './date-time';
 import { defaultNoteRelationships, relationshipID, type NoteRelationship } from './note-relationships';
 import { isObject } from './types';
 
@@ -7,6 +8,10 @@ export interface CompilationPreferences { directory: string; choices: Record<str
 
 export function compilationFilenameTemplate(kind: 'annotation' | 'comment'): string {
   return `Reference ${kind === 'annotation' ? 'Annotations' : 'Comments'} {{ "now" | date: "%Y%m%d" }}`;
+}
+
+export function compilationDefaultTitle(kind: 'annotation' | 'comment', date = new Date()): string {
+  return `Reference ${kind === 'annotation' ? 'annotations' : 'comments'} ${localDateTime(date).slice(0, 10)}`;
 }
 
 export function loadCompilationPreferences(value: unknown): CompilationPreferences {
