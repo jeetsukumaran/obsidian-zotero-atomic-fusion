@@ -100,7 +100,7 @@ Turn the concepts you highlighted and assigned Zotero descriptor tags in Zotero 
 
 - Filter, flag, and group annotations while previewing text, images, and mathematics.
 - Generate individual Annotation notes to link or embed, with links back to Zotero and configurable topic-note links and backlinks.
-- The default `[!annotation]` callout has a highlighter icon and theme-aware styling while the plugin is enabled.
+- The default `[!annotation]` callout uses a custom quotation icon and theme-aware styling while the plugin is enabled.
 - Assemble selections into a reading document or slide deck.
 
 ![Annotations workbench showing passages, comments, Zotero descriptor tags, and a preview](docs/assets/annotations.png)

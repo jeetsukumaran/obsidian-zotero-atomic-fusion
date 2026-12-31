@@ -1,15 +1,33 @@
 .callout[data-callout="annotation"] {
-  --callout-color: #a6681c;
-  --callout-icon: lucide-highlighter;
-  --callout-border-width: 1px;
-  --callout-border-opacity: .25;
-  border-inline-start: 3px solid var(--callout-color);
+  --callout-color: #743b3b;
+  --callout-icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v4h3M9 12h2v2H9zM13 12h2v2h-2zM10 14l-1 2M14 14l-1 2"/></svg>';
+  padding: 0;
+  border: 0;
+  border-inline-start: 4px solid color-mix(in srgb, var(--callout-color) 50%, transparent);
   border-radius: var(--radius-m);
+  background: var(--background-secondary);
 }
-.theme-dark .callout[data-callout="annotation"] { --callout-color: #e0ab57; }
-.callout[data-callout="annotation"] .callout-content blockquote {
-  border-inline-start: 2px solid color-mix(in srgb, var(--callout-color) 50%, transparent);
+.theme-dark .callout[data-callout="annotation"] { --callout-color: #d59a9a; }
+.callout[data-callout="annotation"] > .callout-title {
+  padding: .7em 1em;
+  background: color-mix(in srgb, var(--callout-color) 10%, var(--background-secondary));
+}
+.callout[data-callout="annotation"] .callout-icon svg { fill: none; }
+.callout[data-callout="annotation"] > .callout-content { padding: 0 1em .8em; }
+/* Limit metadata detection to direct children of Annotation callouts. */
+/* stylelint-disable-next-line selector-pseudo-class-disallowed-list -- Preserve custom bodies without a metadata paragraph. */
+.callout[data-callout="annotation"] > .callout-content > p:first-child:has(> a[href^="zotero://"]) {
+  margin: 0 -1em 1em;
+  padding: .6em 1em;
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: .9em;
+}
+.callout[data-callout="annotation"] > .callout-content > blockquote {
+  border-inline-start: 2px solid color-mix(in srgb, var(--callout-color) 40%, transparent);
   color: var(--text-normal);
+  font-style: normal;
+  text-align: start;
 }
 
 .zaf-modal { width: min(940px, 94vw); }
