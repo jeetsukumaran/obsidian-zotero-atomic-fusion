@@ -69,7 +69,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Comment notes').hover(); await menu('Generate comment notes').click();
   await expect(modal).toContainText('2 child notes selected');
-  for (const destination of ['Citation', 'Descriptor']) for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
+  for (const destination of ['Citation', 'Descriptor']) for (const action of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
     await modal.getByRole('checkbox', { name: `Comment notes → ${destination} notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'comment-note-generation.png') });

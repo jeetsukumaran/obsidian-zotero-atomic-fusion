@@ -9,8 +9,8 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
 type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';
 
 const CHOICES: { key: RelationshipChoice; label: string; title: string; description: string }[] = [
+  { key: 'createDestination', label: 'Create if required', title: 'Create if required', description: 'Create the related note if missing. Existing bodies are preserved; configured properties and links are updated.' },
   { key: 'forwardLink', label: 'Forward link', title: 'Create/update forward link', description: 'Create or update the link from this note to the related note.' },
-  { key: 'createDestination', label: 'Create missing', title: 'Create destination if missing', description: 'Create the related note if missing. Existing bodies are preserved; configured properties and links are updated.' },
   { key: 'backlink', label: 'Backlink', title: 'Create/update backlink', description: 'Create or update the link from the related note back to this note.' },
 ];
 

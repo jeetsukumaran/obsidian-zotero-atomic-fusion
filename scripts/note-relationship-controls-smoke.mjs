@@ -7,7 +7,7 @@ import { revealWorkbenchAction } from './workbench-menu-helper.mjs';
 /** Check persisted defaults and temporary operation choices through the actual Obsidian UI. */
 export async function verifyNoteRelationshipControls({ page, context, pluginID, vault, artifacts, checks }) {
   const labels = { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes', descriptor: 'Descriptor notes', collection: 'Collection notes', compilation: 'Compilations' };
-  const choices = { forwardLink: 'Create/update forward link', createDestination: 'Create destination if missing', backlink: 'Create/update backlink' };
+  const choices = { forwardLink: 'Create/update forward link', createDestination: 'Create if required', backlink: 'Create/update backlink' };
   const label = (relation, key) => `${labels[relation.origin]} → ${labels[relation.destination]}: ${choices[key]}`;
   const saved = async () => {
     await page.evaluate(async id => { await window.app.plugins.plugins[id].saveQueue; }, pluginID);
@@ -42,7 +42,8 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     await navigate(kind === 'descriptor' ? 'Descriptor tag notes' : name);
     const defaults = initial.filter(relation => relation.origin === kind);
     await expect(matrix.locator('tbody tr')).toHaveCount(defaults.length);
-    await expect(matrix.locator('thead th')).toHaveText(['Related note', 'Forward link', 'Create missing', 'Backlink']);
+    await expect(matrix.locator('thead th')).toHaveText(['Related note', 'Create if required', 'Forward link', 'Backlink']);
+    await expect(matrix.locator('tbody tr').first().locator('td').first().getByRole('checkbox')).toHaveAttribute('aria-label', label(defaults[0], 'createDestination'));
     await expect(matrix.getByRole('checkbox')).toHaveCount(defaults.length * 3);
     await matrix.scrollIntoViewIfNeeded();
     expect((await matrix.boundingBox()).height).toBeLessThan(300);
@@ -111,6 +112,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   const modal = page.locator('.modal:visible').last();
   const operationMatrix = modal.locator('.zaf-note-relationship-matrix');
   await expect(operationMatrix.locator('tbody tr')).toHaveCount(4);
+  await expect(operationMatrix.locator('thead th')).toHaveText(['Related note', 'Create if required', 'Forward link', 'Backlink']);
   const summary = modal.locator('.zaf-note-generation-summary');
   await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (2)');
   await expect(summary).toContainText('2 citation notes');
@@ -171,6 +173,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     plugin.metadataNoteActions.link('descriptor', [snapshot.catalog.references[0], snapshot.catalog.annotations[0]], snapshot);
   }, pluginID);
   await expect(operationMatrix.locator('thead th').first()).toHaveText('From → To');
+  await expect(operationMatrix.locator('thead th')).toHaveText(['From → To', 'Create if required', 'Forward link', 'Backlink']);
   await expect(operationMatrix.locator('tbody th')).toHaveText([/Annotation notes → Descriptor notes \(\d+\)/, /Citation notes → Descriptor notes \(\d+\)/]);
   await expect(operationMatrix.getByRole('checkbox')).toHaveCount(6);
   await selectNone.click();
@@ -193,7 +196,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   }, pluginID);
   await expect(operationMatrix.locator('tbody th').first()).toHaveText('Citation notes (1)');
   await expect(summary).toContainText('1 annotation note');
-  await operationMatrix.getByLabel('Annotation notes → Citation notes: Create destination if missing').check();
+  await operationMatrix.getByLabel('Annotation notes → Citation notes: Create if required').check();
   await expect(summary).toContainText('0 citation notes');
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
 

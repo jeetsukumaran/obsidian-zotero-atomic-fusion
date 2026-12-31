@@ -364,8 +364,8 @@ Open a note type's settings and find **Links and related notes** to set its
 creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. Aggregate note dialogs remember their last successful choices separately. The table lists the related note
 types with three checkboxes per row. Forward links and backlinks are enabled by default; creating missing notes is disabled by default:
 
+- **Create if required** creates the destination note when absent.
 - **Forward link** creates or updates the destination link on the origin.
-- **Create missing** creates the destination note when absent.
 - **Backlink** creates or updates the origin link on an existing destination.
 
 Settings and creation dialogs show the same table, with every row visible.
