@@ -60,8 +60,8 @@ export async function verifyReferenceDetails({ page, context, pluginID, artifact
   await annotations.getByLabel('annotations action target').selectOption('mouse-selected');
   await annotations.getByRole('button', { name: 'Actions…', exact: true }).click();
   const menu = label => page.locator('.menu-item').filter({ has: page.getByText(label, { exact: true }) });
-  await revealWorkbenchAction(page, 'Generate annotation notes to clipboard');
-  await menu('Generate annotation notes to clipboard').click();
+  await revealWorkbenchAction(page, 'Copy annotation notes to clipboard');
+  await menu('Copy annotation notes to clipboard').click();
   await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toContain('Diversity depends on isolation.');
   expect(await page.evaluate(() => require('@electron/remote').clipboard.readText())).not.toContain('Species richness across islands');
   await row('PARENT01').locator(':scope > .tabulator-cell[tabulator-field="c0"]').click();

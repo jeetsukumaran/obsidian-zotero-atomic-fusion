@@ -19,6 +19,11 @@ describe('annotation export', () => {
     const destination = await exporter.destination(context);
     vault.files.set(destination.path, 'Keep my manual edits');
     const result = await exporter.renderMarkdown(context);
+    const body = await exporter.renderClipboardBody(context);
+    expect(body.text).toContain('Species richness across islands');
+    expect(body.text).toContain('![[Sources/Notes/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(body.text).not.toContain('reference-citation-key:');
+    expect(result.text).toContain(body.text.trim());
     expect(result.text).toContain('reference-citation-key: lovelace2024');
     expect(result.text).toContain('Species richness across islands');
     expect(result.text).toContain('![[Sources/Notes/_assets/lovelace2024-ANNOT002-image.png]]');

@@ -303,7 +303,7 @@ export default class AtomicFusionPlugin extends Plugin {
     } catch (error) { this.report('Open annotation notes', [errorMessage(error)]); }
   }
 
-  async copyAnnotationNotes(contexts: AnnotationContext[], snapshot: WorkbenchSnapshot): Promise<void> {
+  async copyAnnotationNotes(contexts: AnnotationContext[], snapshot: WorkbenchSnapshot, fullNotes: boolean): Promise<void> {
     try {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
@@ -312,14 +312,14 @@ export default class AtomicFusionPlugin extends Plugin {
         const annotationNotes: string[] = [], warnings: string[] = [];
         const processing = exporter.propertyProcessing(warnings);
         for (const context of contexts) {
-          const result = await exporter.renderMarkdown(structuredClone(context), processing);
+          const result = fullNotes ? await exporter.renderMarkdown(structuredClone(context), processing) : await exporter.renderClipboardBody(structuredClone(context));
           annotationNotes.push(result.text); warnings.push(...result.warnings);
         }
         clipboard.writeText(annotationNotes.join('\n\n---\n\n'));
-        new Notice(`${annotationNotes.length} annotation ${annotationNotes.length === 1 ? 'note' : 'notes'} copied to clipboard.`);
+        new Notice(`${annotationNotes.length} ${fullNotes ? 'annotation notes' : 'annotations'} copied to clipboard.`);
         if (warnings.length) this.report('Clipboard generation details', warnings);
       });
-    } catch (error) { if (!(error instanceof NoteOperationCancelled)) this.report('Generate annotation notes to clipboard', [errorMessage(error)]); }
+    } catch (error) { if (!(error instanceof NoteOperationCancelled)) this.report('Copy annotations to clipboard', [errorMessage(error)]); }
   }
 
   async openZoteroTargets(contexts: NoteLinkContext[], kind: ZoteroOpenKind): Promise<void> {

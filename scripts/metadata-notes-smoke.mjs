@@ -503,6 +503,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect((await frontmatter('Classifiers/Method/attachment-only.md'))['reference-citations']).toContain('[[Sources/Notes/lovelace2024/@lovelace2024]]');
   checks.push('The Attachment action creates only descriptor tags directly assigned to selected attachments, uses descriptor tag relationship controls, and links their owning Citation notes without an Attachment note type.');
 
+  const collectionSection = workbench.locator('.zaf-sidebar-section').filter({ has: page.locator(':scope > summary').getByText('Collections', { exact: true }) });
+  if (await collectionSection.getAttribute('open') === null) await collectionSection.locator(':scope > summary').click();
   const collectionButton = workbench.locator('.zaf-collection-option[data-key$=":COLLECT2"]');
   await collectionButton.click({ button: 'right' });
   const collectionAction = page.locator('.menu-item:visible').filter({ has: page.getByText('Create Collection note', { exact: true }) });

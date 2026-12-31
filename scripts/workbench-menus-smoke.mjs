@@ -38,7 +38,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     await expect(menu('Add tags in Zotero…')).toHaveCount(0);
     await expect(menu('Open Zotero workbench for')).toBeVisible();
     await expect(menu('Associated References')).toHaveCount(0);
-    expect(await page.locator('.menu:visible').last().locator('.menu-item').count()).toBeLessThanOrEqual(12);
+    expect(await page.locator('.menu:visible').last().locator('.menu-item').count()).toBeLessThanOrEqual(13);
     if (kind === 'references') await expect(menu('Citations and bibliography')).toBeVisible();
     if (kind === 'attachments') await expect(menu('Files and links')).toBeVisible();
     await page.screenshot({ path: join(artifacts, `${kind}-action-menu.png`) });
@@ -47,8 +47,8 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
       const expected = group.toLowerCase().includes('citation')
         ? ['Open citation notes', 'Generate citation notes']
         : group.toLowerCase().includes('annotation')
-          ? ['Open annotation notes', 'Generate atomic annotation notes', 'Generate aggregate annotations note', 'Generate annotation notes to clipboard']
-          : ['Open comment notes', 'Generate comment notes', 'Copy comment notes to clipboard', 'Generate aggregate comment note'];
+          ? ['Open annotation notes', 'Generate atomic annotation notes', 'Generate aggregate annotations note', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']
+          : ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard', 'Generate aggregate comment note'];
       await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);
       await page.screenshot({ path: join(artifacts, `${kind}-${group.toLowerCase().replaceAll(' ', '-')}.png`) });
     }
@@ -86,8 +86,8 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   for (const [group, expected] of [
     ['Associated citation notes', ['Open citation notes', 'Generate citation notes']],
-    ['Associated comment notes', ['Open comment notes', 'Generate comment notes', 'Copy comment notes to clipboard']],
-    ['Associated annotation notes', ['Open annotation notes', 'Generate atomic annotation notes', 'Generate aggregate annotations note', 'Generate annotation notes to clipboard']],
+    ['Associated comment notes', ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard']],
+    ['Associated annotation notes', ['Open annotation notes', 'Generate atomic annotation notes', 'Generate aggregate annotations note', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']],
   ]) {
     await menu(group).hover();
     await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);
@@ -133,21 +133,21 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   await expect(existing().getByRole('button', { name: 'theory', exact: true })).toHaveAttribute('aria-disabled', 'false');
   await editor.getByLabel('New descriptor tag name', { exact: true }).fill('new-tag');
   await editor.getByRole('button', { name: 'Create and assign', exact: true }).click();
-  await editor.getByLabel('Hide fully assigned tags', { exact: true }).check();
+  await editor.getByLabel('Hide fully assigned descriptor tags', { exact: true }).check();
   await expect(existing().getByRole('button', { name: 'new-tag', exact: true })).toHaveCount(0);
-  await editor.getByLabel('Filter assigned tags', { exact: true }).fill('shared');
+  await editor.getByLabel('Filter assigned descriptor tags', { exact: true }).fill('shared');
   await assigned().getByRole('button', { name: 'shared', exact: true }).click({ button: 'right' });
-  await menu('Rename tag…').click();
+  await menu('Rename descriptor tag…').click();
   await expect(modal().getByRole('button', { name: 'Apply across all (3)', exact: true })).toBeDisabled();
   await modal().getByLabel('Descriptor tag name', { exact: true }).fill('renamed-selection');
   await expect(modal().getByRole('button', { name: 'Apply across all (3)', exact: true })).toBeEnabled();
   await modal().getByRole('button', { name: 'Apply to 1 selected', exact: true }).click();
-  await editor.getByLabel('Filter assigned tags', { exact: true }).fill('');
-  await editor.getByLabel('Sort existing tags', { exact: true }).selectOption('match');
-  await editor.getByLabel('Filter existing tags', { exact: true }).fill('sh');
+  await editor.getByLabel('Filter assigned descriptor tags', { exact: true }).fill('');
+  await editor.getByLabel('Sort existing descriptor tags', { exact: true }).selectOption('match');
+  await editor.getByLabel('Filter existing descriptor tags', { exact: true }).fill('sh');
   await expect(existing().getByRole('button', { name: 'shared', exact: true })).toBeVisible();
   await editor.getByLabel('Existing sort direction', { exact: true }).click();
-  await editor.getByLabel('Filter existing tags', { exact: true }).fill('');
+  await editor.getByLabel('Filter existing descriptor tags', { exact: true }).fill('');
   await page.evaluate(() => { document.body.removeClass('theme-dark'); document.body.addClass('theme-light'); });
   await page.screenshot({ path: join(artifacts, 'tag-editor.png') });
   await page.evaluate(() => { document.body.removeClass('theme-light'); document.body.addClass('theme-dark'); });
@@ -171,9 +171,9 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
 
   await rowAction('ANNOT001', 'Zotero', 'Edit descriptor tags…');
   editor = page.locator('.zaf-zotero-descriptor-tag-editor-modal:visible');
-  await expect(editor.getByLabel('Hide fully assigned tags', { exact: true })).toBeChecked();
+  await expect(editor.getByLabel('Hide fully assigned descriptor tags', { exact: true })).toBeChecked();
   await existing().getByRole('button', { name: 'shared', exact: true }).click({ button: 'right' });
-  await menu('Delete tag…').click();
+  await menu('Delete descriptor tag…').click();
   await expect(modal().getByRole('button', { name: 'Apply to 0 selected', exact: true })).toBeDisabled();
   await modal().getByRole('button', { name: 'Apply across all (2)', exact: true }).click();
   await editor.getByRole('button', { name: 'Review changes', exact: true }).click();

@@ -452,7 +452,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
         const snapshot = plugin.session.snapshot;
         const annotation = snapshot.catalog.annotations.find(context => context.zt.stableID === sampleAnnotationID);
         if (!annotation) throw new Error('The settings fixture annotation disappeared.');
-        await plugin.copyAnnotationNotes([annotation], snapshot);
+        await plugin.copyAnnotationNotes([annotation], snapshot, true);
         return require('@electron/remote').clipboard.readText();
       }, { id: pluginID, sampleAnnotationID });
       return parse(markdown.split('---')[1]);

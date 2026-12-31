@@ -60,6 +60,11 @@ export class CommentExporter {
   propertyProcessing(warnings: string[] = []): PropertyProcessing {
     return new PropertyProcessing(this.settings.propertyErrorPolicy, warnings, this.decide);
   }
+  async renderClipboardBody(context: CommentContext): Promise<{ text: string; warnings: string[] }> {
+    const warnings: string[] = [], destination = await this.destination(context);
+    const entry = await this.renderEntry({ ...destination.context, origin: noteOrigin(destination.context, destination.path, 'comment', destination.title) }, true, warnings);
+    return { text: entry.body, warnings };
+  }
   async renderMarkdown(context: CommentContext, operation?: PropertyProcessing): Promise<{ text: string; warnings: string[] }> {
     const warnings: string[] = [], processing = operation ?? this.propertyProcessing(warnings);
     const destination = await this.destination(context);

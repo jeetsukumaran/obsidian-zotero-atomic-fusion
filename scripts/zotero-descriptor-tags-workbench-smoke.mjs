@@ -132,7 +132,8 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await selectTab('Annotations');
   await expect(first.getByRole('tabpanel').locator('[data-zotero-item]')).toHaveCount(1);
   await expect(first.getByRole('tabpanel').locator('[data-zotero-item$="ANNOT001"]')).toHaveCount(1);
-  const filterScope = root.locator('.zaf-sidebar-subsection').filter({ has: page.locator(':scope > summary').getByText('Filter scope', { exact: true }) });
+  const filterScope = root.locator('.zaf-sidebar-subsection').filter({ has: page.locator(':scope > summary').getByText('Scope', { exact: true }) });
+  await filterScope.locator(':scope > summary').click();
   const noteScope = filterScope.getByRole('checkbox', { name: 'Child notes', exact: true });
   await noteScope.uncheck(); await ready();
   await expect(first.getByRole('tab', { name: 'Child notes (1/1)', exact: true })).toBeVisible();
@@ -167,6 +168,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await expect(first.getByRole('tab', { name: 'Attachments (1/1)', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(first.getByRole('tabpanel').locator('[data-zotero-item]')).toHaveCount(1);
   const scope = root.getByRole('navigation', { name: 'Zotero scope filters' });
+  await scope.locator('.zaf-sidebar-section').filter({ has: page.locator(':scope > summary').getByText('Collections', { exact: true }) }).locator(':scope > summary').click();
   await scope.getByRole('button', { name: 'Ecology', exact: true }).click(); await ready();
   await expect(first.getByRole('tab', { name: 'References (1/2)', exact: true })).toBeVisible();
   await scope.getByRole('button', { name: 'All collections', exact: true }).click(); await ready();

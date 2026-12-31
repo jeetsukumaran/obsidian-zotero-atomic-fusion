@@ -9,7 +9,7 @@ import { searchWorkbench } from '../src/workbench/query';
 import { projectQueryGraph } from '../src/workbench/query-data';
 import { searchQueryFilters } from '../src/workbench/query-filters';
 import { projectReferences } from '../src/workbench/reference-search';
-import { buildZoteroDescriptorTagIndex, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, sidebarState, zoteroDescriptorTagNames, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES } from '../src/workbench/scope';
+import { buildZoteroDescriptorTagIndex, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, matchingReferenceInclusions, sidebarState, zoteroDescriptorTagNames, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES } from '../src/workbench/scope';
 import { filterNames } from '../src/workbench/name-search';
 import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
@@ -36,12 +36,41 @@ it('persists independent library, collection, browser, filter, and disclosure ch
     zoteroDescriptorTagConditions: { ['__proto__']: 'include', 'Concept >': 'exclude', required: 'require' }, zoteroDescriptorTagSearch: '/Concept/i', collapsed: ['libraries', 'filter-scope'], collectionExpansion: { 'group-9:': false } });
   expect(sidebarState(JSON.parse(JSON.stringify(state)))).toEqual(state);
   expect(sidebarState().libraries).toBeUndefined();
+  expect(sidebarState().collapsed).toEqual(['libraries', 'collections', 'zotero-descriptor-tag-sources', 'filter-scope']);
+  expect(sidebarState({ collapsed: [] }).collapsed).toEqual([]);
+  expect(sidebarState({ inclusions: ['notes', 'bad', 'notes'] }).inclusions).toEqual(['notes']);
   expect(sidebarState().filterScope).toEqual(['references', 'annotations', 'attachments', 'notes']);
   expect(sidebarState().zoteroDescriptorTagSources).toEqual(['references', 'annotations', 'attachments', 'notes']);
-  expect(ZOTERO_DESCRIPTOR_TAG_SOURCES.references).toBe('Reference descriptor tags');
-  expect(FILTER_SCOPES.references).toBe('Reference descriptor tags');
+  expect(ZOTERO_DESCRIPTOR_TAG_SOURCES.references).toBe('References');
+  expect(FILTER_SCOPES.references).toBe('References');
   expect(sidebarState({ libraries: ['user-1:', 7, 'user-1:'], zoteroDescriptorTagSources: ['unknown'], filterScope: ['annotations', 'bad'], zoteroDescriptorTagConditions: { tag: 'bad' } }))
     .toMatchObject({ libraries: ['user-1:'], zoteroDescriptorTagSources: [], filterScope: ['annotations'], zoteroDescriptorTagConditions: {} });
+});
+
+it('intersects checked Reference inclusions with each other and with both search modes', async () => {
+  const { rows, references, index, graph } = await sample(records => {
+    const library = records[0]!.library;
+    records.push({ key: 'NOTEONLY', version: 1, library, data: { itemType: 'book', title: 'Note only' } },
+      { key: 'CHILDNEW', version: 1, library, data: { itemType: 'note', parentItem: 'NOTEONLY', note: '<p>Child</p>' } },
+      { key: 'SOLOANNO', version: 1, library, data: { itemType: 'annotation', parentItem: 'SOLOFILE', annotationType: 'highlight', annotationText: 'Standalone annotation' } });
+  });
+  const state = sidebarState();
+  expect(matchingReferenceInclusions(index, state.inclusions)).toBeUndefined();
+  state.inclusions = ['notes'];
+  expect(matchingReferenceInclusions(index, state.inclusions)).toContain('user-12345:NOTEONLY');
+  state.inclusions = ['notes', 'attachments', 'annotations'];
+  const inclusionReferenceIDs = matchingReferenceInclusions(index, state.inclusions)!;
+  expect(inclusionReferenceIDs.sort()).toEqual(['group-9:PARENT01', 'user-12345:PARENT01']);
+  const query = { text: '', rules: [], join: 'all' as const, inclusionReferenceIDs, libraries: ['user-12345:'] };
+  expect(searchWorkbench(rows.references, references, query).matches).toEqual(['user-12345:PARENT01']);
+  expect(searchQueryFilters(rows.references, references, graph, query).matches).toEqual(['user-12345:PARENT01']);
+  expect(searchWorkbench(rows.references, references, { ...query, text: 'evolution' }).matches).toEqual(['user-12345:PARENT01']);
+  expect(searchQueryFilters(rows.references, references, graph, { ...query, text: 'title:evolution' }).matches).toEqual(['user-12345:PARENT01']);
+  expect(searchWorkbench(rows.references, references, { ...query, referenceIDs: ['user-12345:NOTEONLY'], text: 'note', engine: 'zotero' }).matches).toEqual([]);
+  state.inclusions = ['annotations'];
+  expect(matchingReferenceInclusions(index, state.inclusions)).toContain('user-12345:SOLOFILE');
+  state.inclusions = ['attachments'];
+  expect(matchingReferenceInclusions(index, state.inclusions)).not.toContain('user-12345:SOLOFILE');
 });
 
 it('filters enabled child classes individually without inheriting Reference tags', async () => {

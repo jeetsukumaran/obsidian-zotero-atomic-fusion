@@ -37,7 +37,8 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   const order = kind => rows(kind).evaluateAll(elements => elements.map(element => element.dataset.zoteroItem.split(/[:-]/).at(-1)));
   const expectOrder = async (kind, keys) => { await select(kind); await expect.poll(() => order(kind)).toEqual(keys); };
   const sidebarSection = name => view.locator('.zaf-sidebar-subsection').filter({ has: page.locator(':scope > summary').getByText(name, { exact: true }) });
-  const scope = sidebarSection('Filter scope'), sources = sidebarSection('Descriptor tag sources');
+  const scope = sidebarSection('Scope'), sources = sidebarSection('Sources');
+  await scope.locator(':scope > summary').click(); await sources.locator(':scope > summary').click();
   const toggleParent = expanded => view.locator('[data-zotero-item="user-12345:PARENT01"]').getByRole('button', { name: expanded ? 'Collapse children' : 'Expand children', exact: true }).click();
   const condition = async (name, value) => {
     const button = view.getByLabel(`Condition for ${name}`, { exact: true });
@@ -47,8 +48,8 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   };
   await expect(status).toContainText('2 references shown out of 2 references available');
   expect(await page.evaluate(() => window.__childrenLeaf.view.getDisplayText())).toBe('Zotero Atomic Fusion: References');
-  await expect(scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
-  await expect(sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
+  await expect(scope.getByRole('checkbox', { name: 'References', exact: true })).toBeChecked();
+  await expect(sources.getByRole('checkbox', { name: 'References', exact: true })).toBeChecked();
   await toggleParent(false);
   await expectOrder('annotations', ['ANNOT001', 'ANNOT002']);
   await expectOrder('attachments', ['SUPPL001', 'ATTACH01']);
@@ -102,19 +103,19 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
       await expect(rows(kind)).toHaveCount(1);
     }
     await select('annotations');
-    await sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).uncheck();
+    await sources.getByRole('checkbox', { name: 'References', exact: true }).uncheck();
     await expect(view.locator('.zaf-zotero-descriptor-tag-name').getByText('islands', { exact: true })).toHaveCount(0);
     await expect(rows('annotations')).toHaveCount(1);
-    await sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).check();
+    await sources.getByRole('checkbox', { name: 'References', exact: true }).check();
     await expect(view.locator('.zaf-zotero-descriptor-tag-name').getByText('islands', { exact: true })).toBeVisible();
     await condition(tag, 'neutral');
     await condition('islands', 'include');
     for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(0); }
     await condition(tag, 'include');
     for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(1); }
-    await scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).uncheck();
+    await scope.getByRole('checkbox', { name: 'References', exact: true }).uncheck();
     for (const kind of ['annotations', 'attachments', 'comments']) { await select(kind); await expect(rows(kind)).toHaveCount(1); }
-    await scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true }).check();
+    await scope.getByRole('checkbox', { name: 'References', exact: true }).check();
     await condition('islands', 'neutral');
     await condition(tag, 'neutral');
     await condition('theory', 'require');
@@ -174,8 +175,9 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   for (const [kind, label] of [['annotations', 'Annotations'], ['attachments', 'Attachments'], ['comments', 'Child notes']]) {
     await execute(`open-${kind}-workbench`);
     await expect(status).toContainText('filtered');
-    await expect(scope.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
-    await expect(sources.getByRole('checkbox', { name: 'Reference descriptor tags', exact: true })).toBeChecked();
+    await scope.locator(':scope > summary').click(); await sources.locator(':scope > summary').click();
+    await expect(scope.getByRole('checkbox', { name: 'References', exact: true })).toBeChecked();
+    await expect(sources.getByRole('checkbox', { name: 'References', exact: true })).toBeChecked();
     expect(await page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.getDisplayText())).toBe(`Zotero Atomic Fusion: ${label}`);
     const ready = () => expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
     const keys = () => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.targets().map(context => context.zt.itemKey));
@@ -207,6 +209,7 @@ export async function verifyReferenceChildFilters({ page, context, pluginID, art
   await page.evaluate(id => window.app.plugins.plugins[id].session.refresh(), pluginID);
   await expect.poll(() => page.evaluate(() => window.app.plugins.plugins['zotero-atomic-fusion'].session.refreshing)).toBe(false);
   await execute('open-attachments-workbench');
+  await scope.locator(':scope > summary').click();
   await condition('theory', 'include');
   await expect(status).toContainText('0 filtered');
   await scope.getByRole('checkbox', { name: 'Attachments', exact: true }).uncheck();

@@ -129,7 +129,12 @@ distinguish absent records from records hidden by sidebar Zotero descriptor tag 
 filters. Search text and query rules select parent rows; they do not filter the
 records inside these tabs and are not reported as a cause of empty tabs.
 
-Sidebar descriptor tag conditions test each enabled **Filter scope** type
+The References sidebar **Inclusions** filters require every checked child type: attachments, child notes, and annotations. Standalone items do not count as their own children.
+Libraries, Collections, and the descriptor tag Sources and Scope sections start collapsed; their disclosure states are saved with the workbench.
+
+Clipboard actions copy either the rendered annotation or comment body, or the complete generated note including properties.
+
+Sidebar descriptor tag conditions test each enabled **Scope** type
 against that item's own tags. Every `=` tag must be on the same item; `+`
 requires at least one selected tag, and `−` excludes an item with that tag.
 A Reference appears when it or an enabled child matches. An excluded Reference
@@ -180,7 +185,7 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 
 1. In Zotero, highlight a few passages around a concept and give those annotations a shared Zotero descriptor tag.
 2. In Obsidian, run **Zotero Atomic Fusion: References: Open workbench** from the command palette. Choose a collection or search for a paper; expand a Reference to inspect related records.
-3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Descriptor tag sources** and **Filter scope**, then mark your Zotero descriptor tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
+3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Sources** and **Scope**, then mark your Zotero descriptor tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 

@@ -82,6 +82,10 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
   input.source.attachmentFileURL = async () => pathToFileURL(image).href;
   const exporter = new CommentExporter(vault, input.settings, input.catalog, input.source);
   const clipboard = await exporter.renderMarkdown(input.comments[0]!); expect(clipboard.text).toContain('data:image/png;base64,'); expect(vault.writes).toBe(0);
+  const body = await exporter.renderClipboardBody(input.comments[0]!);
+  expect(body.text).toContain('# First research question'); expect(body.text).toContain('First **research** question');
+  expect(body.text).toContain('data:image/png;base64,'); expect(body.text).not.toContain('reference-citation-note:');
+  expect(clipboard.text).toContain(body.text.trim());
   const entry = await exporter.renderEntry(input.comments[0]!, true);
   expect(new RichContentRenderer(entry.embeddedImages).render(entry.body)).toContain('<img src="data:image/png;base64,');
   const result = await exporter.export([input.comments[0]!]); expect(result.errors).toEqual([]);

@@ -407,12 +407,14 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       workbenchSubmenu(menu, 'Associated comment notes', !!comments.length && available(), child => {
         add(child, 'Open comment notes', () => this.owner.itemOperations.openComments(comments, snapshot));
         add(child, 'Generate comment notes', () => this.owner.itemOperations.generateComments(comments, snapshot));
-        add(child, 'Copy comment notes to clipboard', () => this.owner.itemOperations.copyComments(comments, snapshot));
+        add(child, 'Copy comments to clipboard', () => this.owner.itemOperations.copyComments(comments, snapshot, false));
+        add(child, 'Copy comment notes to clipboard', () => this.owner.itemOperations.copyComments(comments, snapshot, true));
       });
       workbenchSubmenu(menu, 'Associated annotation notes', !!annotations.length && available(), child => {
         add(child, 'Open annotation notes', () => this.owner.openAnnotationNotes(annotations, snapshot));
         for (const action of ['annotation-notes', 'markdown'] as const) add(child, ANNOTATION_ACTION_LABELS[action], () => this.owner.annotationAction(action, annotations, snapshot, { targetLabel: TARGET_LABELS[target], table: { availableFields: [], displayedFields: [], rows: [] } }));
-        add(child, 'Generate annotation notes to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot));
+        add(child, 'Copy annotations to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot, false));
+        add(child, 'Copy annotation notes to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot, true));
       });
     }
     workbenchSubmenu(menu, 'Export to file', !!rows.length && available(), child => { for (const format of ['csv', 'json'] as const) add(child, format.toUpperCase(), () => this.export(rows, format)); });

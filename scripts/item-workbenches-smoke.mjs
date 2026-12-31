@@ -42,7 +42,12 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await menu('Comment notes').hover();
   await menu('Copy comment notes to clipboard').click();
   await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toContain('First **research** question');
+  expect(await page.evaluate(() => require('@electron/remote').clipboard.readText())).toMatch(/^---\n/);
   expect(await page.evaluate(() => require('@electron/remote').clipboard.readText())).not.toContain('Second hypothesis');
+  await first.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
+  await menu('Comment notes').hover(); await menu('Copy comments to clipboard').click();
+  await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toContain('# First research question');
+  expect(await page.evaluate(() => require('@electron/remote').clipboard.readText())).not.toMatch(/^---\n/);
   await first.locator('.tabulator-cell[tabulator-field="c0"]').dblclick();
   const modal = page.locator('.modal:visible').last();
   await expect(modal).toContainText('Create missing Comment notes');
@@ -88,6 +93,15 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   checks.push('Comment generation creates its selected Citation and Descriptor notes with cross-links and no recursive Annotation creation; aggregate comments retain their separate vault save dialog.');
 
   workbench = await open('annotations');
+  const annotationRow = workbench.locator('.tabulator-row').filter({ hasText: 'Diversity depends on isolation.' });
+  await annotationRow.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
+  await menu('Annotation notes').hover(); await menu('Copy annotations to clipboard').click();
+  await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toContain('Diversity depends on isolation.');
+  expect(await page.evaluate(() => require('@electron/remote').clipboard.readText())).toContain('Connect this to dispersal models.');
+  expect(await page.evaluate(() => require('@electron/remote').clipboard.readText())).not.toMatch(/^---\n/);
+  await annotationRow.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
+  await menu('Annotation notes').hover(); await menu('Copy annotation notes to clipboard').click();
+  await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toMatch(/^---\n/);
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Annotation notes').hover(); await menu('Generate aggregate annotations note').click();
   await expect(modal.getByLabel('Base directory', { exact: true })).toHaveValue('Sources/Compilations');

@@ -30,12 +30,31 @@ export async function verifyWorkbenchScope({ page, context, pluginID, artifacts,
     const view = page.locator('.zaf-workbench:visible').last();
     const sidebar = view.getByRole('navigation', { name: 'Zotero scope filters' });
     const section = title => sidebar.locator('details').filter({ has: page.locator(':scope > summary').getByText(title, { exact: true }) });
-    const sources = section('Descriptor tag sources'), scope = section('Filter scope');
+    const sources = section('Sources'), scope = section('Scope');
+    for (const title of ['Libraries', 'Collections', 'Sources', 'Scope']) {
+      await expect(section(title)).not.toHaveAttribute('open');
+      await section(title).locator(':scope > summary').click();
+    }
     const count = async expected => {
       await expect(view.locator('.zaf-workbench-status')).toContainText(`${expected} filtered`);
       await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
     };
     await count(counts[kind]);
+    if (kind === 'references') {
+      const inclusions = section('Inclusions');
+      for (const label of ['Has attachments', 'Has child notes', 'Has annotations']) {
+        await inclusions.getByRole('checkbox', { name: label, exact: true }).check(); await count(2);
+      }
+      await page.screenshot({ path: join(artifacts, 'reference-inclusions.png') });
+      await page.evaluate(async () => {
+        const leaf = window.app.workspace.getMostRecentLeaf();
+        await leaf.setViewState({ type: leaf.view.getViewType(), state: JSON.parse(JSON.stringify(leaf.view.getState())) });
+      });
+      await count(2);
+      for (const label of ['Has attachments', 'Has child notes', 'Has annotations']) await expect(inclusions.getByRole('checkbox', { name: label, exact: true })).toBeChecked();
+      for (const label of ['Has attachments', 'Has child notes', 'Has annotations']) await inclusions.getByRole('checkbox', { name: label, exact: true }).uncheck();
+      await count(3);
+    } else await expect(section('Inclusions')).toHaveCount(0);
     await expect(view.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
     await view.getByLabel('Search mode', { exact: true }).selectOption('filters');
     for (const text of ['Concept >', '"Concept >"']) {

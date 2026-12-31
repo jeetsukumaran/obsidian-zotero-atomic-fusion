@@ -3,20 +3,23 @@ import { referenceOwners } from '../reference-records';
 import { isObject, libraryKey, type Catalog } from '../types';
 import type { WorkbenchKind } from './configuration';
 
-export const ZOTERO_DESCRIPTOR_TAG_SOURCES = { references: 'Reference descriptor tags', annotations: 'Annotations', attachments: 'Attachments', notes: 'Notes' } as const;
-export const FILTER_SCOPES = { references: 'Reference descriptor tags', annotations: 'Annotations', attachments: 'Attachments', notes: 'Child notes' } as const;
+export const ZOTERO_DESCRIPTOR_TAG_SOURCES = { references: 'References', annotations: 'Annotations', attachments: 'Attachments', notes: 'Notes' } as const;
+export const FILTER_SCOPES = { references: 'References', annotations: 'Annotations', attachments: 'Attachments', notes: 'Child notes' } as const;
+export const REFERENCE_INCLUSIONS = { attachments: 'Has attachments', notes: 'Has child notes', annotations: 'Has annotations' } as const;
+export type ReferenceInclusion = keyof typeof REFERENCE_INCLUSIONS;
 export type ZoteroDescriptorTagSource = keyof typeof ZOTERO_DESCRIPTOR_TAG_SOURCES;
 export const ZOTERO_DESCRIPTOR_TAG_CONDITIONS = ['include', 'require', 'exclude'] as const;
 export type ZoteroDescriptorTagCondition = typeof ZOTERO_DESCRIPTOR_TAG_CONDITIONS[number];
 /** A standalone attachment can match as a Reference without matching as an attachment row. */
 export interface ZoteroDescriptorTagMatches { references: string[]; rows: string[]; }
-export interface WorkbenchScope { libraries?: string[]; collections?: string[]; zoteroDescriptorTagIDs?: ZoteroDescriptorTagMatches; }
+export interface WorkbenchScope { libraries?: string[]; collections?: string[]; zoteroDescriptorTagIDs?: ZoteroDescriptorTagMatches; inclusionReferenceIDs?: string[]; }
 export interface ScopeItem { id: string; queryRecordID?: string; library: string; collections: string[]; }
 export interface WorkbenchSidebarState {
   libraries?: string[];
   collection: string;
   collectionSearch: string;
   descendants: boolean;
+  inclusions: ReferenceInclusion[];
   zoteroDescriptorTagSources: ZoteroDescriptorTagSource[];
   filterScope: ZoteroDescriptorTagSource[];
   zoteroDescriptorTagConditions: Record<string, ZoteroDescriptorTagCondition>;
@@ -30,20 +33,22 @@ export function sidebarState(value: unknown = {}): WorkbenchSidebarState {
   return {
     libraries: Array.isArray(state.libraries) ? strings(state.libraries) : undefined,
     collection: typeof state.collection === 'string' ? state.collection : '', descendants: state.descendants !== false,
+    inclusions: strings(state.inclusions).filter((key): key is ReferenceInclusion => Object.hasOwn(REFERENCE_INCLUSIONS, key)),
     zoteroDescriptorTagSources: Array.isArray(state.zoteroDescriptorTagSources) ? strings(state.zoteroDescriptorTagSources).filter((key): key is ZoteroDescriptorTagSource => Object.hasOwn(ZOTERO_DESCRIPTOR_TAG_SOURCES, key)) : Object.keys(ZOTERO_DESCRIPTOR_TAG_SOURCES) as ZoteroDescriptorTagSource[],
     filterScope: Array.isArray(state.filterScope) ? strings(state.filterScope).filter((key): key is ZoteroDescriptorTagSource => Object.hasOwn(FILTER_SCOPES, key)) : Object.keys(FILTER_SCOPES) as ZoteroDescriptorTagSource[],
     zoteroDescriptorTagConditions: Object.assign(Object.create(null) as Record<string, ZoteroDescriptorTagCondition>, Object.fromEntries(isObject(state.zoteroDescriptorTagConditions) ? Object.entries(state.zoteroDescriptorTagConditions).filter((entry): entry is [string, ZoteroDescriptorTagCondition] => ZOTERO_DESCRIPTOR_TAG_CONDITIONS.some(condition => condition === entry[1])) : [])),
     collectionSearch: typeof state.collectionSearch === 'string' ? state.collectionSearch : '',
-    zoteroDescriptorTagSearch: typeof state.zoteroDescriptorTagSearch === 'string' ? state.zoteroDescriptorTagSearch : '', collapsed: strings(state.collapsed),
+    zoteroDescriptorTagSearch: typeof state.zoteroDescriptorTagSearch === 'string' ? state.zoteroDescriptorTagSearch : '',
+    collapsed: Array.isArray(state.collapsed) ? strings(state.collapsed) : ['libraries', 'collections', 'zotero-descriptor-tag-sources', 'filter-scope'],
     collectionExpansion: Object.fromEntries(isObject(state.collectionExpansion) ? Object.entries(state.collectionExpansion).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean') : []),
   };
 }
 
 /** Both search modes apply the same intersection of sidebar scopes and the query. */
 export function scopePredicate(scope: WorkbenchScope, target: keyof ZoteroDescriptorTagMatches = 'rows'): (item: ScopeItem) => boolean {
-  const libraries = scope.libraries && new Set(scope.libraries), collections = scope.collections && new Set(scope.collections), zoteroDescriptorTags = scope.zoteroDescriptorTagIDs && new Set(scope.zoteroDescriptorTagIDs[target]);
+  const libraries = scope.libraries && new Set(scope.libraries), collections = scope.collections && new Set(scope.collections), zoteroDescriptorTags = scope.zoteroDescriptorTagIDs && new Set(scope.zoteroDescriptorTagIDs[target]), inclusionReferenceIDs = scope.inclusionReferenceIDs && new Set(scope.inclusionReferenceIDs);
   return item => (!libraries || libraries.has(item.library)) && (!collections || item.collections.some(id => collections.has(id)))
-    && (!zoteroDescriptorTags || zoteroDescriptorTags.has(item.queryRecordID ?? item.id));
+    && (!zoteroDescriptorTags || zoteroDescriptorTags.has(item.queryRecordID ?? item.id)) && (!inclusionReferenceIDs || inclusionReferenceIDs.has(item.id));
 }
 
 type SourceZoteroDescriptorTags = Record<ZoteroDescriptorTagSource, Set<string>>;
@@ -52,6 +57,19 @@ export interface ZoteroDescriptorTagIndex {
   families: Map<string, SourceZoteroDescriptorTags>;
   owners: Map<string, string>;
   items: Map<string, { scope: Exclude<ZoteroDescriptorTagSource, 'references'>; zoteroDescriptorTags: Set<string> }>;
+}
+
+/** A Reference must have every requested child type; standalone items are not their own children. */
+export function matchingReferenceInclusions(index: ZoteroDescriptorTagIndex, inclusions: readonly ReferenceInclusion[]): string[] | undefined {
+  if (!inclusions.length) return undefined;
+  const types = new Map<string, Set<ReferenceInclusion>>();
+  for (const [id, item] of index.items) {
+    const owner = index.owners.get(id);
+    if (!owner || owner === id) continue;
+    const found = types.get(owner) ?? new Set<ReferenceInclusion>();
+    found.add(item.scope); types.set(owner, found);
+  }
+  return [...types].filter(([, found]) => inclusions.every(type => found.has(type))).map(([id]) => id);
 }
 
 /** Index native Zotero descriptor tags by Reference family once; standalone notes differ from child notes. */

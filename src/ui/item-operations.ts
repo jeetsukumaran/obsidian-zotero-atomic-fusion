@@ -85,14 +85,14 @@ export class ItemOperations {
       }
     });
   }
-  async copyComments(input: CommentContext[], snapshot: WorkbenchSnapshot): Promise<void> {
+  async copyComments(input: CommentContext[], snapshot: WorkbenchSnapshot, fullNotes: boolean): Promise<void> {
     const contexts = structuredClone(input);
-    await this.run('Copy Comment notes', async () => {
+    await this.run(fullNotes ? 'Copy Comment notes' : 'Copy comments', async () => {
       this.owner.session.assertGlobalFilters(snapshot.settings);
       const exporter = this.exporter(snapshot), notes: string[] = [], warnings: string[] = [];
       const processing = exporter.propertyProcessing(warnings);
-      for (const context of contexts) { const result = await exporter.renderMarkdown(context, processing); notes.push(result.text); warnings.push(...result.warnings); }
-      clipboard.writeText(notes.join('\n\n---\n\n')); new Notice(`${notes.length} Comment notes copied.`);
+      for (const context of contexts) { const result = fullNotes ? await exporter.renderMarkdown(context, processing) : await exporter.renderClipboardBody(context); notes.push(result.text); warnings.push(...result.warnings); }
+      clipboard.writeText(notes.join('\n\n---\n\n')); new Notice(`${notes.length} ${fullNotes ? 'Comment notes' : 'comments'} copied.`);
       if (warnings.length) this.owner.report('Comment clipboard details', warnings);
     });
   }

@@ -724,6 +724,7 @@ try {
   await expect(status).toContainText('2 filtered');
 
   checks.push('Empty/nonempty, image/no-image and Before/After filters work in the UI; unary rules survive layout restoration and Exclude inverts the rule. Order is narrow and follows Modified.');
+  await workbench.locator('.zaf-sidebar-section').filter({ has: page.locator(':scope > summary').getByText('Collections', { exact: true }) }).locator(':scope > summary').click();
   const librarySections = workbench.locator('.zaf-library-group');
   await expect(librarySections).toHaveCount(2);
   await librarySections.first().locator(':scope > summary').click({ position: { x: 10, y: 10 } });
@@ -925,7 +926,7 @@ try {
   await page.screenshot({ path: join(artifacts, 'row-zotero-submenu.png') });
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await rowAction('Generate annotation notes to clipboard');
+  await rowAction('Copy annotation notes to clipboard');
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
   expect(await page.evaluate(() => window.app.vault.getFiles().length)).toBe(0);
   await expect(status).toContainText('0 flagged');
@@ -1019,7 +1020,7 @@ try {
   await rows.first().locator('.tabulator-cell[tabulator-field=c0]').click();
   await rows.last().locator('.tabulator-cell[tabulator-field=c0]').click({ modifiers: ['Control'] });
   await expect(status).toContainText('2 mouse selected');
-  await rowAction('Generate annotation notes to clipboard');
+  await rowAction('Copy annotation notes to clipboard');
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT002');
   expect(await page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
   for (const label of ['Generate atomic annotation notes', 'Export annotations to file…', 'Edit descriptor tags…']) {
@@ -1172,8 +1173,8 @@ try {
   await popoutRow.locator('.zaf-flag-toggle').click();
   await expect(popoutStatus).toContainText('1 flagged · 0 unflagged · 1 mouse selected');
   await popoutRow.locator('.tabulator-cell[tabulator-field=c0]').click({ button: 'right' });
-  await revealWorkbenchAction(popout, 'Generate annotation notes to clipboard');
-  await popout.locator('.menu-item').filter({ has: popout.getByText('Generate annotation notes to clipboard', { exact: true }) }).click();
+  await revealWorkbenchAction(popout, 'Copy annotation notes to clipboard');
+  await popout.locator('.menu-item').filter({ has: popout.getByText('Copy annotation notes to clipboard', { exact: true }) }).click();
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
   await expect(popoutStatus).toContainText('1 mouse selected');
   await popoutRow.locator('.zaf-flag-toggle').click();

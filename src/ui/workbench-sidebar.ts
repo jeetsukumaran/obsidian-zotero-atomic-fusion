@@ -3,7 +3,7 @@ import { renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 import { ButtonComponent, Menu, TextComponent, setIcon } from 'obsidian';
 import { collectionClosure } from '../selection';
 import { errorMessage, libraryKey, type Catalog, type ZoteroRecord } from '../types';
-import { buildZoteroDescriptorTagIndex, matchingZoteroDescriptorTagIDs, zoteroDescriptorTagNames, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES, ZOTERO_DESCRIPTOR_TAG_CONDITIONS, type ZoteroDescriptorTagIndex, type ScopeItem, type ZoteroDescriptorTagCondition, type ZoteroDescriptorTagSource, type WorkbenchScope, type WorkbenchSidebarState } from '../workbench/scope';
+import { buildZoteroDescriptorTagIndex, matchingReferenceInclusions, matchingZoteroDescriptorTagIDs, zoteroDescriptorTagNames, REFERENCE_INCLUSIONS, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES, ZOTERO_DESCRIPTOR_TAG_CONDITIONS, type ReferenceInclusion, type ZoteroDescriptorTagIndex, type ScopeItem, type ZoteroDescriptorTagCondition, type ZoteroDescriptorTagSource, type WorkbenchScope, type WorkbenchSidebarState } from '../workbench/scope';
 import { SidebarNameSearch } from './sidebar-name-search';
 import { ZoteroDescriptorTagSelection } from '../workbench/zotero-descriptor-tag-selection';
 import type { WorkbenchKind } from '../workbench/configuration';
@@ -48,6 +48,7 @@ export class WorkbenchSidebar {
   scope(zoteroDescriptorTags = true): WorkbenchScope {
     return { libraries: this.state.libraries,
       collections: this.state.collection ? this.state.descendants ? [...collectionClosure(new Set([this.state.collection]), this.catalog.collections)] : [this.state.collection] : undefined,
+      ...(this.kind === 'references' ? { inclusionReferenceIDs: matchingReferenceInclusions(this.index, this.state.inclusions) } : {}),
       ...(zoteroDescriptorTags ? { zoteroDescriptorTagIDs: matchingZoteroDescriptorTagIDs(this.index, this.state, this.kind) } : {}) };
   }
   dispose(): void {
@@ -96,22 +97,30 @@ export class WorkbenchSidebar {
     }
     this.collectionStatus = collections.createDiv({ cls: 'zaf-sidebar-hint', attr: { role: 'status', 'aria-live': 'polite' } });
     this.collectionTree = collections.createDiv({ cls: 'zaf-collection-tree' }); void this.renderCollections();
+    if (this.kind === 'references') {
+      const inclusions = this.section(this.container, 'Inclusions', 'inclusions');
+      for (const [key, title] of Object.entries(REFERENCE_INCLUSIONS) as [ReferenceInclusion, string][]) this.checkbox(inclusions, title, this.state.inclusions.includes(key), checked => {
+        this.state.inclusions = this.state.inclusions.filter(item => item !== key);
+        if (checked) this.state.inclusions.push(key);
+        this.changed(true); void this.renderZoteroDescriptorTags();
+      });
+    }
     const zoteroDescriptorTags = this.section(this.container, 'Descriptor tags', 'zotero-descriptor-tags');
-    const sources = this.section(zoteroDescriptorTags, 'Descriptor tag sources', 'zotero-descriptor-tag-sources', true);
-    sources.title = 'Choose which record types supply descriptor tag names. Reference descriptor tags includes each item’s parent Reference. Notes includes standalone Zotero notes.';
+    const sources = this.section(zoteroDescriptorTags, 'Sources', 'zotero-descriptor-tag-sources', true);
+    sources.title = 'Choose which record types supply descriptor tag names. References includes each item’s parent Reference. Notes includes standalone Zotero notes.';
     for (const [key, title] of Object.entries(ZOTERO_DESCRIPTOR_TAG_SOURCES) as [ZoteroDescriptorTagSource, string][]) this.checkbox(sources, title, this.state.zoteroDescriptorTagSources.includes(key), checked => {
       this.state.zoteroDescriptorTagSources = this.state.zoteroDescriptorTagSources.filter(item => item !== key);
       if (checked) this.state.zoteroDescriptorTagSources.push(key);
       this.changed(false); void this.renderZoteroDescriptorTags();
     });
-    const scope = this.section(zoteroDescriptorTags, 'Filter scope', 'filter-scope', true);
+    const scope = this.section(zoteroDescriptorTags, 'Scope', 'filter-scope', true);
     scope.title = 'Selected types match their own descriptor tags. A Reference appears when it or a selected child matches. An excluded Reference removes its family; an excluded child removes only that child. Unselected child types remain visible in matching families.';
     for (const [key, title] of Object.entries(FILTER_SCOPES) as [ZoteroDescriptorTagSource, string][]) this.checkbox(scope, title, this.state.filterScope.includes(key), checked => {
       this.state.filterScope = this.state.filterScope.filter(item => item !== key);
       if (checked) this.state.filterScope.push(key);
       this.changed(true);
     });
-    const filters = this.section(zoteroDescriptorTags, 'Descriptor tag filters', 'zotero-descriptor-tag-filters', true);
+    const filters = this.section(zoteroDescriptorTags, 'Filters', 'zotero-descriptor-tag-filters', true);
     const search = new TextComponent(filters).setPlaceholder('Find descriptor tag or /regex/…').setValue(this.state.zoteroDescriptorTagSearch).onChange(value => {
       this.state.zoteroDescriptorTagSearch = value; this.changed(false); this.zoteroDescriptorTagLimit = ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE;
       window.clearTimeout(this.searchTimer); this.generation++; this.search.dispose();

@@ -50,6 +50,13 @@ export class AnnotationExporter {
     return new PropertyProcessing(this.settings.propertyErrorPolicy, warnings, this.decidePropertyError);
   }
 
+  async renderClipboardBody(context: AnnotationContext): Promise<{ text: string; warnings: string[] }> {
+    const warnings: string[] = [], destination = await this.destination(context);
+    const entry = await this.renderEntry({ ...destination.context!, origin: noteOrigin(destination.context!, destination.path, 'annotation', destination.title) },
+      destination.annotationsBase!, this.settings.missingImagePolicy, warnings);
+    return { text: entry.body, warnings };
+  }
+
   async renderMarkdown(context: AnnotationContext, operation?: PropertyProcessing): Promise<{ text: string; warnings: string[] }> {
     const warnings: string[] = [], processing = operation ?? this.propertyProcessing(warnings);
     const destination = await this.destination(context);
