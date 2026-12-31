@@ -75,7 +75,7 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
     await expect(modal).toContainText('Annotation note ANNOT001');
     await expect(modal).toContainText('annotation.vaultNotePath');
     await expect(modal).toContainText('Rendered path: "lovelace2024/ANNOT001/"');
-    await expect(modal).toContainText('base directory: "Sources/Notes"');
+    await expect(modal).toContainText('base directory: "References/Sources"');
     expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().length)).toBe(0);
     await page.screenshot({ path: join(artifacts, `citation-path-error-${opening ? 'open' : 'generate'}.png`) });
     await modal.getByRole('button', { name: opening ? 'Close' : 'Cancel', exact: true }).click();
@@ -83,8 +83,8 @@ export async function verifyCitationPaths({ page, context, pluginID, vault, arti
   checks.push('Generate and Create and open identify the related annotation, derived field, rendered filename, and base; both reject invalid custom paths before writing.');
 
   await page.evaluate(({ id, filename }) => { window.app.plugins.plugins[id].settings.filenameTemplate = filename; }, { id: pluginID, filename });
-  const citation = 'Sources/Notes/lovelace2024/@lovelace2024.md';
-  const annotation = `Sources/Notes/lovelace2024/lovelace2024__ATTACH01__00012-000001__${'a'.repeat(119)}-.md`;
+  const citation = 'References/Sources/L/lovelace2024/@lovelace2024.md';
+  const annotation = `References/Sources/L/lovelace2024/lovelace2024__ATTACH01__00012-000001__${'a'.repeat(119)}-.md`;
   for (const opening of [true, false]) {
     await action(opening ? 'Open citation notes' : 'Generate citation notes');
     await modal.getByRole('button', { name: opening ? 'Create and open' : 'Generate', exact: true }).click();

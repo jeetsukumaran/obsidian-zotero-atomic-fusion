@@ -21,12 +21,12 @@ describe('annotation export', () => {
     const result = await exporter.renderMarkdown(context);
     const body = await exporter.renderClipboardBody(context);
     expect(body.text).toContain('Species richness across islands');
-    expect(body.text).toContain('![[Sources/Notes/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(body.text).toContain('![[References/Sources/_assets/lovelace2024-ANNOT002-image.png]]');
     expect(body.text).not.toContain('reference-citation-key:');
     expect(result.text).toContain(body.text.trim());
     expect(result.text).toContain('reference-citation-key: lovelace2024');
     expect(result.text).toContain('Species richness across islands');
-    expect(result.text).toContain('![[Sources/Notes/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(result.text).toContain('![[References/Sources/_assets/lovelace2024-ANNOT002-image.png]]');
     expect(vault.writes).toBe(0); expect([...vault.files.keys()]).toEqual([destination.path]);
     expect(await vault.read(destination.path)).toBe('Keep my manual edits');
     const generated = await exporter.export([context]);
@@ -129,7 +129,7 @@ describe('annotation export', () => {
     const exporter = new AnnotationExporter(vault, settings, async () => [{ key: 'image', kind: 'image', extension: 'png', bytes: png }]);
     const result = await exporter.export([context]);
     expect(result.errors).toEqual([]);
-    expect(result.notes[0]!.path).toBe('Sources/Notes/unchanged-folder-name/The evolution of.md');
+    expect(result.notes[0]!.path).toBe('References/Sources/unchanged-folder-name/The evolution of.md');
     expect(await vault.read(result.notes[0]!.path)).toContain('![[assets/abcdefghijklmnop.png]]');
     expect(await vault.readBinary('assets/abcdefghijklmnop.png')).toEqual(png);
     expect((await exporter.export([context])).unchanged).toBe(1);
@@ -163,7 +163,7 @@ describe('annotation export', () => {
     expect(properties['reference-title']).toBe('The evolution of island diversity');
     expect(properties['reference-citation-text']).toBe('Lovelace, A. (2024). The evolution of island diversity.');
     expect(properties['reference-authors']).toEqual(['Ada Lovelace']);
-    expect(properties.keywords).toEqual(['islands', 'evolution', 'theory']);
+    expect(properties['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);
     expect(properties).not.toHaveProperty('reference-citation-note');
     expect(Object.keys(properties).some(key => key.startsWith('zotero-'))).toBe(false);
     expect(text).toContain('[Reference](zotero://select/library/items/PARENT01)');
@@ -171,15 +171,15 @@ describe('annotation export', () => {
     expect(text).toContain('[Annotation](zotero://open/library/items/ATTACH01?annotation=ANNOT001&page=12)');
     const image = await vault.read(result.notes[1]!.path);
     expect(image).toContain('> [!annotation] @lovelace2024: 14\n');
-    expect(image).toContain('![[Sources/Notes/_assets/lovelace2024-ANNOT002-image.png]]');
-    expect(await vault.readBinary('Sources/Notes/_assets/lovelace2024-ANNOT002-image.png')).toEqual(png);
+    expect(image).toContain('![[References/Sources/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(await vault.readBinary('References/Sources/_assets/lovelace2024-ANNOT002-image.png')).toEqual(png);
   });
 
   it('updates exactly the rendered path, even without markers, and never reads unrelated files', async () => {
     const settings = defaultSettings(); settings.filenameTemplate = 'target'; settings.preserveUnmanagedFields = false;
     const context = fixture().catalog.annotations[0]!;
     const vault = new MemoryVault();
-    const target = 'Sources/Notes/target.md';
+    const target = 'References/Sources/target.md';
     vault.files.set(target, '---\nold-field: obsolete\n---\nUnmarked original body.');
     vault.files.set('unrelated.md', '<!-- zotero-atomic:begin malformed');
     const read = vault.read.bind(vault);
@@ -211,11 +211,11 @@ describe('annotation export', () => {
 
   it('reports collisions between annotations before overwriting either output', async () => {
     const settings = defaultSettings(); settings.filenameTemplate = 'same';
-    const vault = new MemoryVault(); vault.files.set('Sources/Notes/same.md', 'Existing file');
+    const vault = new MemoryVault(); vault.files.set('References/Sources/same.md', 'Existing file');
     const result = await new AnnotationExporter(vault, settings, async () => []).export(fixture().catalog.annotations);
     expect(result.errors).toHaveLength(1); expect(result.created + result.updated).toBe(0);
     expect(vault.writes).toBe(0); expect(vault.files.size).toBe(1);
-    expect(await vault.read('Sources/Notes/same.md')).toBe('Existing file');
+    expect(await vault.read('References/Sources/same.md')).toBe('Existing file');
   });
 
   it.each([false, true])('preserves only unmanaged frontmatter when requested, with no property history (preserve=%s)', async preserve => {
@@ -252,7 +252,7 @@ describe('annotation export', () => {
   it('resolves retained YAML aliases before replacing generated values', async () => {
     const settings = defaultSettings(); settings.filenameTemplate = 'note'; settings.preserveUnmanagedFields = true;
     settings.properties = [{ name: 'year', template: '{{ reference.date.year }}', type: 'text' }];
-    const vault = new MemoryVault(); vault.files.set('Sources/Notes/note.md', '---\nyear: &old "1999"\nmy-year: *old\n---\nOld body');
+    const vault = new MemoryVault(); vault.files.set('References/Sources/note.md', '---\nyear: &old "1999"\nmy-year: *old\n---\nOld body');
     const result = await new AnnotationExporter(vault, settings, async () => []).export([fixture().catalog.annotations[0]!]);
     expect(result.errors).toEqual([]);
     const properties = frontmatter(await vault.read(result.notes[0]!.path));
@@ -273,7 +273,7 @@ describe('annotation export', () => {
   });
 
   it('uses defaults only for missing settings, without rewriting saved paths or additional properties', () => {
-    expect(defaultSettings().annotationsBase).toBe('Sources/Notes');
+    expect(defaultSettings().annotationsBase).toBe('References/Sources');
     expect(defaultSettings().preserveUnmanagedFields).toBe(true);
     expect(defaultSettings().properties.map(row => row.name)).toContain('annotation-key');
     const saved = { annotationsBase: 'custom/annotations', properties: [{ name: 'reference-title', template: '{{ reference.title }}', type: 'text' as const }] };
@@ -296,7 +296,7 @@ describe('annotation export', () => {
   it('replaces changed assets at their configured paths without generating alternate filenames', async () => {
     const settings = defaultSettings(); const vault = new MemoryVault();
     const context = fixture().catalog.annotations[1]!;
-    const path = 'Sources/Notes/_assets/lovelace2024-ANNOT002-image.png';
+    const path = 'References/Sources/_assets/lovelace2024-ANNOT002-image.png';
     vault.files.set(path, new Uint8Array([1, 2, 3]));
     const exporter = new AnnotationExporter(vault, settings, async () => [{ key: 'image', kind: 'image', extension: 'png', bytes: png }]);
     const result = await exporter.export([context]);
@@ -330,7 +330,7 @@ describe('annotation export', () => {
     const abort = new AbortController();
     const result = await exporter.export(fixture().catalog.annotations, { baseOverride: 'custom/{{ reference.date.year }}' }, () => abort.abort(), abort.signal);
     expect(result.cancelled).toBe(true); expect(result.notes).toHaveLength(1);
-    expect(result.notes[0]!.path).toMatch(/^custom\/2024\/lovelace2024\//);
+    expect(result.notes[0]!.path).toMatch(/^custom\/2024\/L\/lovelace2024\//);
     expect(vault.files.has('custom/2024/_assets/lovelace2024-ANNOT001-image.png')).toBe(true);
   });
 });

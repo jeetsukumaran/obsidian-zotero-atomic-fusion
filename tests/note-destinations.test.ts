@@ -24,13 +24,13 @@ describe('vault note path variables', () => {
     const { settings, templates, catalog, context, vault } = setup();
     const before = JSON.stringify(context);
     const template = '{{ citationNote.vaultNotePath }} | {{ annotation.vaultNotePath }}';
-    const expected = 'Sources/Notes/lovelace2024/@lovelace2024.md | Annotations/ANNOT001.md';
+    const expected = 'References/Sources/L/lovelace2024/@lovelace2024.md | Annotations/ANNOT001.md';
     expect(await templates.renderText(template, context)).toBe(expected);
     settings.annotationWorkbenchColumns = [{ name: 'Destinations', template }];
     settings.annotationWorkbenchSearchFields = [{ name: 'Citation-note path', template: '{{ citationNote.vaultNotePath }}' }];
     const rows = await projectAnnotationCatalog(catalog, settings, templates);
     expect(rows[0]!.columns).toEqual([expected]);
-    expect(rows[0]!.fields['search.Citation-note path']).toBe('Sources/Notes/lovelace2024/@lovelace2024.md');
+    expect(rows[0]!.fields['search.Citation-note path']).toBe('References/Sources/L/lovelace2024/@lovelace2024.md');
     expect(vault.writes).toBe(0);
     expect(JSON.stringify(context)).toBe(before);
   });
@@ -62,9 +62,9 @@ describe('vault note path variables', () => {
     const annotationNote = await annotations.destination(context, 'Chosen');
     expect(await templates.renderText('{{ annotation.vaultNotePath }}', annotationNote.context!)).toBe('Chosen/ANNOT001.md');
     const reference = await references.destination(citationNoteTargets([context]).references[0]!, 'Chosen citation notes');
-    expect(await templates.renderText('{{ citationNote.vaultNotePath }}', reference.context)).toBe('Chosen citation notes/lovelace2024/@lovelace2024.md');
+    expect(await templates.renderText('{{ citationNote.vaultNotePath }}', reference.context)).toBe('Chosen citation notes/L/lovelace2024/@lovelace2024.md');
     settings.citationNotesBase = 'Changed';
-    expect(await templates.renderText('{{ citationNote.vaultNotePath }}', context)).toBe('Changed/lovelace2024/@lovelace2024.md');
+    expect(await templates.renderText('{{ citationNote.vaultNotePath }}', context)).toBe('Changed/L/lovelace2024/@lovelace2024.md');
     settings.citationNoteFilenameSource = 'file'; settings.citationNoteFilenameTemplatePath = 'name.md';
     vault.files.set('name.md', 'First');
     expect(await templates.renderText('{{ citationNote.vaultNotePath }}', context)).toBe('Changed/First.md');
@@ -78,7 +78,7 @@ describe('vault note path variables', () => {
     settings.headingTemplate = '{{ annotation.vaultNotePath }}';
     expect((await annotations.destination(context)).title).toBe('Annotations/ANNOT001.md');
     const reference = citationNoteTargets([context]).references[0]!;
-    expect((await references.destination(reference)).title).toBe('Sources/Notes/lovelace2024/@lovelace2024.md');
+    expect((await references.destination(reference)).title).toBe('References/Sources/L/lovelace2024/@lovelace2024.md');
     settings.citationNoteFilenameSource = 'file'; settings.citationNoteFilenameTemplatePath = 'cycle.md';
     vault.files.set('cycle.md', '{{ citationNote.title }}');
     await expect(templates.renderText('{{ citationNote.vaultNotePath }}', context)).rejects.toThrow(/Circular note-template dependency: citationNote.vaultNotePath → citationNote.title → citationNote.vaultNotePath/);
@@ -95,19 +95,19 @@ describe('vault note path variables', () => {
     expect(await projectAnnotationCatalog(catalog, settings, templates)).toHaveLength(2);
     settings.citationNoteFilenameTemplate = '{{ annotation.key | default: reference.key }}';
     const paths = await Promise.all(catalog.annotations.map(item => templates.renderText('{{ citationNote.vaultNotePath }}', item)));
-    expect(paths).toEqual(['Sources/Notes/PARENT01.md', 'Sources/Notes/PARENT01.md']);
+    expect(paths).toEqual(['References/Sources/PARENT01.md', 'References/Sources/PARENT01.md']);
   });
 
   it('resolves the citation-note path for standalone attachments and keeps prepared contexts cloneable', async () => {
     const { templates, context, settings } = setup();
     settings.headingTemplate = '{{ citationNote.vaultNotePath }}';
     const withReferencePath = await templates.prepare(context, settings);
-    expect(withReferencePath.citationNote?.vaultNotePath).toBe('Sources/Notes/lovelace2024/@lovelace2024.md');
+    expect(withReferencePath.citationNote?.vaultNotePath).toBe('References/Sources/L/lovelace2024/@lovelace2024.md');
     expect(await templates.renderText('{{ citationNote.title }}', withReferencePath)).toBe('Lovelace, A. (2024). The evolution of island diversity.');
     const { records, collections } = fixture(settings);
     delete records[1]!.data.parentItem;
     const standalone = buildCatalog(records, collections, settings).annotations[0]!;
-    expect(await templates.renderText('{{ citationNote.vaultNotePath }}', standalone)).toBe('Sources/Notes/ATTACH01/@ATTACH01.md');
+    expect(await templates.renderText('{{ citationNote.vaultNotePath }}', standalone)).toBe('References/Sources/A/ATTACH01/@ATTACH01.md');
     const prepared = await templates.prepare(standalone, settings);
     expect(() => structuredClone(prepared)).not.toThrow();
     expect(context.annotation.vaultNotePath).toBeUndefined();

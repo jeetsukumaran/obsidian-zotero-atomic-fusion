@@ -199,13 +199,13 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 
 | Output | Default path |
 | --- | --- |
-| Citation note | `Sources/Notes/<source-key>/@<source-key>.md` |
-| Annotation note | `Sources/Notes/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
-| Comment note | `Sources/Notes/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
-| Aggregate annotations note | `Sources/Compilations/Annotations.md` |
-| Aggregate comment note | `Sources/Compilations/Zotero export.md` |
+| Citation note | `References/Sources/<initial>/<source-key>/@<source-key>.md` |
+| Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
+| Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
+| Aggregate annotations note | `Annotations.md` on first use |
+| Aggregate comment note | `Zotero export.md` on first use |
 
-Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates; **Compilation base folder** sets the shared starting folder for both aggregate-note actions, whose dialogs allow destination changes.
+Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Aggregate-note dialogs start in the vault root and remember the folder and link choices used for the last successful aggregate note; if that folder no longer exists they start at the root. Their link choices initially default to none.
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 
@@ -218,7 +218,7 @@ dialog. Property templates remain configurable.
 The built-in `sourceKey` variable supplies the citation key or Zotero item key without an `assign` statement. For example, the Annotation filename template is:
 
 ```liquid
-{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}
+{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}
 ```
 
 Filename and asset-path editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering. Both `/` and `\` separate folders, including separators supplied by template values; repeated separators collapse to `/`. Invalid characters, including `~` and `:`, become `-`. Leading dots, hyphens, and whitespace are trimmed after replacement, as are trailing dots and whitespace. Internal spaces are preserved, including repeated spaces. Components emptied by cleanup become `untitled`.
@@ -269,7 +269,7 @@ Each Zotero descriptor tag and collection can have a corresponding Obsidian note
 **Filters**, followed by **Destination → Content → Properties** and related
 note settings. Configure the base directory, filename, title, body, and
 properties independently. Liquid fields can use inline text or Markdown template files in the
-vault; default folders are `Sources/Descriptors` and `Sources/Collections`.
+vault; default folders are `References/Descriptors` and `References/Collections`.
 
 Zotero descriptor tag identity includes its library and exact Zotero name. Collection identity
 includes its library and collection key. Templates can map several Zotero descriptor tag names to
@@ -358,8 +358,7 @@ direct creation, and related-note creation.
 ### Links and related notes
 
 Open a note type's settings and find **Links and related notes** to set its
-creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes and
-Compilations each have independent defaults. The table lists the related note
+creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. Aggregate note dialogs remember their last successful choices separately. The table lists the related note
 types with three checkboxes per row, all disabled by default:
 
 - **Forward link** creates or updates the destination link on the origin.
@@ -370,7 +369,7 @@ Settings and creation dialogs show the same table, with every row visible.
 Use **All** or **None** to select or clear every checkbox in the displayed rows,
 then adjust individual choices as needed. Settings choices are saved for that
 note type; existing saved choices remain in effect.
-Dialog choices apply only to that operation and do not change the saved defaults.
+Other note dialogs' choices apply only to that operation and do not change the saved defaults.
 In generation dialogs, each row shows the number of distinct related records
 available, regardless of the selected checkboxes or whether their notes already
 exist. The summary shows the notes whose bodies will be generated with the

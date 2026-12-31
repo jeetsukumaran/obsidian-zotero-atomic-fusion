@@ -31,8 +31,8 @@ describe('citation notes', () => {
     const catalog = buildCatalog(records, collections, settings);
     const result = await new CitationNoteExporter(vault, settings).export(catalog.references, { catalog, createOnly });
     expect(result.errors).toEqual([]);
-    const citation = 'Sources/Notes/lovelace2024/@lovelace2024.md';
-    const annotation = `Sources/Notes/lovelace2024/lovelace2024__ATTACH01__00012-000001__${prefix}-.md`;
+    const citation = 'References/Sources/L/lovelace2024/@lovelace2024.md';
+    const annotation = `References/Sources/L/lovelace2024/lovelace2024__ATTACH01__00012-000001__${prefix}-.md`;
     expect(vault.exists(citation)).toBe(true);
     expect(vault.exists(annotation)).toBe(true);
     expect(properties(await vault.read(citation))['reference-annotations']).toContain(`[[${annotation.slice(0, -3)}]]`);
@@ -50,7 +50,7 @@ describe('citation notes', () => {
     expect(error).toContain('PARENT01');
     expect(error).toContain('annotation.vaultNotePath');
     expect(error).toContain('"lovelace2024/ANNOT001/"');
-    expect(error).toContain('"Sources/Notes"');
+    expect(error).toContain('"References/Sources"');
     expect(error).toContain('empty filename');
     expect(vault.writes).toBe(0);
   });
@@ -68,13 +68,13 @@ describe('citation notes', () => {
     const { exporter, contexts, vault } = setup();
     const result = await exporter().export(contexts());
     expect(result).toMatchObject({ created: 1, updated: 0, skipped: 0, errors: [], warnings: [] });
-    expect([...vault.files.keys()]).toEqual(['Sources/Notes/lovelace2024/@lovelace2024.md']);
+    expect([...vault.files.keys()]).toEqual(['References/Sources/L/lovelace2024/@lovelace2024.md']);
     const text = await vault.read(result.notes[0]!.path);
     expect(properties(text)).toEqual({
       'citation-key': 'lovelace2024', authors: ['Ada Lovelace'], title: 'The evolution of island diversity',
       aliases: ['The evolution of island diversity'],
       year: 2024, abstract: 'An abstract: with YAML punctuation.', citation: 'Lovelace, A. (2024). The evolution of island diversity.',
-      keywords: ['islands', 'evolution'],
+      'descriptor-tags': ['islands', 'evolution'],
     });
     expect(parseNote(text).body.trim()).toBe('');
     expect((await exporter().export(contexts())).unchanged).toBe(1);
@@ -84,9 +84,9 @@ describe('citation notes', () => {
   it('uses the parent Zotero key for both folder and filename when no citation key exists', async () => {
     const { records, exporter, contexts } = setup();
     records[0]!.data.extra = '';
-    expect((await exporter().export(contexts())).notes[0]!.path).toBe('Sources/Notes/PARENT01/@PARENT01.md');
+    expect((await exporter().export(contexts())).notes[0]!.path).toBe('References/Sources/P/PARENT01/@PARENT01.md');
     records[0]!.data.creators = [];
-    expect((await exporter().export(contexts())).notes[0]!.path).toBe('Sources/Notes/PARENT01/@PARENT01.md');
+    expect((await exporter().export(contexts())).notes[0]!.path).toBe('References/Sources/P/PARENT01/@PARENT01.md');
   });
 
   it('formats metadata as APA regardless of a source citation and handles missing bibliographic fields', async () => {
@@ -97,7 +97,7 @@ describe('citation notes', () => {
     records[0]!.data = { itemType: 'book' };
     result = await exporter().export(contexts());
     expect(result.errors).toEqual([]);
-    expect(properties(await vault.read(result.notes[0]!.path))).toEqual({ 'citation-key': '', authors: [], aliases: [], citation: '(N.d.).', keywords: [] });
+    expect(properties(await vault.read(result.notes[0]!.path))).toEqual({ 'citation-key': '', authors: [], aliases: [], citation: '(N.d.).', 'descriptor-tags': [] });
   });
 
   it('renders independent file templates, catalog tags, and resolved paths without annotation values', async () => {
@@ -121,7 +121,7 @@ describe('citation notes', () => {
   it('keeps citation-note generation independent of annotation mappings and preserves optional unmanaged fields', async () => {
     const { settings, exporter, contexts, vault } = setup();
     settings.properties = [{ name: 'unrelated', type: 'text', template: 'annotation' }];
-    const path = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
     vault.files.set(path, '---\ncustom: keep\ntitle: old\n---\nOld body');
     settings.citationNotePreserveUnmanagedFields = true;
     settings.citationNoteBodyTemplate = 'New body';
@@ -161,8 +161,8 @@ describe('citation notes', () => {
     const loaded = loadSettings(saved);
     expect(loaded.annotationsBase).toBe('Custom');
     expect(loaded.properties).toEqual(saved.properties);
-    expect(loaded.citationNotesBase).toBe('Sources/Notes');
-    expect(loaded.citationNoteProperties.map(property => property.name)).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'keywords']);
+    expect(loaded.citationNotesBase).toBe('References/Sources');
+    expect(loaded.citationNoteProperties.map(property => property.name)).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
     expect(loaded.citationNoteBodyTemplate).toBe('');
     expect(loaded.citationNoteTitleTemplate).toBe('{{ reference.citation.apaLong | default: reference.title | default: reference.key }}');
     expect(loadSettings({ citationNoteTitleTemplate: '{{ reference.citation.apaShort }}' }).citationNoteTitleTemplate).toBe('{{ reference.citation.apaShort }}');

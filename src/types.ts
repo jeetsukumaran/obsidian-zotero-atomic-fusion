@@ -292,7 +292,9 @@ export interface Settings {
   attachmentRenameFile: boolean;
   zoteroDescriptorTagEditorHideAssigned: boolean;
   annotationsBase: string;
-  compilationsBase: string;
+  compilationPreferences: import('./compilation-preferences').CompilationPreferences;
+  notePathMigrationVersion: number;
+  notePropertyMigrationVersion: number;
   citationNotesBase: string;
   citationNoteFilenameSource: TemplateSource;
   citationNoteFilenameTemplate: string;

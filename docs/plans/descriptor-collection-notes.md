@@ -8,7 +8,8 @@ creation and the `reference-descriptor-notes` and
 ## Scope and settled behavior
 
 - The Notes settings group contains Citation, Comment, Annotation, Descriptor tag,
-  Collection, and Compilation note settings, plus Relationship link property names.
+  and Collection note settings, plus Relationship link property names. Aggregate
+  note dialogs remember their last folder and relationship choices.
   Images and attachments settings appear in Policies. Descriptor and Collection templates independently
   define their folder, filename, title, body, and properties.
 - Metadata settings follow Filters, Destination, Content, Properties, and Links
@@ -28,15 +29,15 @@ creation and the `reference-descriptor-notes` and
   inclusion match admits a name, then any exclusion match rejects it; empty
   inclusions allow all. Filters leave workbench records intact. Zotero descriptor tags expose their raw name;
   Collections expose name, full path, and key.
-- Each of the six note types has a Links and related notes settings group with
-  independent forward-link creation/update, missing-destination creation, and
-  backlink creation/update defaults, all initially enabled. Its visible table
-  has one row per destination and one checkbox per choice.
+- Citation, Annotation, Comment, Descriptor, and Collection note settings have
+  a Links and related notes group. Aggregate note dialogs remember their last
+  successful choices. Forward links, missing-destination creation, and backlinks
+  are initially disabled, with one row per destination and one checkbox per choice.
 - Relationship link property names configures property names and display titles
   for all 23 directed relationships. Both accept Liquid. The README contains
   the complete property defaults table.
-- Creation dialogs show the same visible table and copy these choices into an
-  operation draft. They do not save operation choices as new defaults.
+- Creation dialogs show the same visible table. Ordinary note dialogs use an
+  operation draft; aggregate note dialogs remember successful choices.
 - Explicit roots expand once. Existing scheduled endpoints can be cross-linked;
   writing a backlink never schedules another note. Disabling Citation creation
   for an Annotation operation cannot be bypassed by its Descriptor destination.

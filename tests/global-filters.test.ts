@@ -205,7 +205,7 @@ describe('catalog global filters', () => {
     expect(result.errors).toEqual([]);
     for (const text of vault.files.values()) expect(String(text)).not.toContain('secret/');
     const text = await vault.read(result.notes[0]!.path);
-    expect(text).toContain('[[Sources/Descriptors/visible]]');
+    expect(text).toContain('[[References/Descriptors/visible]]');
     expect(text).toContain('raw-tags:');
   });
 });

@@ -38,6 +38,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   };
   const matrix = ui.locator('.zaf-note-relationship-matrix:visible');
   for (const [kind, name] of Object.entries(labels)) {
+    if (kind === 'compilation') continue;
     await navigate(kind === 'descriptor' ? 'Descriptor tag notes' : name);
     const defaults = initial.filter(relation => relation.origin === kind);
     await expect(matrix.locator('tbody tr')).toHaveCount(defaults.length);
@@ -60,7 +61,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     expect((await saved()).noteRelationships.filter(relation => relation.origin === kind)).toEqual(defaults.map((relation, index) => index === 0 ? { ...relation, forwardLink: true } : relation));
     await matrix.getByLabel(label(first, 'forwardLink'), { exact: true }).uncheck();
   }
-  checks.push('All six note-creation settings start disabled and their All/None controls save independent defaults while preserving other rows and property names.');
+  checks.push('All five note-creation settings start disabled and their All/None controls save independent defaults while preserving other rows and property names.');
 
   await navigate('Citation notes');
   const citationAnnotation = initial.find(relation => relation.origin === 'citation' && relation.destination === 'annotation');

@@ -108,7 +108,7 @@ describe('one-hop note operations', () => {
     settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation')!.createDestination = false;
     let result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
-    const annotation = result.notes[0]!, target = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const annotation = result.notes[0]!, target = 'References/Sources/L/lovelace2024/@lovelace2024.md';
     expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([link(target)]);
     vault.files.set(target, '# Personal citation body');
     result = await operation().execute([root]);
@@ -138,7 +138,7 @@ describe('one-hop note operations', () => {
   it('retains links outside the one-hop scope on a related note', async () => {
     const { settings, vault, operation, root } = setup();
     configure(settings, [['annotation', 'citation'], ['citation', 'descriptor']]);
-    const path = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
     vault.files.set(path, '---\nreference-descriptor-notes: ["[[Other descriptor]]"]\n---\nCitation');
     expect((await operation().execute([root])).errors).toEqual([]);
     expect(properties(vault, path)['reference-descriptor-notes']).toEqual(['[[Other descriptor]]']);
@@ -162,7 +162,7 @@ describe('one-hop note operations', () => {
   it('preserves existing dependent bodies but refreshes them when selected explicitly', async () => {
     const { settings, vault, operation, root } = setup();
     configure(settings, [['annotation', 'citation']]);
-    const path = 'Sources/Notes/lovelace2024/@lovelace2024.md'; vault.files.set(path, '# Personal citation body');
+    const path = 'References/Sources/L/lovelace2024/@lovelace2024.md'; vault.files.set(path, '# Personal citation body');
     expect((await operation().execute([root])).errors).toEqual([]);
     expect(parseNote(await vault.read(path)).body.trim()).toBe('# Personal citation body');
     settings.citationNoteBodyTemplate = 'New explicit citation body';
@@ -177,7 +177,7 @@ describe('one-hop note operations', () => {
     configure(settings, [['annotation', 'citation']]);
     settings.citationNoteProperties.push({ name: 'reviewed', type: 'checkbox', template: 'true' });
     settings.citationNoteBodySource = 'file'; settings.citationNoteBodyTemplatePath = 'missing-body-template.md';
-    const path = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
     vault.files.set(path, '---\nreviewed: false\npersonal: keep\n---\n# Handwritten citation');
     const coordinator = operation(), plan = await coordinator.plan([root, { kind: 'citation', context: data.catalog.references[0]! }], { createOnly: true });
     expect(plan.errors).toEqual([]); expect(plan.skipped).toBe(1);
@@ -356,7 +356,7 @@ describe('one-hop note operations', () => {
     const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'citation']]);
     settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation')!.createDestination = false;
     settings.citationNoteProperties.push({ name: 'reviewed', type: 'checkbox', template: 'true' });
-    const path = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
     vault.files.set(path, '---\nreviewed: false\npersonal: keep\n---\nEdited citation body');
     settings.citationNoteBodySource = 'file'; settings.citationNoteBodyTemplatePath = 'missing-body-template.md';
     const result = await operation().execute([root]);
@@ -380,23 +380,23 @@ describe('one-hop note operations', () => {
     settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
-    expect(properties(vault, result.notes[0]!.path)['reference-descriptor-notes']).toEqual(['[[Sources/Descriptors/theory]]']);
+    expect(properties(vault, result.notes[0]!.path)['reference-descriptor-notes']).toEqual(['[[References/Descriptors/theory]]']);
   });
 
   it('does not evaluate an existing Tag dependency body and rejects a disappeared destination without creating it', async () => {
     const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'descriptor']]);
     settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')!.createDestination = false;
     settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
-    vault.files.set('Sources/Descriptors/theory.md', '# Existing Tag');
+    vault.files.set('References/Descriptors/theory.md', '# Existing Tag');
     const coordinator = operation(), plan = await coordinator.plan([root]); expect(plan.errors).toEqual([]);
-    vault.files.delete('Sources/Descriptors/theory.md');
+    vault.files.delete('References/Descriptors/theory.md');
     const result = await coordinator.executePlan(plan);
     expect(result.errors.join()).toContain('disappeared'); expect(vault.writes).toBe(0); expect(vault.files.size).toBe(0);
   });
 
   it('keeps a dependent body created concurrently after planning', async () => {
     const { settings, vault, operation, root } = setup(); configure(settings, [['annotation', 'citation']]);
-    const create = vault.create.bind(vault), citationPath = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+    const create = vault.create.bind(vault), citationPath = 'References/Sources/L/lovelace2024/@lovelace2024.md';
     vault.create = async (path, text) => {
       await create(path, text);
       if (path !== citationPath) vault.files.set(citationPath, '# Concurrent citation body');

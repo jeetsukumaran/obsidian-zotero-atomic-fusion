@@ -10,6 +10,7 @@ import { noteGenerationSummary } from './note-generation-summary';
 import { ObsidianStore } from '../obsidian-store';
 import { Templates } from '../templates';
 import type { WorkbenchSnapshot } from '../workbench/session';
+import { compilationDirectory, compilationRelationships } from '../compilation-preferences';
 
 export type AnnotationAction = 'annotation-notes' | 'markdown' | 'export' | 'delete';
 export interface AnnotationActionOptions {
@@ -38,10 +39,10 @@ export class AnnotationActionDialog extends Modal {
     const options: AnnotationActionOptions = {
       baseOverride: this.settings.annotationsBase,
       preserveUnmanagedFields: this.settings.preserveUnmanagedFields, missingImagePolicy: this.settings.missingImagePolicy,
-      document: { title: 'Annotations', base: this.action === 'export' ? this.preferences.directory : this.settings.compilationsBase,
+      document: { title: 'Annotations', base: this.action === 'export' ? this.preferences.directory : compilationDirectory(this.settings.compilationPreferences, path => !!this.app.vault.getFolderByPath(path)),
         filename: this.action === 'export' ? 'Annotations.pdf' : '{{ document.title | sanitizeFilepath }}', format: this.action === 'export' ? 'pdf' : 'markdown',
         destination: this.action === 'export' ? 'file' : 'vault', formatting: defaultFormatting() },
-      relationships: structuredClone(this.settings.noteRelationships),
+      relationships: this.action === 'markdown' ? compilationRelationships(this.settings.noteRelationships, this.settings.compilationPreferences) : structuredClone(this.settings.noteRelationships),
     };
     const text = (name: string, value: string, change: (value: string) => void): void => {
       new Setting(this.contentEl).setName(name).addText(input => { input.setValue(value).onChange(change); input.inputEl.setAttribute('aria-label', name); });
@@ -53,7 +54,6 @@ export class AnnotationActionDialog extends Modal {
       const templates = new Templates(new ObsidianStore(this.app), this.settings);
       const base = resolveVaultFolder(await templates.renderText(options.document.base, scope));
       const path = resolveVaultPath(await templates.renderText(options.document.filename, scope), base, 'md', this.settings.maxFilenameLength);
-      if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
       return [{ kind: 'compilation', path, title: options.document.title, contexts: this.contexts, body: '' }];
     }, () => this.action === 'annotation-notes' ? { baseOverride: options.baseOverride } : {}, options.relationships, [this.action === 'annotation-notes' ? 'annotation' : 'compilation']);
     if (preview) this.disposePreview = preview.dispose;

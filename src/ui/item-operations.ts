@@ -26,6 +26,7 @@ import type { NoteRelationship } from '../note-relationships';
 import type { Settings } from '../types';
 import { noteGenerationSummary } from './note-generation-summary';
 import { resolveVaultPath } from '../paths';
+import { compilationDirectory, compilationRelationships } from '../compilation-preferences';
 
 function confirmCreation(app: App, paths: string[], contexts: CommentContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
@@ -162,11 +163,12 @@ export class ItemOperations {
       return;
     }
     const contexts = structuredClone(input), exporter = this.exporter(snapshot), settings = structuredClone(this.owner.settings);
-    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export', relationships: structuredClone(settings.noteRelationships) }, {
+    const directory = compilationDirectory(settings.compilationPreferences, path => !!this.owner.app.vault.getFolderByPath(path));
+    new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export', relationships: compilationRelationships(settings.noteRelationships, settings.compilationPreferences) }, {
       saveLabel: 'Export', cancellable: true,
       render: (container, draft) => {
         const preview = format === 'markdown' ? noteGenerationSummary(this.owner.app, settings, snapshot,
-          () => [{ kind: 'compilation', path: resolveVaultPath(draft.title, settings.compilationsBase, 'md', settings.maxFilenameLength, true), title: draft.title,
+          () => [{ kind: 'compilation', path: resolveVaultPath(draft.title, directory, 'md', settings.maxFilenameLength, true), title: draft.title,
             contexts: contexts.filter((context): context is CommentContext => 'comment' in context), body: '' }],
           () => ({}), draft.relationships, ['compilation']) : undefined;
         textField(container, 'Document title', draft.title, value => { draft.title = value; preview?.refresh(); });
@@ -175,7 +177,7 @@ export class ItemOperations {
       save: async (options, signal) => {
         const extension = documentExtension(format);
         const path = format === 'markdown'
-          ? await chooseVaultNoteLocation(this.owner.app, settings.compilationsBase, `${options.title}.md`, settings.maxFilenameLength)
+          ? await chooseVaultNoteLocation(this.owner.app, directory, `${options.title}.md`, settings.maxFilenameLength)
           : (await dialog.showSaveDialog({ title: 'Export to file', defaultPath: `${options.title}.${extension}`, filters: [{ name: format, extensions: [extension] }] })).filePath;
         if (!path) return;
         await this.owner.session.run(async () => {
@@ -184,6 +186,7 @@ export class ItemOperations {
             if (!contexts.every((context): context is CommentContext => 'comment' in context)) throw new Error('Document exports require Comment notes.');
             const result = await exportCommentCompilation(new ObsidianStore(this.owner.app), exporter, settings, contexts, path,
               options.title, signal, propertyErrorDecision(this.owner.app), snapshot.catalog, options.relationships);
+            await this.owner.rememberCompilation(path, options.relationships);
             if (result.warnings.length) this.owner.report('Comment export details', result.warnings);
             new Notice(`Created ${path}`, 8000);
             return;

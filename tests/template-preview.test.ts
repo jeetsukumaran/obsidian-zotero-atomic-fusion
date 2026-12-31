@@ -84,8 +84,8 @@ describe('library-context previews and path sanitization', () => {
     const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
     const before = JSON.stringify(example);
     const preview = await previewTemplate('filename', settings, vault, example);
-    expect(preview.rendered).toBe('lovelace2024/lovelace2024__ATTACH01__00012|000001__Diversity- isolation matters-');
-    expect(preview.result).toBe('Sources/Notes/lovelace2024/lovelace2024__ATTACH01__00012-000001__Diversity- isolation matters-.md');
+    expect(preview.rendered).toBe('L/lovelace2024/lovelace2024__ATTACH01__00012|000001__Diversity- isolation matters-');
+    expect(preview.result).toBe('References/Sources/L/lovelace2024/lovelace2024__ATTACH01__00012-000001__Diversity- isolation matters-.md');
     expect(vault.writes).toBe(0);
     const result = await new AnnotationExporter(vault, settings, async () => []).export([example.annotation]);
     expect(result.errors).toEqual([]);
@@ -96,8 +96,8 @@ describe('library-context previews and path sanitization', () => {
   it('previews citation, comment, and asset paths using the configured folders and extensions', async () => {
     const settings = defaultSettings(), vault = new MemoryVault(), example = templateExample();
     settings.citationNotesBase = 'Citations'; settings.commentsBase = 'Comments'; settings.annotationsBase = 'Notes/Nested';
-    expect((await previewTemplate('citationNoteFilename', settings, vault, example)).result).toBe('Citations/lovelace2024/@lovelace2024.md');
-    expect((await previewTemplate('commentFilename', settings, vault, example)).result).toMatch(/^Comments\/lovelace2024\/lovelace2024--\d{14}__Questions- island diversity-\.md$/);
+    expect((await previewTemplate('citationNoteFilename', settings, vault, example)).result).toBe('Citations/L/lovelace2024/@lovelace2024.md');
+    expect((await previewTemplate('commentFilename', settings, vault, example)).result).toMatch(/^Comments\/L\/lovelace2024\/lovelace2024--\d{14}__Questions- island diversity-\.md$/);
     expect((await previewTemplate('assetPath', settings, vault, example)).result).toBe('Notes/Nested/_assets/lovelace2024-ANNOT001-IMAGE001.png');
     settings.commentTitleTemplate = '';
     expect((await previewTemplate('commentFilename', settings, vault, example)).result).toMatch(/--\d{14}\.md$/);
@@ -161,7 +161,7 @@ describe('library-context previews and path sanitization', () => {
     expect(await templates.renderProperties([{ name: 'key', type: 'text', template: '{{ sourceKey }}' }], example.annotation)).toEqual({ key: 'PARENT01' });
     settings.filenameSource = 'file'; settings.filenameTemplatePath = 'Templates/{{ sourceKey }}.md';
     vault.files.set('Templates/PARENT01.md', '{{ sourceKey }}/{{ annotation.key }}');
-    expect((await previewTemplate('filename', settings, vault, example)).result).toBe('Sources/Notes/PARENT01/ANNOT001.md');
+    expect((await previewTemplate('filename', settings, vault, example)).result).toBe('References/Sources/PARENT01/ANNOT001.md');
   });
 
   it('previews text, empty results, syntax errors, missing files, and circular dependencies honestly', async () => {

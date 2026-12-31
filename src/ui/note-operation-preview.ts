@@ -18,7 +18,7 @@ export function previewNoteRoot(settings: Settings, kind: NoteKind, previews: No
   if (kind === 'descriptor' || kind === 'collection') return { kind, id: required(previews.metadataNode(kind), kind).id };
   const context = compilationDestination === 'comment' ? required(example.comment, 'child note') : required(example.annotation, 'annotation');
   const title = `Compilation — ${stringValue(context.reference.title) || context.zt.referenceKey}`;
-  return { kind, path: resolveVaultPath(title, settings.compilationsBase, 'md', settings.maxFilenameLength, true), title, contexts: [context], body: '' };
+  return { kind, path: resolveVaultPath(title, '', 'md', settings.maxFilenameLength, true), title, contexts: [context], body: '' };
 }
 
 /** Plan destinations and related notes without writing files or loading assets. */

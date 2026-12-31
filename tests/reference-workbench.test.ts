@@ -71,7 +71,7 @@ describe('references workbench', () => {
     settings.citationNoteBodyTemplate = '{{ reference.date }} | {{ reference.date.value | date: "%Y-%m-%d" }}';
     const result = await new CitationNoteExporter(vault, settings).export(structuredClone([catalog.references[0]!]));
     expect(result.errors).toEqual([]);
-    expect(result.notes[0]!.path).toBe('Sources/Notes/2024-05-01/PARENT01.md');
+    expect(result.notes[0]!.path).toBe('References/Sources/2024-05-01/PARENT01.md');
     expect(await vault.read(result.notes[0]!.path)).toContain('2024-05-01 | 2024-05-01');
   });
 

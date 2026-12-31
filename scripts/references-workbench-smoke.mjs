@@ -186,7 +186,7 @@ export async function verifyReferencesWorkbench({ page, context, pluginID, vault
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
   expect(await readFile(join(vault, lewisPath), 'utf8')).not.toContain('User-owned citation-note body');
-  expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Sources/Notes/') && file.name.startsWith('@')).length)).toBe(2);
+  expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('References/Sources/') && file.name.startsWith('@')).length)).toBe(2);
   checks.push('Opening missing citation notes prompts for creation and preserves existing bodies; explicit generation creates missing notes and regenerates existing notes without another save prompt.');
 
   await action('Edit descriptor tags…', 'Zotero');

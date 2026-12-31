@@ -44,7 +44,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const notePages = ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Compilations', 'Relationship link property names'];
+    const notePages = ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Relationship link property names'];
     const workbenchPages = ['References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Descriptor tags workbench'];
     const policyItems = ['Global filters', 'Error handling', 'Images and attachments'];
     const homeRows = ['Connection', 'Library snapshot', 'Template variables', ...notePages, ...workbenchPages, ...policyItems];
@@ -68,9 +68,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       await expect(row(name).locator('.setting-item-description')).toHaveText(`Configure Obsidian notes generated from Zotero ${item}`);
     }
     for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks', 'Shared link profiles']) await expect(row(name)).toHaveCount(0);
-    await row('Compilations').click();
-    await expect(row('Base directory').getByRole('textbox')).toHaveValue('Sources/Compilations');
-    await home();
+    await expect(row('Compilations')).toHaveCount(0);
     await settingsPage.setViewportSize({ width: 1300, height: 1400 });
     await settingsPage.screenshot({ path: join(artifacts, 'settings-home.png') });
     await row('Relationship link property names').scrollIntoViewIfNeeded();
@@ -213,9 +211,9 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       return { label: session.options('annotation').find(option => option.id === context.zt.stableID).label, tags: context.annotation.zoteroDescriptorTags.list, key: context.zt.itemKey };
     }, pluginID);
     await selectPreviewInput(settingsPage, editor, relationshipInput.label);
-    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[Sources/Descriptors/${relationshipInput.tags[0]}]]`);
+    await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[References/Descriptors/${relationshipInput.tags[0]}]]`);
     expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
-      'reference-descriptor-notes': relationshipInput.tags.map(tag => `[[Sources/Descriptors/${tag}]]`),
+      'reference-descriptor-notes': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
     });
     expect(await editor.getByLabel('Forward link preview', { exact: true }).innerText()).toMatch(/\n *- /);
     await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
@@ -390,7 +388,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
 
     const originalReferences = await current();
     await navigate('Citation notes');
-    await expect(row('Base directory').getByRole('textbox')).toHaveValue('Sources/Notes');
+    await expect(row('Base directory').getByRole('textbox')).toHaveValue('References/Sources');
     for (const name of ['Filename template', 'Title template', 'Body template', 'Note properties']) await expect(row(name)).toBeVisible();
     await row('Base directory').getByRole('textbox').fill('References test');
     await expect.poll(async () => (await saved()).citationNotesBase).toBe('References test');
@@ -410,7 +408,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.screenshot({ path: join(artifacts, 'settings-citation-notes.png') });
     await navigate('Properties', 'Citation notes');
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toBeVisible();
-    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'keywords']);
+    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
     await edit('zaf-settings-properties', 2, 'property');
     await editor.getByLabel('Value', { exact: true }).fill('{{ citationNote.title }}'); await saveEditor();
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toHaveCount(1);

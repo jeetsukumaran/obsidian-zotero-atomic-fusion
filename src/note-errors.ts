@@ -7,7 +7,8 @@ export class NoteOperationCancelled extends Error {
 }
 
 export function noteDefinitionLocation(kind: NoteKind): string {
-  const page = kind === 'compilation' ? 'Compilations' : kind === 'descriptor' ? 'Descriptor tag notes' : `${NOTE_KIND_LABELS[kind]} notes`;
+  if (kind === 'compilation') return 'aggregate note generation dialog';
+  const page = kind === 'descriptor' ? 'Descriptor tag notes' : `${NOTE_KIND_LABELS[kind]} notes`;
   return `Settings → Notes → ${page}`;
 }
 

@@ -103,7 +103,7 @@ export function recordPreview(container: HTMLElement, context: NoteLinkContext, 
     const content = previewSection(container, 'Note').createDiv();
     render(content, 'comment.note', context.comment.note);
     const exporter = new CommentExporter(new ObsidianStore(owner.app), { ...snapshot.settings, importImages: true, missingImagePolicy: 'export' }, snapshot.catalog, snapshot.source);
-    void exporter.renderContent({ ...context, commentsBase: 'Sources/Notes' }, true).then(entry => {
+    void exporter.renderContent({ ...context, commentsBase: owner.settings.commentsBase }, true).then(entry => {
       if (content.isConnected) { content.empty(); render(content, 'comment.note', entry.scope.comment.note, entry.embeddedImages); }
     }).catch(error => { if (content.isConnected) content.createEl('p', { text: `Preview: ${String(error)}` }); });
   } else if (attachment) {

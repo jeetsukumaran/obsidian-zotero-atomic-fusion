@@ -26,11 +26,11 @@ it('generates stable Comment destinations, properties, Markdown and citation bac
   const result = await exporter.export(input.comments);
   expect(result.errors).toEqual([]); expect(result.created).toBe(5);
   const timestamp = String(input.comments[0]!.comment.dateAdded).replace(/[-:T]/g, '');
-  const path = result.notes[0]!.path; expect(path).toBe(`Sources/Notes/lovelace2024/lovelace2024--${timestamp}__First research question.md`);
+  const path = result.notes[0]!.path; expect(path).toBe(`References/Sources/L/lovelace2024/lovelace2024--${timestamp}__First research question.md`);
   const note = await vault.read(path); expect(note).toContain('First **research** question');
   expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation-note');
-  expect(parseNote(note).document.toJS()).toMatchObject({ title: 'First research question', keywords: ['question', 'islands', 'evolution'] });
-  const citationNote = await vault.read('Sources/Notes/lovelace2024/@lovelace2024.md');
+  expect(parseNote(note).document.toJS()).toMatchObject({ title: 'First research question', 'descriptor-tags': ['question', 'islands', 'evolution'] });
+  const citationNote = await vault.read('References/Sources/L/lovelace2024/@lovelace2024.md');
   expect(parseNote(citationNote).document.toJS()['reference-comments']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));
   expect(input.comments[0]!.comment.title).toBe('');
 });
@@ -70,7 +70,7 @@ it('keeps slash and backslash text in one Comment filename component without tru
   comment.comment.note = `<p>${title}</p>`;
   const destination = await new CommentExporter(vault, input.settings, input.catalog, input.source).destination(comment);
   expect(destination.title).toBe(title);
-  expect(destination.path.split('/')).toHaveLength(4);
+  expect(destination.path.split('/')).toHaveLength(5);
   expect(destination.path).toContain(`__${'a'.repeat(100)}-ratio-.md`);
 });
 
@@ -89,7 +89,7 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
   const entry = await exporter.renderEntry(input.comments[0]!, true);
   expect(new RichContentRenderer(entry.embeddedImages).render(entry.body)).toContain('<img src="data:image/png;base64,');
   const result = await exporter.export([input.comments[0]!]); expect(result.errors).toEqual([]);
-  expect([...vault.files.keys()].filter(path => path.endsWith('.png'))).toEqual(['Sources/Notes/_assets/user-12345/COMMENT1/EMBED001.png']);
+  expect([...vault.files.keys()].filter(path => path.endsWith('.png'))).toEqual(['References/Sources/_assets/user-12345/COMMENT1/EMBED001.png']);
   input.comments[1]!.comment.note += '<img data-attachment-key="EMBED001">';
   const missing = await exporter.export([input.comments[1]!]); expect(missing.errors[0]).toContain('unavailable');
   input.settings.missingImagePolicy = 'export';

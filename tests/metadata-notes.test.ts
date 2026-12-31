@@ -51,7 +51,7 @@ describe('first-class metadata notes', () => {
   it('loads independent note defaults and only current settings fields', () => {
     const defaults = defaultSettings();
     expect(defaults.descriptorNotes).not.toBe(defaults.collectionNotes);
-    expect(defaults.descriptorNotes.baseDirectory).toBe('Sources/Descriptors');
+    expect(defaults.descriptorNotes.baseDirectory).toBe('References/Descriptors');
     expect(defaults.descriptorNotes.filenameTemplate).toContain('zoteroDescriptorTag.name');
     expect(defaults).not.toHaveProperty('tagNotes');
     expect(defaults.globalFilters).not.toHaveProperty('tags');
@@ -60,7 +60,7 @@ describe('first-class metadata notes', () => {
     expect(defaults.descriptorNotes.filters).not.toBe(defaults.collectionNotes.filters);
     const loaded = loadSettings({ descriptorNotes: { ...defaultMetadataNoteSettings('descriptor'), baseDirectory: 'Topics' } });
     expect(loaded.descriptorNotes.baseDirectory).toBe('Topics');
-    expect(loaded.collectionNotes.baseDirectory).toBe('Sources/Collections');
+    expect(loaded.collectionNotes.baseDirectory).toBe('References/Collections');
   });
 
   it('applies Tag mapping inclusion OR, exclusion priority, regex flags, and disabled sets to raw names', async () => {
@@ -178,7 +178,7 @@ describe('first-class metadata notes', () => {
     state.settings.descriptorNotes.bodySource = 'file'; state.settings.descriptorNotes.bodyTemplatePath = 'Missing body.md';
     state.settings.descriptorNotes.properties = [{ name: 'tag-name', type: 'text', template: '{{ zoteroDescriptorTag.name }}' }];
     const plan = (await state.notes.plan(node, undefined, undefined, { content: false }))!;
-    expect(plan).toMatchObject({ path: 'Sources/Descriptors/islands.md', body: '', properties: {} });
+    expect(plan).toMatchObject({ path: 'References/Descriptors/islands.md', body: '', properties: {} });
     const materialized = await state.notes.content(plan, undefined, undefined, { body: false });
     expect(materialized.properties).toEqual({ 'tag-name': 'islands' });
     expect(materialized.settings).toBe(plan.settings);
@@ -241,7 +241,7 @@ describe('first-class metadata notes', () => {
     const state = setup(), index = buildMetadataNodes(state.catalog, state.settings);
     const node = index.collections.find(node => node.key === 'COLLECT2')!;
     const plan = await state.notes.plan(node);
-    expect(plan).toMatchObject({ title: 'Island biogeography', path: 'Sources/Collections/Ecology/Island biogeography.md' });
+    expect(plan).toMatchObject({ title: 'Island biogeography', path: 'References/Collections/Ecology/Island biogeography.md' });
     expect(node.scope).not.toHaveProperty('reference');
     expect(node.memberIDs.references).toEqual([libraryKey(state.records[0]!.library, 'PARENT01')]);
     expect(node.memberIDs.annotations).toHaveLength(2);
@@ -254,7 +254,7 @@ describe('first-class metadata notes', () => {
     const catalog = { ...state.catalog, collections: [{ key: String(collection.key), version: 0,
       library: reference.raw.reference.library, data: collection }] };
     const node = buildMetadataNodes(catalog, state.settings).collections[0]!;
-    expect((await state.notes.plan(node))!.path).toBe('Sources/Collections/Ecology/Island biogeography.md');
+    expect((await state.notes.plan(node))!.path).toBe('References/Collections/Ecology/Island biogeography.md');
     expect(node.ownerIDs).toEqual([libraryKey(reference.raw.reference.library, reference.raw.reference.key)]);
   });
 
@@ -266,7 +266,7 @@ describe('first-class metadata notes', () => {
     state.vault.files.set('Templates/title.md', 'A-{{ zoteroDescriptorTag.name }}');
     state.vault.files.set('Templates/body.md', '{{ zoteroDescriptorTag.name }} → {{ descriptorNote.vaultNotePath }}');
     const plan = await state.notes.plan(buildMetadataNodes(state.catalog, state.settings).descriptors[0]!);
-    expect(plan).toMatchObject({ path: 'Sources/Descriptors/A-islands.md', title: 'A-islands', body: 'islands → Sources/Descriptors/A-islands.md' });
+    expect(plan).toMatchObject({ path: 'References/Descriptors/A-islands.md', title: 'A-islands', body: 'islands → References/Descriptors/A-islands.md' });
     state.settings.descriptorNotes.titleTemplatePath = 'Templates/path.md';
     await expect(state.notes.plan(buildMetadataNodes(state.catalog, state.settings).descriptors[0]!)).rejects.toThrow('Circular note-template dependency');
   });

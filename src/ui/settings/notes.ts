@@ -48,7 +48,7 @@ export function citationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
     generationCheck(ctx, 'citation'),
       { type: 'group', heading: 'Destination', items: [
       baseDirectorySetting(ctx, 'citation'),
-      templateSetting(ctx, 'citationNoteFilename', 'Filename template', 'Defaults to <source-key>/@<source-key>.md, using the citation key or parent Zotero key. A leading / uses the vault root; .md is added automatically.'),
+      templateSetting(ctx, 'citationNoteFilename', 'Filename template', 'Defaults to <initial>/<source-key>/@<source-key>.md, using the citation key or parent Zotero key. A leading / uses the vault root; .md is added automatically.'),
       ] },
       { type: 'group', heading: 'Content', items: [
         templateSetting(ctx, 'citationNoteTitle', 'Title template', 'Defaults to reference.citation.apaLong, falling back to reference.title or reference.key; use reference.citation.apaShort for a parenthetical citation. Sets citationNote.title for filenames, properties, links, and the note body.'),
@@ -75,14 +75,5 @@ export function commentNotesPage(ctx: SettingsContext): SettingDefinitionPage {
     propertiesGroup(ctx, 'comment'),
     noteRelationshipDefaultsGroup(ctx, 'comment'),
     { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Policies → Images and attachments.' },
-  ] };
-}
-
-export function compilationsPage(ctx: SettingsContext): SettingDefinitionPage {
-  return { type: 'page', name: 'Compilations', desc: 'Configure aggregate Annotation and Comment notes.', items: [
-    { type: 'group', heading: 'Destination', items: [
-      { name: 'Base directory', desc: 'Default vault-relative folder for aggregate Annotation and Comment notes.', control: { type: 'text', key: 'compilationsBase' } },
-    ] },
-    noteRelationshipDefaultsGroup(ctx, 'compilation'),
   ] };
 }

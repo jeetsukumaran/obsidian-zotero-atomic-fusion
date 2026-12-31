@@ -109,7 +109,7 @@ describe('citation notes for every reference', () => {
     const exporter = new AnnotationExporter(vault, settings, async () => []);
     const result = await exporter.export(catalog.annotations, { catalog });
     expect(result.errors).toEqual([]);
-    const path = 'Sources/Notes/ATTACH01/@ATTACH01.md';
+    const path = 'References/Sources/A/ATTACH01/@ATTACH01.md';
     for (const note of result.notes) {
       expect(properties(await vault.read(note.path))['reference-citation-note']).toEqual([`[[${path.replace(/\.md$/, '')}]]`]);
       expect(properties(await vault.read(note.path))['reference-title']).toBe('Article PDF');
@@ -124,7 +124,7 @@ describe('citation notes for every reference', () => {
     settings.citationNoteTitleTemplate = '{{ reference.key }} metadata';
     const context = catalog.annotations[0]!;
     const note = await templates.citationNoteDestination(context, settings);
-    expect(note.path).toBe('Sources/Notes/PARENT01 metadata.md');
+    expect(note.path).toBe('References/Sources/PARENT01 metadata.md');
     expect(note.context.citationNote).toEqual({ title: 'PARENT01 metadata', vaultNotePath: note.path });
     expect(note.context.reference).not.toHaveProperty('noteTitle');
     expect(note.context.reference).not.toHaveProperty('vaultNotePath');
@@ -140,7 +140,7 @@ describe('citation notes for every reference', () => {
     expect(result.notes).toHaveLength(3);
     const note = result.notes.find(note => note.context.zt.referenceKey === 'NOTE0001')!;
     expect(note.title).toBe('NOTE0001');
-    expect(note.path).toBe('Sources/Notes/NOTE0001/@NOTE0001.md');
+    expect(note.path).toBe('References/Sources/N/NOTE0001/@NOTE0001.md');
     const data = properties(await vault.read(note.path));
     expect(data).not.toHaveProperty('title');
     expect(data).not.toHaveProperty('year');

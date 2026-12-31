@@ -37,8 +37,8 @@ describe('Liquid and paths', () => {
   });
 
   it('rejects traversal and renders vault-rooted or base-relative paths', async () => {
-    expect(resolveVaultPath('/notes/Test', 'Sources/Notes', 'md')).toBe('notes/Test.md');
-    expect(resolveVaultPath('nested/Test', 'Sources/Notes', 'md')).toBe('Sources/Notes/nested/Test.md');
+    expect(resolveVaultPath('/notes/Test', 'References/Sources', 'md')).toBe('notes/Test.md');
+    expect(resolveVaultPath('nested/Test', 'References/Sources', 'md')).toBe('References/Sources/nested/Test.md');
     for (const path of ['../outside', 'a/../../b', 'C:\\data']) expect(() => resolveVaultPath(path)).toThrow();
     expect(resolveVaultPath('/.obsidian/data')).toBe('obsidian/data');
     expect(resolveVaultPath('a//b')).toBe('a/b');

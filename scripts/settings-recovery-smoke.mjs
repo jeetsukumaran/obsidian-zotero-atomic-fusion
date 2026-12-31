@@ -31,7 +31,7 @@ export async function verifySettingsRecovery({ page, pluginID, pluginDirectory, 
   expect(await readFile(join(pluginDirectory, backups[0]), 'utf8')).toBe(initial);
   await expect.poll(() => readFile(dataPath, 'utf8').then(() => true, () => false)).toBe(false);
   await page.evaluate(async id => { await window.app.plugins.plugins[id].saveSettings(); }, pluginID);
-  expect(JSON.parse(await readFile(dataPath, 'utf8')).descriptorNotes.baseDirectory).toBe('Sources/Descriptors');
+  expect(JSON.parse(await readFile(dataPath, 'utf8')).descriptorNotes.baseDirectory).toBe('References/Descriptors');
   checks.push('Malformed settings open recovery at startup; a failed backup keeps the original, and retry copies it byte-for-byte before starting with defaults.');
 
   const invalid = JSON.stringify({ descriptorNotes: { filenameExpression: { mode: 'regex' } } });

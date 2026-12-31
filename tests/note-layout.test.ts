@@ -61,7 +61,7 @@ describe('default note layout', () => {
     const commentNotes = await new CommentExporter(vault, input.settings, catalog, input.source).export(comments);
     expect([...citation.errors, ...annotations.errors, ...commentNotes.errors]).toEqual([]);
     const key = hasCitationKey ? 'lovelace2024' : 'PARENT01';
-    const base = `Sources/Notes/${key}`;
+    const base = `References/Sources/${key[0]!.toUpperCase()}/${key}`;
     const citationPath = `${base}/@${key}.md`;
     expect(citation.notes.map(note => note.path)).toEqual([citationPath]);
     expect(annotations.notes.map(note => note.path).sort()).toEqual([

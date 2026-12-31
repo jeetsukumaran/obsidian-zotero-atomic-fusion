@@ -216,7 +216,7 @@ try {
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const generated = await page.evaluate(async ({ key, excerpt, count }) => {
     const files = window.app.vault.getMarkdownFiles();
-    const annotations = files.filter(f => f.path.startsWith('Sources/Notes/') && !f.name.startsWith('@'));
+    const annotations = files.filter(f => f.path.startsWith('References/Sources/') && !f.name.startsWith('@'));
     if (annotations.length !== count) throw new Error('Unexpected number of generated Annotation notes.');
     let note;
     for (const file of annotations) if ((await window.app.vault.read(file)).includes(key)) { note = file; break; }

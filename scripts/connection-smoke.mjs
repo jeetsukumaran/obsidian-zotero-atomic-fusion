@@ -94,7 +94,7 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   const catalogReads = () => editorReads.filter(url => /\/(items|collections|schema)(?:\?|$)/.test(url)).length;
   const readsBeforePreviews = catalogReads();
   await row('Descriptor tag notes').click();
-  await expect(row('Base directory').locator('.zaf-preview-result')).toHaveText('Sources/Descriptors');
+  await expect(row('Base directory').locator('.zaf-preview-result')).toHaveText('References/Descriptors');
   await expect(row('Title template').locator('.zaf-preview-result')).not.toBeEmpty();
   await expect(row('Body template').locator('.zaf-preview-result')).not.toBeEmpty();
   const input = row('Base directory').getByRole('textbox');

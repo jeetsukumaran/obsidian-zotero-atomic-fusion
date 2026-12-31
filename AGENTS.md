@@ -24,7 +24,8 @@ project-wide removal of existing compatibility code.
   title and vault path; reserve `reference.*` for Zotero record data.
 - **Source key** (default paths): the Reference citation key, falling back to its
   Zotero item key. Citation, Annotation, and Comment notes share
-  `Sources/Notes/<source-key>/`; aggregate notes use `Sources/Compilations/`.
+  `References/Sources/<initial>/<source-key>/`; aggregate notes start at the
+  vault root and remember the last selected folder.
 - **Annotation note**: the Obsidian note for an individual Zotero annotation.
 - **Comment note**: the Obsidian note for a separate Zotero child-note item.
   Annotation-comment text remains part of an Annotation; attachment-stored note
@@ -32,7 +33,7 @@ project-wide removal of existing compatibility code.
   Child notes, Attachments, Annotations, and Zotero descriptor tags, in that order. Use Child notes for
   the Zotero items being viewed and Comment notes for generated Obsidian notes.
 - **Zotero descriptor tag**: a label assigned to an item or stored in a Zotero library. Use `zoteroDescriptorTag.*` for template data and retain Zotero’s native `tag` and `tags` names in raw API records.
-- **Descriptor note**: the Obsidian note generated for a Zotero descriptor tag. Use `descriptorNote.*` for its rendered data and `Sources/Descriptors/` as its default base directory.
+- **Descriptor note**: the Obsidian note generated for a Zotero descriptor tag. Use `descriptorNote.*` for its rendered data and `References/Descriptors/` as its default base directory.
 - Use `comment.*` for Comment template data and `reference-comments` for
   citation-note backlinks to Comment notes.
 - Use `reference-citation-note` for the default forward link and

@@ -87,7 +87,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     .filter(item => item.type === 'group')
     .map(group => ({ heading: group.heading, items: (group.items ?? []).map(item => ({ type: item.type, name: item.name })) })), pluginID);
   expect(groups.find(group => group.heading === 'Notes').items.map(item => item.name)).toEqual([
-    'Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Compilations', 'Relationship link property names',
+    'Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Relationship link property names',
   ]);
   expect(groups.find(group => group.heading === 'Policies').items.map(item => item.name)).toEqual(['Global filters', 'Error handling', 'Images and attachments']);
   await row('Relationship link property names').scrollIntoViewIfNeeded();
@@ -181,8 +181,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await selectPreview(ui, selectedBeforeSearch);
   checks.push('The shared fuzzy picker searches more than 2400 descriptor tags without rendering the full list, supports no-match and Escape without changing selection, selects by keyboard or mouse, and retains the selected preview.');
   for (const [kind, name, text, title, path] of [
-    ['descriptor', 'Descriptor tag notes', 'Custom research topic', 'Custom research topic', 'Sources/Descriptors/Custom research topic.md'],
-    ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'Sources/Collections/Research/Projects/Islands.md'],
+    ['descriptor', 'Descriptor tag notes', 'Custom research topic', 'Custom research topic', 'References/Descriptors/Custom research topic.md'],
+    ['collection', 'Collection notes', 'Research/Projects/Islands', 'Islands', 'References/Collections/Research/Projects/Islands.md'],
   ]) {
     await home(); await row(name).click();
     const original = await previewInput().getByRole('status').innerText();
@@ -307,7 +307,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await selectPreview(ui, 'Ecology/Island biogeography');
   await expect(row('Title template').getByLabel('Title template result')).toHaveText('Island biogeography');
   await row('Filename template').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Predicted result')).toContainText('Sources/Collections/Ecology/Island biogeography.md');
+  await expect(editor().getByLabel('Predicted result')).toContainText('References/Collections/Ecology/Island biogeography.md');
   await ui.screenshot({ path: join(artifacts, 'collection-note-filename-preview.png') });
   await editor().getByLabel('Template text').fill('{{ collection.name }}');
   await save();
@@ -410,7 +410,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('All 23 relationships default to three disabled controls; central editors configure property names and display text while creation defaults belong to note-type settings.');
+  checks.push('All 23 relationships default to three disabled controls; central editors configure property names and display text while note-type settings and aggregate dialogs control creation choices.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   records.find(record => record.key === 'ANNOT001').data.tags.push({ tag: '~Concept > excluded-topic : omits' }, { tag: '~Other > outside-inclusions : omits' });
@@ -427,7 +427,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const modal = page.locator('.modal:visible').last();
   const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
   await expect(relationships).toBeVisible();
-  await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Descriptor notes', 'Collection notes']);
+  await expect(relationships.getByRole('rowheader')).toHaveText([/Citation notes \(\d+\)/, /Descriptor notes \(\d+\)/, /Collection notes \(\d+\)/]);
   for (const destination of ['Citation', 'Descriptor', 'Collection']) {
     const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Create destination if missing`, exact: true });
     await expect(control).not.toBeChecked();
@@ -443,8 +443,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect.poll(() => exists('Classifiers/Concept/islands.md')).toBe(true);
   expect(await exists('Classifiers/Concept/excluded-topic.md')).toBe(false);
   expect(await exists('Classifiers/Other/outside-inclusions.md')).toBe(false);
-  expect(await exists('Sources/Notes/lovelace2024/@lovelace2024.md')).toBe(false);
-  expect(await exists('Sources/Collections/Island biogeography.md')).toBe(false);
+  expect(await exists('References/Sources/L/lovelace2024/@lovelace2024.md')).toBe(false);
+  expect(await exists('References/Collections/Island biogeography.md')).toBe(false);
   expect((await frontmatter('Annotations/ANNOT001.md'))['reference-descriptor-notes']).toContain('[[Classifiers/Concept/islands]]');
   expect((await frontmatter('Annotations/ANNOT001.md'))['reference-descriptor-notes']).toHaveLength(1);
   expect(await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(item => item.zt.itemKey === 'ANNOT001').raw.annotation.data.tags.map(tag => tag.tag), pluginID))
@@ -465,9 +465,9 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await zoteroDescriptorTagDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
   await expect(zoteroDescriptorTagDialog).toHaveCount(0);
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
-  await expect.poll(() => exists('Sources/Notes/lovelace2024/@lovelace2024.md')).toBe(true);
-  expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-citations']).toContain('[[Sources/Notes/lovelace2024/@lovelace2024]]');
-  expect(await exists('Sources/Collections/Island biogeography.md')).toBe(false);
+  await expect.poll(() => exists('References/Sources/L/lovelace2024/@lovelace2024.md')).toBe(true);
+  expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-citations']).toContain('[[References/Sources/L/lovelace2024/@lovelace2024]]');
+  expect(await exists('References/Collections/Island biogeography.md')).toBe(false);
   checks.push('Starting from a Descriptor note creates and cross-links its Citation note when the direct descriptor tag → Citation option is enabled.');
 
   const attachment = records.find(record => record.key === 'ATTACH01');
@@ -500,7 +500,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
   await expect.poll(() => exists('Classifiers/Method/attachment-only.md')).toBe(true);
   expect(await exists('Classifiers/Method/unselected-attachment.md')).toBe(false);
-  expect((await frontmatter('Classifiers/Method/attachment-only.md'))['reference-citations']).toContain('[[Sources/Notes/lovelace2024/@lovelace2024]]');
+  expect((await frontmatter('Classifiers/Method/attachment-only.md'))['reference-citations']).toContain('[[References/Sources/L/lovelace2024/@lovelace2024]]');
   checks.push('The Attachment action creates only descriptor tags directly assigned to selected attachments, uses descriptor tag relationship controls, and links their owning Citation notes without an Attachment note type.');
 
   const collectionSection = workbench.locator('.zaf-sidebar-section').filter({ has: page.locator(':scope > summary').getByText('Collections', { exact: true }) });
@@ -515,7 +515,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await collectionDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
   await expect(collectionDialog).toHaveCount(0);
   await page.waitForFunction(id => !window.app.plugins.plugins[id].session.busy, pluginID);
-  expect(await exists('Sources/Collections/Island biogeography.md')).toBe(false);
+  expect(await exists('References/Collections/Island biogeography.md')).toBe(false);
   await expect(collectionButton).toBeVisible();
   checks.push('Collection sidebar actions respect Collection note filters during direct creation while retaining the collection in the sidebar.');
 

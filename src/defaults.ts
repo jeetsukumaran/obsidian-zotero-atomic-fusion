@@ -1,4 +1,6 @@
 import { defaultMetadataNoteSettings, loadMetadataNoteSettings } from './metadata-note-settings';
+import { loadCompilationPreferences } from './compilation-preferences';
+import { migrateSettings } from './settings-migration';
 import { defaultNoteRelationships, loadNoteRelationships } from './note-relationships';
 import { defaultGlobalFilters } from './filters';
 import { DEFAULT_WRITE_INTERVAL_SECONDS } from './workbench/write-client';
@@ -47,9 +49,9 @@ export function defaultSettings(): Settings {
         template: `{{ zoteroDescriptorTag.counts.${['references', 'comments', 'attachments', 'annotations'][index]} }}`, content: 'number' as const, widthPreference: 'compact' as const, wrap: false })),
     ],
     propertyErrorPolicy: 'skip-warn',
-    commentsBase: 'Sources/Notes',
+    commentsBase: 'References/Sources',
     commentFilenameSource: 'inline',
-    commentFilenameTemplate: '{{ sourceKey }}/{{ sourceKey }}--{{ comment.dateAdded | date: "%Y%m%d%H%M%S" }}{% if comment.title != blank %}__{{ comment.title | sanitizeFilename: null }}{% endif %}',
+    commentFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--{{ comment.dateAdded | date: "%Y%m%d%H%M%S" }}{% if comment.title != blank %}__{{ comment.title | sanitizeFilename: null }}{% endif %}',
     commentFilenameTemplatePath: '',
     commentFilenameAutoSanitize: true,
     commentTitleSource: 'inline',
@@ -65,7 +67,7 @@ export function defaultSettings(): Settings {
       { name: 'comment-key', template: '{{ comment.key }}', type: 'text' },
       { name: 'date-added', template: '{{ comment.dateAdded }}', type: 'datetime' },
       { name: 'date-modified', template: '{{ comment.dateModified }}', type: 'datetime' },
-      { name: 'keywords', template: '{{ comment.zoteroDescriptorTagsCombined.list }}', type: 'list' },
+      { name: 'descriptor-tags', template: '{{ comment.zoteroDescriptorTagsCombined.list }}', type: 'list' },
     ],
     commentPreserveUnmanagedFields: true,
     autoCreateCommentNote: false,
@@ -155,11 +157,13 @@ export function defaultSettings(): Settings {
     betterBibtex: false,
     betterBibtexLibraryID: '',
     zoteroDataDirectory: '',
-    annotationsBase: 'Sources/Notes',
-    compilationsBase: 'Sources/Compilations',
-    citationNotesBase: 'Sources/Notes',
+    annotationsBase: 'References/Sources',
+    compilationPreferences: { directory: '', choices: {} },
+    notePathMigrationVersion: 1,
+    notePropertyMigrationVersion: 1,
+    citationNotesBase: 'References/Sources',
     citationNoteFilenameSource: 'inline',
-    citationNoteFilenameTemplate: '{{ sourceKey }}/@{{ sourceKey }}',
+    citationNoteFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/@{{ sourceKey }}',
     citationNoteFilenameTemplatePath: '',
     citationNoteFilenameAutoSanitize: true,
     citationNoteTitleSource: 'inline',
@@ -176,12 +180,12 @@ export function defaultSettings(): Settings {
       { name: 'year', template: '{{ reference.date.year }}', type: 'number' },
       { name: 'abstract', template: '{{ reference.abstractNote }}', type: 'text' },
       { name: 'citation', template: '{{ reference.citation.apaLong }}', type: 'text' },
-      { name: 'keywords', template: '{{ reference.zoteroDescriptorTags.list }}', type: 'list', emptyValue: 'keep' },
+      { name: 'descriptor-tags', template: '{{ reference.zoteroDescriptorTags.list }}', type: 'list', emptyValue: 'keep' },
     ],
     citationNotePreserveUnmanagedFields: true,
     blockIDTemplate: 'zotero-{{ zt.library.id }}-{{ annotation.key }}',
     filenameSource: 'inline',
-    filenameTemplate: '{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}',
+    filenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}',
     filenameTemplatePath: '',
     filenameAutoSanitize: true,
     maxFilenameLength: null,
@@ -209,7 +213,7 @@ export function defaultSettings(): Settings {
       { name: 'annotation-key', template: '{{ annotation.key }}', type: 'text' },
       { name: 'annotation-color', template: '{{ annotation.annotationColor }}', type: 'text' },
       { name: 'annotation-page-label', template: '{{ annotation.annotationPageLabel }}', type: 'text' },
-      { name: 'keywords', template: '{{ annotation.zoteroDescriptorTagsCombined.list }}', type: 'list', emptyValue: 'keep' },
+      { name: 'descriptor-tags', template: '{{ annotation.zoteroDescriptorTagsCombined.list }}', type: 'list', emptyValue: 'keep' },
     ],
     globalFilters: defaultGlobalFilters(),
     preserveUnmanagedFields: true,
@@ -232,9 +236,11 @@ function migrateCitationSettings(value: unknown): unknown {
 }
 
 export function loadSettings(saved: Partial<Settings> | null): Settings {
+  if (saved) saved = migrateSettings(saved);
   saved = migrateCitationSettings(saved) as typeof saved;
   const defaults = defaultSettings();
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved?.[key as keyof Settings] ?? value])) as unknown as Settings;
+  settings.compilationPreferences = loadCompilationPreferences(settings.compilationPreferences);
   if (!['auto', 'http'].includes(settings.connectionMethod)) settings.connectionMethod = defaults.connectionMethod;
   if (typeof settings.showSnapshotProgress !== 'boolean') settings.showSnapshotProgress = defaults.showSnapshotProgress;
   if (!['stop', 'ask', 'skip-log', 'skip-warn', 'skip-silent'].includes(settings.propertyErrorPolicy)) settings.propertyErrorPolicy = defaults.propertyErrorPolicy;
@@ -242,6 +248,9 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   settings.descriptorNotes = loadMetadataNoteSettings(settings.descriptorNotes, 'descriptor');
   settings.collectionNotes = loadMetadataNoteSettings(settings.collectionNotes, 'collection');
   settings.noteRelationships = loadNoteRelationships(settings.noteRelationships);
+  for (const row of settings.noteRelationships) if (row.origin === 'compilation') {
+    row.forwardLink = false; row.createDestination = false; row.backlink = false;
+  }
   const filters = defaultGlobalFilters();
   settings.globalFilters = structuredClone(Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, settings.globalFilters[key as keyof typeof filters] ?? value])) as typeof filters);
   settings.commentProperties = structuredClone(settings.commentProperties);

@@ -53,11 +53,11 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await action('Generate citation notes');
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-  const citationPaths = await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Sources/Notes/') && file.name.startsWith('@')).map(file => file.path));
+  const citationPaths = await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('References/Sources/') && file.name.startsWith('@')).map(file => file.path));
   expect(citationPaths).toHaveLength(4);
-  const notePath = 'Sources/Notes/NOTE0001/@NOTE0001.md';
+  const notePath = 'References/Sources/N/NOTE0001/@NOTE0001.md';
   expect((await readFile(join(vault, notePath), 'utf8')).split('---')[2].trim()).toBe(`# NOTE0001\nNOTE0001\n${notePath}`);
-  const attachmentPath = 'Sources/Notes/STAND001/@STAND001.md';
+  const attachmentPath = 'References/Sources/S/STAND001/@STAND001.md';
   expect(await readFile(join(vault, attachmentPath), 'utf8')).toContain('Standalone field notes PDF');
   checks.push('All four references generate citation notes; standalone notes use the key title fallback and resolve the separate citationNote namespace.');
 
@@ -69,14 +69,14 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await action('Generate atomic annotation notes');
   const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
   await expect(relationships).toBeVisible();
-  await expect(relationships.getByRole('rowheader')).toHaveText(['Citation notes', 'Descriptor notes', 'Collection notes']);
+  await expect(relationships.getByRole('rowheader')).toHaveText([/Citation notes \(\d+\)/, /Descriptor notes \(\d+\)/, /Collection notes \(\d+\)/]);
   for (const action of ['Create/update forward link', 'Create destination if missing', 'Create/update backlink']) {
     await relationships.getByRole('checkbox', { name: `Annotation notes → Citation notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'standalone-citation-relationship.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-  const annotationPath = 'Sources/Notes/STANN001.md';
+  const annotationPath = 'References/Sources/STANN001.md';
   const properties = async path => parse((await readFile(join(vault, path), 'utf8')).split('---')[1]);
   expect((await properties(annotationPath))['reference-citation-note']).toEqual([`[[${attachmentPath.slice(0, -3)}]]`]);
   expect((await properties(attachmentPath))['reference-annotations']).toEqual([`[[${annotationPath.slice(0, -3)}]]`]);

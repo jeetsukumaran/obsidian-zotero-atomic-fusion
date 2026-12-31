@@ -8,6 +8,7 @@ function store(initial: Record<string, string> = {}) {
   const files = {
     exists: vi.fn(async (name: string) => contents.has(name)),
     read: vi.fn(async (name: string) => { const value = contents.get(name); if (value === undefined) throw new Error('Missing file'); return value; }),
+    write: vi.fn(async (name: string, value: string) => { contents.set(name, value); }),
     copy: vi.fn(async (from: string, to: string) => {
       const value = contents.get(from);
       if (value === undefined || contents.has(to)) throw new Error('Cannot copy');
@@ -19,6 +20,49 @@ function store(initial: Record<string, string> = {}) {
 }
 
 describe('settings startup recovery', () => {
+  it('migrates old paths in data.json once, preserving custom and unrelated settings', async () => {
+    const old = { annotationsBase: 'Sources/Notes', commentsBase: 'Sources/Notes/Custom', citationNotesBase: 'Custom',
+      filenameTemplate: '{{ sourceKey }}/{{ annotation.key }}', commentFilenameTemplate: 'custom/{{ comment.key }}',
+      citationNoteFilenameTemplate: '{{ sourceKey }}/@{{ sourceKey }}', compilationsBase: 'Sources/Compilations',
+      descriptorNotes: { baseDirectory: 'Sources/Descriptors' }, collectionNotes: { baseDirectory: 'Elsewhere' },
+      properties: [{ name: 'keywords', template: '{{ custom }}', type: 'list', emptyValue: 'keep' }],
+      commentProperties: [{ name: 'keywords', template: '{{ comment.note }}', type: 'text' }],
+      citationNoteProperties: [{ name: 'keywords', template: '{{ reference.title }}', type: 'text' }], unknown: { value: 3 } };
+    const { files, contents } = store({ [path]: JSON.stringify(old) });
+    const recover = vi.fn();
+    const settings = await loadPluginSettings(files, path, recover);
+    expect(settings.annotationsBase).toBe('References/Sources');
+    expect(settings.commentsBase).toBe('References/Sources/Custom');
+    expect(settings.citationNotesBase).toBe('Custom');
+    expect(settings.filenameTemplate).toBe('{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ annotation.key }}');
+    expect(settings.commentFilenameTemplate).toBe('custom/{{ comment.key }}');
+    expect(settings.descriptorNotes.baseDirectory).toBe('References/Descriptors');
+    expect(settings.collectionNotes.baseDirectory).toBe('Elsewhere');
+    expect(settings.properties).toEqual([{ name: 'descriptor-tags', template: '{{ custom }}', type: 'list', emptyValue: 'keep' }]);
+    expect(settings.commentProperties[0]).toMatchObject({ name: 'descriptor-tags', template: '{{ comment.note }}' });
+    expect(settings.citationNoteProperties[0]).toMatchObject({ name: 'descriptor-tags', template: '{{ reference.title }}' });
+    const disk = JSON.parse(contents.get(path)!);
+    expect(disk.unknown).toEqual({ value: 3 });
+    expect(disk.compilationsBase).toBeUndefined();
+    expect(disk.notePathMigrationVersion).toBe(1);
+    expect(disk.notePropertyMigrationVersion).toBe(1);
+    await loadPluginSettings(files, path, recover);
+    expect(files.write).toHaveBeenCalledTimes(1);
+    disk.annotationsBase = 'Sources/Notes';
+    contents.set(path, JSON.stringify(disk));
+    expect((await loadPluginSettings(files, path, recover)).annotationsBase).toBe('Sources/Notes');
+    expect(files.write).toHaveBeenCalledTimes(1);
+    expect(recover).not.toHaveBeenCalled();
+  });
+
+  it('retains both mappings when a descriptor-tags property already exists', async () => {
+    const properties = [{ name: 'keywords', template: '{{ old }}', type: 'text' }, { name: 'descriptor-tags', template: '{{ other }}', type: 'text' }];
+    const { files, contents } = store({ [path]: JSON.stringify({ properties }) });
+    const settings = await loadPluginSettings(files, path, vi.fn());
+    expect(settings.properties).toEqual(properties);
+    expect(JSON.parse(contents.get(path)!).properties).toEqual(properties);
+  });
+
   it('loads a valid file or defaults when the file is absent without asking for recovery', async () => {
     const { files, contents } = store({ [path]: JSON.stringify({ connectionMethod: 'http' }) });
     const recover = vi.fn();

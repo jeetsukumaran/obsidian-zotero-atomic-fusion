@@ -19,7 +19,7 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
   await revealWorkbenchAction(page, 'Generate citation notes');
   await menuItem.click();
   await expect(modal).toContainText('1 reference');
-  await expect(modal.getByLabel('Base directory')).toHaveValue('Sources/Notes');
+  await expect(modal.getByLabel('Base directory')).toHaveValue('References/Sources');
   await page.screenshot({ path: join(artifacts, 'citation-note-action.png') });
   // Settings changed after opening must not alter this operation's captured defaults.
   const original = await page.evaluate(id => {
@@ -30,7 +30,7 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
   }, pluginID);
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-  const path = 'Sources/Notes/lovelace2024/@lovelace2024.md';
+  const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
   const text = await readFile(join(vault, path), 'utf8');
   expect(parse(text.split('---')[1])).toMatchObject({ 'citation-key': 'lovelace2024', authors: ['Ada Lovelace'], year: 2024, title: 'The evolution of island diversity', citation: 'Lovelace, A. (2024). The evolution of island diversity.' });
   expect(text.split('---')[2].trim()).toBe('');
@@ -43,7 +43,7 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
   expect(await readFile(join(vault, path), 'utf8')).toBe(text);
-  const references = await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Sources/Notes/') && file.name.startsWith('@')).map(file => file.path));
+  const references = await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('References/Sources/') && file.name.startsWith('@')).map(file => file.path));
   expect(references).toEqual([path]);
   const annotationSettings = await page.evaluate(id => {
     const settings = window.app.plugins.plugins[id].settings;
@@ -59,7 +59,7 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
   await page.locator('.menu-item').filter({ has: page.getByText('Generate atomic annotation notes', { exact: true }) }).click();
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
-  const annotationPath = await page.evaluate(() => window.app.vault.getMarkdownFiles().find(file => file.path.startsWith('Sources/Notes/') && !file.name.startsWith('@'))?.path);
+  const annotationPath = await page.evaluate(() => window.app.vault.getMarkdownFiles().find(file => file.path.startsWith('References/Sources/') && !file.name.startsWith('@'))?.path);
   expect(annotationPath).toBeTruthy();
   const annotationText = await readFile(join(vault, annotationPath), 'utf8');
   expect(parse(annotationText.split('---')[1])).toEqual({ 'citation-note': `[[${path}]]`, 'annotation-note': annotationPath });

@@ -52,7 +52,7 @@ describe('live library note preview session', () => {
     state.settings.collectionNotes.filenameTemplate = '{{ collection.fullPathName }}';
     state.previews.setCustomText('collection', 'Research/Projects/Islands');
     expect(await state.previews.scope('collection')).toMatchObject({ collection: { name: 'Islands', fullPathName: 'Research/Projects/Islands' },
-      collectionNote: { title: 'Islands', vaultNotePath: 'Sources/Collections/Research/Projects/Islands.md' } });
+      collectionNote: { title: 'Islands', vaultNotePath: 'References/Collections/Research/Projects/Islands.md' } });
     expect(state.load).not.toHaveBeenCalled(); expect(vault.writes).toBe(0); state.previews.dispose();
   });
 

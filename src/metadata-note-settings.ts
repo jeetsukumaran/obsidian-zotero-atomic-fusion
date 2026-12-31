@@ -49,7 +49,7 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
   const note = kind === 'descriptor' ? 'descriptorNote' : 'collectionNote';
   return {
     filters: { inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } },
-    baseDirectory: kind === 'descriptor' ? 'Sources/Descriptors' : 'Sources/Collections',
+    baseDirectory: kind === 'descriptor' ? 'References/Descriptors' : 'References/Collections',
     baseDirectoryExpression: defaultTextExpression(), filenameExpression: defaultTextExpression(), titleExpression: defaultTextExpression(),
     filenameSource: 'inline', filenameTemplate: kind === 'descriptor' ? '{{ zoteroDescriptorTag.name | sanitizeFilepath }}' : '{{ collection.fullPathName }}',
     filenameTemplatePath: '', filenameAutoSanitize: true,

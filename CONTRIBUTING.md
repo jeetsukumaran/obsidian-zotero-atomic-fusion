@@ -43,12 +43,13 @@ screenshots and checks in an isolated Obsidian vault. Use fixture
 libraries and temporary vaults for write/delete tests. A passing unit suite
 does not replace application or platform testing.
 
-Relationship creation defaults belong in each note type's **Links and related
-notes** group. Settings and creation dialogs share the visible checkbox table;
-dialog choices modify only an operation draft. The central relationship editor
-owns property names and display text, and saving those templates must preserve
-the creation defaults. UI checks should cover both saved defaults and temporary
-operation overrides.
+Relationship creation defaults for Citation, Annotation, Comment, Descriptor,
+and Collection notes belong in each note type's **Links and related notes**
+group. Their dialog choices modify only an operation draft. Aggregate note
+dialogs remember their last successful relationship choices. The central
+relationship editor controls property names and display text; saving those
+templates must preserve creation defaults and remembered choices. UI checks
+should cover saved defaults, temporary overrides, and aggregate preferences.
 
 Lint exceptions are narrow and explained at their call sites. Control-character
 regexes intentionally validate names and paths. Liquid text conversion and

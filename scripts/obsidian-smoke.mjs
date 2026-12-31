@@ -1191,7 +1191,7 @@ try {
   const annotationNotePath = generated.find(path => path.includes('00012'));
   const first = await readFile(join(vault, annotationNotePath), 'utf8');
   expect(first).toContain('reference-authors:'); expect(first).toContain('Ada Lovelace'); expect(first).toContain('^zotero-12345-ANNOT001');
-  expect(await readFile(join(vault, 'Sources/Notes/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
+  expect(await readFile(join(vault, 'References/Sources/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
   await action('Generate atomic annotation notes'); await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   await expect(page.locator('.notice').filter({ hasText: '2 unchanged' }).last()).toBeVisible();
@@ -1209,7 +1209,7 @@ try {
   await modal.getByLabel('Title', { exact: true }).fill('Aggregate');
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
-  expect(await readFile(join(vault, 'Sources/Compilations/Aggregate.md'), 'utf8')).toContain('Diversity depends on isolation.');
+  expect(await readFile(join(vault, 'Aggregate.md'), 'utf8')).toContain('Diversity depends on isolation.');
   const exportDirectory = join(temporary, 'exports');
   for (const [format, title, extension] of [['html', 'Web', 'html'], ['slides', 'Slides', 'html'], ['pdf', 'Printed', 'pdf'], ['pdf-slides', 'PDF Slides', 'pdf']]) {
     await action('Export annotations to file…');
@@ -1481,7 +1481,7 @@ try {
 
   await page.evaluate(async ({ id, data }) => {
     const plugin = window.app.plugins.plugins[id]; plugin.settings.connectionMethod = 'http';
-    plugin.settings.annotationsBase = 'Sources/Notes'; plugin.settings.zoteroDataDirectory = data;
+    plugin.settings.annotationsBase = 'References/Sources'; plugin.settings.zoteroDataDirectory = data;
     await plugin.saveSettings();
   }, { id: pluginID, data });
 

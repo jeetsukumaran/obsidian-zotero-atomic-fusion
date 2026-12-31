@@ -6,7 +6,7 @@ import { connectionPage, connectionStatus, updateConnectionStatus } from './sett
 import { CONNECTION_SETTINGS } from '../zotero-backend';
 import type { SettingsContext } from './settings/context';
 import { NotePreviewSession } from './settings/note-preview';
-import { annotationNotesPage, citationNotesPage, commentNotesPage, compilationsPage } from './settings/notes';
+import { annotationNotesPage, citationNotesPage, commentNotesPage } from './settings/notes';
 import { metadataNotesPage } from './settings/metadata-notes';
 import { noteRelationshipsPage } from './settings/note-relationships';
 import { assetsPage } from './settings/assets';
@@ -39,7 +39,7 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
       { type: 'group', heading: 'Notes', items: [
         citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
         metadataNotesPage(ctx, 'descriptor'), metadataNotesPage(ctx, 'collection'),
-        compilationsPage(ctx), noteRelationshipsPage(ctx),
+        noteRelationshipsPage(ctx),
       ] },
       { type: 'group', heading: 'Workbenches', items:
         (['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags'] as const).map(kind => workbenchPage(ctx, kind)),

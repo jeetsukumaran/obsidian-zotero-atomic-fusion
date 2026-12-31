@@ -1,0 +1,44 @@
+import { resolveVaultFolder } from './paths';
+import { relationshipID, type NoteRelationship } from './note-relationships';
+import { isObject } from './types';
+
+type Choices = Pick<NoteRelationship, 'forwardLink' | 'createDestination' | 'backlink'>;
+export interface CompilationPreferences { directory: string; choices: Record<string, Choices>; }
+
+export function loadCompilationPreferences(value: unknown): CompilationPreferences {
+  const result: CompilationPreferences = { directory: '', choices: {} };
+  if (!isObject(value)) return result;
+  if (typeof value.directory === 'string') {
+    try {
+      const directory = value.directory.trim();
+      const normalized = resolveVaultFolder(directory);
+      if (directory === normalized || directory === '/') result.directory = normalized;
+    } catch { /* Invalid remembered folders fall back to the vault root. */ }
+  }
+  if (isObject(value.choices)) for (const [id, choice] of Object.entries(value.choices)) {
+    if (!/^compilation:(citation|annotation|comment|descriptor|collection)$/.test(id)) continue;
+    if (!isObject(choice) || typeof choice.forwardLink !== 'boolean' || typeof choice.createDestination !== 'boolean' || typeof choice.backlink !== 'boolean') continue;
+    result.choices[id] = { forwardLink: choice.forwardLink, createDestination: choice.createDestination, backlink: choice.backlink };
+  }
+  return result;
+}
+
+export function compilationDirectory(preferences: CompilationPreferences, folderExists: (path: string) => boolean): string {
+  const directory = loadCompilationPreferences(preferences).directory;
+  return directory && folderExists(directory) ? directory : '';
+}
+
+export function compilationRelationships(relationships: readonly NoteRelationship[], preferences: CompilationPreferences): NoteRelationship[] {
+  const choices = loadCompilationPreferences(preferences).choices;
+  return relationships.map(row => row.origin === 'compilation'
+    ? { ...row, forwardLink: false, createDestination: false, backlink: false, ...choices[relationshipID(row)] }
+    : { ...row });
+}
+
+export function rememberCompilation(path: string, relationships: readonly NoteRelationship[]): CompilationPreferences {
+  const choices: Record<string, Choices> = {};
+  for (const row of relationships) if (row.origin === 'compilation') choices[relationshipID(row)] = {
+    forwardLink: row.forwardLink, createDestination: row.createDestination, backlink: row.backlink,
+  };
+  return loadCompilationPreferences({ directory: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '', choices });
+}
