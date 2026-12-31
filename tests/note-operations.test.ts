@@ -40,10 +40,10 @@ describe('one-hop note operations', () => {
     expect(operation().relationshipCounts([root, root], rows)).toEqual(count);
   });
 
-  it('defines the complete directed table with independent disabled defaults and no reverse Compilation creation', () => {
+  it('defaults to links without creating missing notes and has no reverse Compilation creation', () => {
     const rows = defaultNoteRelationships();
     expect(rows).toHaveLength(23);
-    expect(rows.every(row => !row.forwardLink && !row.createDestination && !row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
+    expect(rows.every(row => row.forwardLink && !row.createDestination && row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
     expect(rows.some(row => String(row.destination) === 'compilation')).toBe(false);
     expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
     expect(rows.find(row => row.origin === 'descriptor' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
@@ -56,9 +56,21 @@ describe('one-hop note operations', () => {
     expect(result.notes.map(note => note.kind)).toEqual(['annotation']);
     expect(vault.markdownFiles()).toHaveLength(1);
     const fields = properties(vault, result.notes[0]!.path);
-    expect(fields).not.toHaveProperty('reference-citation-note');
-    expect(fields).not.toHaveProperty('reference-descriptor-notes');
-    expect(fields).not.toHaveProperty('reference-collection-notes');
+    expect(fields['reference-citation-note']).toBeDefined();
+    expect(fields['reference-descriptor-notes']).toBeDefined();
+    expect(fields['reference-collection-notes']).toBeDefined();
+  });
+
+  it('links generated Annotation and Descriptor notes by default when both are selected from a Citation note', async () => {
+    const { settings, data, vault, operation } = setup();
+    for (const row of settings.noteRelationships) if (row.origin === 'citation') row.createDestination = true;
+    const result = await operation().execute([{ kind: 'citation', context: data.catalog.references[0]! }]);
+    expect(result.errors).toEqual([]);
+    const annotation = result.notes.find(note => note.kind === 'annotation' && note.id.includes('ANNOT001'))!;
+    const descriptor = result.notes.find(note => note.kind === 'descriptor' && note.id.includes('theory'))!;
+    expect(annotation).toBeDefined(); expect(descriptor).toBeDefined();
+    expect(properties(vault, descriptor.path)['reference-annotations']).toContain(link(annotation.path));
+    expect(properties(vault, annotation.path)['reference-descriptor-notes']).toContain(link(descriptor.path));
   });
 
   it('creates only direct destinations; a generated Tag cannot request a Citation through its defaults', async () => {

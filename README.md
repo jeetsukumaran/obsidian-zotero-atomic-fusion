@@ -202,10 +202,10 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Citation note | `References/Sources/<initial>/<source-key>/@<source-key>.md` |
 | Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
 | Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
-| Aggregate annotations note | `Annotations.md` on first use |
-| Aggregate comment note | `Zotero export.md` on first use |
+| Aggregate annotations note | `Reference Annotations YYYYMMDD.md` on first use |
+| Aggregate comment note | `Reference Comments YYYYMMDD.md` on first use |
 
-Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Aggregate-note dialogs start in the vault root and remember the folder and link choices used for the last successful aggregate note; if that folder no longer exists they start at the root. Their link choices initially default to none.
+Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Aggregate-note filenames use the current local date. Their dialogs start in the vault root and remember the folder and link choices used for the last successful aggregate note; if that folder no longer exists they start at the root. Forward links and backlinks are enabled initially, while creation of missing related notes is disabled.
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 
@@ -359,7 +359,7 @@ direct creation, and related-note creation.
 
 Open a note type's settings and find **Links and related notes** to set its
 creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. Aggregate note dialogs remember their last successful choices separately. The table lists the related note
-types with three checkboxes per row, all disabled by default:
+types with three checkboxes per row. Forward links and backlinks are enabled by default; creating missing notes is disabled by default:
 
 - **Forward link** creates or updates the destination link on the origin.
 - **Create missing** creates the destination note when absent.

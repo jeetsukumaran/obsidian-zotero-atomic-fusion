@@ -4,12 +4,12 @@ import { defaultNoteRelationships } from '../src/note-relationships';
 import { loadSettings } from '../src/defaults';
 
 describe('aggregate note preferences', () => {
-  it('defaults to the vault root and no links even when older relationship defaults were enabled', () => {
+  it('defaults to the vault root and links without creating missing notes', () => {
     const rows = defaultNoteRelationships().map(row => ({ ...row, forwardLink: true, createDestination: true, backlink: true }));
     const preferences = loadCompilationPreferences(undefined);
     expect(compilationDirectory(preferences, () => true)).toBe('');
     expect(compilationRelationships(rows, preferences).filter(row => row.origin === 'compilation')
-      .every(row => !row.forwardLink && !row.createDestination && !row.backlink)).toBe(true);
+      .every(row => row.forwardLink && !row.createDestination && row.backlink)).toBe(true);
     expect(compilationRelationships(rows, preferences).find(row => row.origin === 'annotation')?.forwardLink).toBe(true);
   });
 
@@ -31,6 +31,6 @@ describe('aggregate note preferences', () => {
     const preferences = loadSettings({ compilationPreferences: value } as never).compilationPreferences;
     expect(compilationDirectory(preferences, () => true)).toBe('');
     expect(compilationRelationships(defaultNoteRelationships(), preferences).filter(row => row.origin === 'compilation')
-      .every(row => !row.forwardLink && !row.createDestination && !row.backlink)).toBe(true);
+      .every(row => row.forwardLink && !row.createDestination && row.backlink)).toBe(true);
   });
 });

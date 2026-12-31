@@ -34,7 +34,7 @@ export function relationshipProperty(kind: NoteKind, other: NoteKind): string {
 
 export function defaultNoteRelationships(): NoteRelationship[] {
   return (['annotation', 'comment', 'citation', 'descriptor', 'collection', 'compilation'] as NoteKind[]).flatMap(origin =>
-    destinations[origin].map(destination => ({ origin, destination, forwardLink: false, createDestination: false, backlink: false,
+    destinations[origin].map(destination => ({ origin, destination, forwardLink: true, createDestination: false, backlink: true,
       forwardProperty: relationshipProperty(destination, origin), forwardTitle: '', backlinkProperty: relationshipProperty(origin, destination), backlinkTitle: '' })));
 }
 

@@ -248,9 +248,6 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   settings.descriptorNotes = loadMetadataNoteSettings(settings.descriptorNotes, 'descriptor');
   settings.collectionNotes = loadMetadataNoteSettings(settings.collectionNotes, 'collection');
   settings.noteRelationships = loadNoteRelationships(settings.noteRelationships);
-  for (const row of settings.noteRelationships) if (row.origin === 'compilation') {
-    row.forwardLink = false; row.createDestination = false; row.backlink = false;
-  }
   const filters = defaultGlobalFilters();
   settings.globalFilters = structuredClone(Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, settings.globalFilters[key as keyof typeof filters] ?? value])) as typeof filters);
   settings.commentProperties = structuredClone(settings.commentProperties);

@@ -231,7 +231,7 @@ describe('first-class metadata notes', () => {
     const nodes = buildMetadataNodes(catalog, state.settings).descriptors.filter(node => node.name.startsWith('~Concept'));
     const result = await new NoteOperations(state.vault, state.settings, catalog).execute(nodes.map(node => ({ kind: 'descriptor', id: node.id })));
     expect(result.errors).toEqual([]);
-    expect(state.vault.writes).toBe(1);
+    expect(state.vault.markdownFiles()).toEqual(['Classifiers/Concept/islands.md']);
     const note = parseNote(await state.vault.read('Classifiers/Concept/islands.md'));
     expect(note.document.get('title')).toBe('contradicts');
     expect(note.body.trim()).toBe('# contradicts');

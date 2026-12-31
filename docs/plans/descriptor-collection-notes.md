@@ -31,8 +31,8 @@ creation and the `reference-descriptor-notes` and
   Collections expose name, full path, and key.
 - Citation, Annotation, Comment, Descriptor, and Collection note settings have
   a Links and related notes group. Aggregate note dialogs remember their last
-  successful choices. Forward links, missing-destination creation, and backlinks
-  are initially disabled, with one row per destination and one checkbox per choice.
+  successful choices. Forward links and backlinks are initially enabled;
+  missing-destination creation is disabled, with one row per destination and one checkbox per choice.
 - Relationship link property names configures property names and display titles
   for all 23 directed relationships. Both accept Liquid. The README contains
   the complete property defaults table.

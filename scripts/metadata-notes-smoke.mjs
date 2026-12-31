@@ -387,7 +387,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await home(); await row('Relationship link property names').click();
   const rows = (await saved()).noteRelationships;
   expect(rows).toHaveLength(23);
-  for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([false, false, false]);
+  for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([true, false, true]);
   await relation('Annotation', 'Descriptor').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('reference-descriptor-notes');
   await editor().getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
@@ -410,7 +410,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await editor().getByRole('button', { name: 'Cancel', exact: true }).click();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('All 23 relationships default to three disabled controls; central editors configure property names and display text while note-type settings and aggregate dialogs control creation choices.');
+  checks.push('All 23 relationships default to enabled links and disabled missing-note creation; central editors configure property names and display text while note-type settings and aggregate dialogs control creation choices.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   records.find(record => record.key === 'ANNOT001').data.tags.push({ tag: '~Concept > excluded-topic : omits' }, { tag: '~Other > outside-inclusions : omits' });

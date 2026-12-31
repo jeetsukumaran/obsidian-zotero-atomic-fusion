@@ -14,9 +14,6 @@ export function migratePathSettings(saved: Record<string, unknown>): Record<stri
     const value = result[key];
     if (typeof value === 'string' && value.startsWith('{{ sourceKey }}/')) result[key] = `{{ sourceKey | first | upcase }}/${value}`;
   }
-  if (Array.isArray(result.noteRelationships)) for (const row of result.noteRelationships) {
-    if (isObject(row) && row.origin === 'compilation') Object.assign(row, { forwardLink: false, createDestination: false, backlink: false });
-  }
   delete result.compilationsBase;
   result.notePathMigrationVersion = 1;
   return result;

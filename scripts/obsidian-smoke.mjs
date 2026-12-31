@@ -1209,7 +1209,11 @@ try {
   await modal.getByLabel('Title', { exact: true }).fill('Aggregate');
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
-  expect(await readFile(join(vault, 'Aggregate.md'), 'utf8')).toContain('Diversity depends on isolation.');
+  const aggregateDate = await page.evaluate(() => {
+    const date = new Date();
+    return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+  });
+  expect(await readFile(join(vault, `Reference Annotations ${aggregateDate}.md`), 'utf8')).toContain('Diversity depends on isolation.');
   const exportDirectory = join(temporary, 'exports');
   for (const [format, title, extension] of [['html', 'Web', 'html'], ['slides', 'Slides', 'html'], ['pdf', 'Printed', 'pdf'], ['pdf-slides', 'PDF Slides', 'pdf']]) {
     await action('Export annotations to file…');

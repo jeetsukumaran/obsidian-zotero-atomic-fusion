@@ -26,7 +26,7 @@ import type { NoteRelationship } from '../note-relationships';
 import type { Settings } from '../types';
 import { noteGenerationSummary } from './note-generation-summary';
 import { resolveVaultPath } from '../paths';
-import { compilationDirectory, compilationRelationships } from '../compilation-preferences';
+import { compilationDirectory, compilationFilenameTemplate, compilationRelationships } from '../compilation-preferences';
 
 function confirmCreation(app: App, paths: string[], contexts: CommentContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
@@ -168,7 +168,7 @@ export class ItemOperations {
       saveLabel: 'Export', cancellable: true,
       render: (container, draft) => {
         const preview = format === 'markdown' ? noteGenerationSummary(this.owner.app, settings, snapshot,
-          () => [{ kind: 'compilation', path: resolveVaultPath(draft.title, directory, 'md', settings.maxFilenameLength, true), title: draft.title,
+          async () => [{ kind: 'compilation', path: resolveVaultPath(await exporter.templates.renderText(compilationFilenameTemplate('comment'), {}), directory, 'md', settings.maxFilenameLength, true), title: draft.title,
             contexts: contexts.filter((context): context is CommentContext => 'comment' in context), body: '' }],
           () => ({}), draft.relationships, ['compilation']) : undefined;
         textField(container, 'Document title', draft.title, value => { draft.title = value; preview?.refresh(); });
@@ -177,7 +177,7 @@ export class ItemOperations {
       save: async (options, signal) => {
         const extension = documentExtension(format);
         const path = format === 'markdown'
-          ? await chooseVaultNoteLocation(this.owner.app, directory, `${options.title}.md`, settings.maxFilenameLength)
+          ? await chooseVaultNoteLocation(this.owner.app, directory, `${await exporter.templates.renderText(compilationFilenameTemplate('comment'), {})}.md`, settings.maxFilenameLength)
           : (await dialog.showSaveDialog({ title: 'Export to file', defaultPath: `${options.title}.${extension}`, filters: [{ name: format, extensions: [extension] }] })).filePath;
         if (!path) return;
         await this.owner.session.run(async () => {

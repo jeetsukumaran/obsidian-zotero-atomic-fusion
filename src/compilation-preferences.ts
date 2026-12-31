@@ -1,9 +1,13 @@
 import { resolveVaultFolder } from './paths';
-import { relationshipID, type NoteRelationship } from './note-relationships';
+import { defaultNoteRelationships, relationshipID, type NoteRelationship } from './note-relationships';
 import { isObject } from './types';
 
 type Choices = Pick<NoteRelationship, 'forwardLink' | 'createDestination' | 'backlink'>;
 export interface CompilationPreferences { directory: string; choices: Record<string, Choices>; }
+
+export function compilationFilenameTemplate(kind: 'annotation' | 'comment'): string {
+  return `Reference ${kind === 'annotation' ? 'Annotations' : 'Comments'} {{ "now" | date: "%Y%m%d" }}`;
+}
 
 export function loadCompilationPreferences(value: unknown): CompilationPreferences {
   const result: CompilationPreferences = { directory: '', choices: {} };
@@ -30,9 +34,12 @@ export function compilationDirectory(preferences: CompilationPreferences, folder
 
 export function compilationRelationships(relationships: readonly NoteRelationship[], preferences: CompilationPreferences): NoteRelationship[] {
   const choices = loadCompilationPreferences(preferences).choices;
-  return relationships.map(row => row.origin === 'compilation'
-    ? { ...row, forwardLink: false, createDestination: false, backlink: false, ...choices[relationshipID(row)] }
-    : { ...row });
+  const defaults = new Map(defaultNoteRelationships().filter(row => row.origin === 'compilation').map(row => [relationshipID(row), row]));
+  return relationships.map(row => {
+    if (row.origin !== 'compilation') return { ...row };
+    const choice = choices[relationshipID(row)] ?? defaults.get(relationshipID(row))!;
+    return { ...row, forwardLink: choice.forwardLink, createDestination: choice.createDestination, backlink: choice.backlink };
+  });
 }
 
 export function rememberCompilation(path: string, relationships: readonly NoteRelationship[]): CompilationPreferences {
