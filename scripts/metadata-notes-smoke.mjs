@@ -46,8 +46,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     const before = await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key });
     const persistedBefore = (await saved())[key];
     const groups = await page.evaluate(({ id, name }) => {
-      const metadata = window.app.plugins.plugins[id].settingsTab.getSettingDefinitions().find(item => item.type === 'group' && item.heading === 'Metadata');
-      return metadata.items.find(item => item.name === name).items.filter(item => item.type === 'group').map(item => ({ heading: item.heading, names: item.items.map(field => field.name) }));
+      const notes = window.app.plugins.plugins[id].settingsTab.getSettingDefinitions().find(item => item.type === 'group' && item.heading === 'Notes');
+      return notes.items.find(item => item.name === name).items.filter(item => item.type === 'group').map(item => ({ heading: item.heading, names: item.items.map(field => field.name) }));
     }, { id: pluginID, name });
     expect(groups.map(group => group.heading)).toEqual(['Filters', 'Destination', 'Content', 'Properties', 'Links and related notes']);
     expect(groups[1].names).toEqual(['Base directory', 'Filename template']);
@@ -81,15 +81,15 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(row('Shared link profiles')).toHaveCount(0);
   const metadataPages = ['Descriptor tag notes', 'Collection notes', 'Relationship link property names'];
   for (const name of metadataPages) await expect(row(name)).toBeVisible();
-  await expect(ui.locator('.zaf-settings').getByText('Metadata', { exact: true })).toBeVisible();
+  await expect(ui.locator('.zaf-settings').getByText('Metadata', { exact: true })).toHaveCount(0);
   await expect(row('Metadata property link names')).toHaveCount(0);
   const groups = await page.evaluate(id => window.app.plugins.plugins[id].settingsTab.getSettingDefinitions()
     .filter(item => item.type === 'group')
     .map(group => ({ heading: group.heading, items: (group.items ?? []).map(item => ({ type: item.type, name: item.name })) })), pluginID);
-  expect(groups.find(group => group.heading === 'Metadata').items).toEqual(metadataPages.map(name => ({ type: 'page', name })));
   expect(groups.find(group => group.heading === 'Notes').items.map(item => item.name)).toEqual([
-    'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments',
+    'Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Compilations', 'Relationship link property names',
   ]);
+  expect(groups.find(group => group.heading === 'Policies').items.map(item => item.name)).toEqual(['Global filters', 'Error handling', 'Images and attachments']);
   await row('Relationship link property names').scrollIntoViewIfNeeded();
   await ui.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
   for (const kind of ['Descriptor', 'Collection']) {

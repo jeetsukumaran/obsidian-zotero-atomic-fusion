@@ -109,6 +109,10 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   const modal = page.locator('.modal:visible').last();
   const operationMatrix = modal.locator('.zaf-note-relationship-matrix');
   await expect(operationMatrix.locator('tbody tr')).toHaveCount(4);
+  const summary = modal.locator('.zaf-note-generation-summary');
+  await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (2)');
+  await expect(summary).toContainText('2 citation notes');
+  await expect(summary).toContainText('0 annotation notes');
   await expect(modal.locator('.zaf-note-relationship-controls details')).toHaveCount(0);
   for (const relation of defaultsBeforeEditor.filter(relation => relation.origin === 'citation')) for (const key of Object.keys(choices)) {
     await expect(operationMatrix.getByLabel(label(relation, key), { exact: true })).toBeChecked({ checked: relation[key] });
@@ -117,9 +121,12 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   const selectNone = modal.getByRole('button', { name: 'Select none', exact: true });
   await selectAll.press('Enter');
   await expect(operationMatrix.locator('input:checked')).toHaveCount(12);
+  await expect(summary).toContainText('2 annotation notes');
+  await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (2)');
   await expect(selectAll).toBeFocused();
   await selectNone.press('Space');
   await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
+  await expect(summary).toContainText('0 annotation notes');
   await expect(selectNone).toBeFocused();
   await selectAll.click();
   await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).uncheck();
@@ -162,7 +169,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     plugin.metadataNoteActions.link('descriptor', [snapshot.catalog.references[0], snapshot.catalog.annotations[0]], snapshot);
   }, pluginID);
   await expect(operationMatrix.locator('thead th').first()).toHaveText('From → To');
-  await expect(operationMatrix.locator('tbody th')).toHaveText(['Annotation notes → Descriptor notes', 'Citation notes → Descriptor notes']);
+  await expect(operationMatrix.locator('tbody th')).toHaveText([/Annotation notes → Descriptor notes \(\d+\)/, /Citation notes → Descriptor notes \(\d+\)/]);
   await expect(operationMatrix.getByRole('checkbox')).toHaveCount(6);
   await selectNone.click();
   await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
@@ -176,4 +183,62 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
   checks.push('Mixed-note operations label both origin and destination; similarly named controls affect only their own relationship.');
+
+  await page.evaluate(id => {
+    const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+    plugin.annotationAction('annotation-notes', [snapshot.catalog.annotations[0]], snapshot,
+      { targetLabel: 'Selected annotation', table: { availableFields: [], displayedFields: [], rows: [] } });
+  }, pluginID);
+  await expect(operationMatrix.locator('tbody th').first()).toHaveText('Citation notes (1)');
+  await expect(summary).toContainText('1 annotation note');
+  await operationMatrix.getByLabel('Annotation notes → Citation notes: Create destination if missing').check();
+  await expect(summary).toContainText('0 citation notes');
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await page.evaluate(id => {
+    const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+    void plugin.openAnnotationNotes([snapshot.catalog.annotations[0]], snapshot);
+  }, pluginID);
+  await expect(modal.locator('.modal-title')).toContainText('Annotation note does not exist');
+  await expect(operationMatrix.locator('tbody th').first()).toHaveText('Citation notes (1)');
+  await expect(summary).toContainText('1 annotation note');
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await page.evaluate(id => window.app.commands.executeCommandById(`${id}:create-comment-note`), pluginID);
+  await page.locator('.prompt:visible .suggestion-item').first().click();
+  await expect(operationMatrix.locator('tbody th').first()).toHaveText('Citation notes (1)');
+  await expect(summary).toContainText('1 comment note');
+  await modal.getByLabel('Update existing notes only').click();
+  await expect(summary).toContainText('0 comment notes');
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await page.evaluate(id => {
+    const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+    plugin.annotationAction('markdown', [snapshot.catalog.annotations[0]], snapshot,
+      { targetLabel: 'Selected annotation', table: { availableFields: [], displayedFields: [], rows: [] } });
+  }, pluginID);
+  await expect(operationMatrix.locator('tbody th').nth(1)).toHaveText('Annotation notes (1)');
+  await expect(summary).toContainText('1 compilation');
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  for (const [command, kind] of [['create-descriptor-note', 'descriptor'], ['create-collection-note', 'collection']]) {
+    await page.evaluate(command => window.app.commands.executeCommandById(command), `${pluginID}:${command}`);
+    await page.locator('.prompt:visible .suggestion-item').first().click();
+    await expect(operationMatrix.locator('tbody tr')).toHaveCount(4);
+    await expect(summary).toContainText(`1 ${kind} note`);
+    await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+  }
+  await page.evaluate(async id => {
+    const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+    const reference = snapshot.catalog.references.find(item => item.zt.referenceKey === 'NOANNOT1');
+    const file = window.app.vault.getMarkdownFiles().find(item => item.path.endsWith('/@NOANNOT1.md'));
+    if (!file) throw new Error('Expected generated citation note for the fixture.');
+    await window.app.vault.delete(file);
+    void plugin.referenceOperations.openCitationNotes([reference]);
+  }, pluginID);
+  await expect(modal.locator('.modal-title')).toContainText('Citation notes do not exist');
+  await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (0)');
+  await expect(summary).toContainText('1 citation note');
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+  checks.push('Annotation creation, missing-note confirmation, Comment generation, compilations, Descriptor notes, and Collection notes show row totals and generation counts, including existing destinations and update-only mode.');
 }

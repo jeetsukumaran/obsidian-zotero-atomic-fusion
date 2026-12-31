@@ -4,10 +4,10 @@ import { createAssetLoader } from '../assets';
 import { buildMetadataNodes, type MetadataNode } from '../metadata-notes';
 import { NoteOperations, type NoteRoot } from '../note-operations';
 import { ObsidianStore } from '../obsidian-store';
-import { errorMessage, isObject, stringValue, libraryKey, type AttachmentContext, type NoteKind, type NoteLinkContext } from '../types';
+import { isObject, stringValue, libraryKey, type AttachmentContext, type NoteKind, type NoteLinkContext } from '../types';
 import type { WorkbenchSnapshot } from '../workbench/session';
 import type { ZoteroDescriptorTagIdentity } from '../workbench/zotero-descriptor-tags';
-import { noteRelationshipControls } from './note-relationship-controls';
+import { noteGenerationSummary } from './note-generation-summary';
 import { propertyErrorDecision } from './property-error-dialog';
 import { SettingsEditor } from './settings/editor';
 
@@ -67,26 +67,10 @@ export class MetadataNoteActions {
       saveLabel: 'Create notes', cancellable: true,
       render: (container, draft) => {
         container.createEl('p', { text: `${roots.length} selected notes. Related notes are created only when missing.` });
-        const status = container.createEl('p', { attr: { role: 'status', 'aria-live': 'polite' } });
-        let revision = 0;
-        let previewController = new AbortController();
-        const preview = async (): Promise<void> => {
-          const current = ++revision;
-          previewController.abort(); previewController = new AbortController();
-          status.setText('Checking destinations…');
-          try {
-            const previewOperation = new NoteOperations(new ObsidianStore(this.owner.app), settings, snapshot.catalog, {
-              loadAssets: createAssetLoader(settings, snapshot.source), source: snapshot.source,
-            });
-            const plan = await previewOperation.plan(roots, { relationships: draft.relationships, linksOnly: !!destination }, previewController.signal);
-            if (current !== revision || !container.isConnected) return;
-            status.toggleClass('zaf-error', plan.errors.length > 0);
-            const summary = `${plan.preview.roots} selected notes · ${plan.preview.destinations} related notes. ` + Object.entries(plan.preview).filter(([kind, count]) => kind !== 'roots' && kind !== 'destinations' && count > 0).map(([kind, count]) => `${count} ${kind}`).join(' · ');
-            status.setText([summary, ...plan.errors, ...plan.warnings].join('\n'));
-          } catch (error) { if (current === revision && container.isConnected) status.setText(errorMessage(error)); }
-        };
-        noteRelationshipControls(container, draft.relationships.filter(row => !destination || row.destination === destination), origins, () => { void preview(); });
-        void preview();
+        const preview = noteGenerationSummary(this.owner.app, settings, snapshot, () => roots, () => ({ linksOnly: !!destination }),
+          draft.relationships.filter(row => !destination || row.destination === destination), origins);
+        preview.controls(container); preview.summary(container);
+        return preview.dispose;
       },
       save: async (draft, signal) => {
         await this.owner.session.run(async () => {

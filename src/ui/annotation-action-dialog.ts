@@ -2,11 +2,14 @@ import { scalarText } from '../scalar-text';
 import { ButtonComponent, Modal, Setting, type App } from 'obsidian';
 import { errorMessage, type AnnotationContext, type Settings } from '../types';
 import { defaultFormatting, documentExtension, type DocumentFormat, type DocumentOptions } from '../workbench/documents';
-import { sanitizeFilename } from '../paths';
+import { resolveVaultFolder, resolveVaultPath, sanitizeFilename } from '../paths';
 import { exportFields } from './export-fields';
 import type { ExportTable } from '../workbench/tabular';
 import type { NoteRelationship } from '../note-relationships';
-import { noteRelationshipControls } from './note-relationship-controls';
+import { noteGenerationSummary } from './note-generation-summary';
+import { ObsidianStore } from '../obsidian-store';
+import { Templates } from '../templates';
+import type { WorkbenchSnapshot } from '../workbench/session';
 
 export type AnnotationAction = 'annotation-notes' | 'markdown' | 'export' | 'delete';
 export interface AnnotationActionOptions {
@@ -24,7 +27,9 @@ export interface ActionPresentation { table: ExportTable; targetLabel: string; }
 export class AnnotationActionDialog extends Modal {
   private readonly controller = new AbortController();
   private running = false;
+  private disposePreview = (): void => {};
   constructor(app: App, private readonly action: Exclude<AnnotationAction, 'delete'>, private readonly contexts: AnnotationContext[], private readonly settings: Settings,
+    private readonly snapshot: WorkbenchSnapshot,
     private readonly preferences: ActionPresentation & { directory: string },
     private readonly execute: (options: AnnotationActionOptions, signal: AbortSignal, progress: (message: string) => void) => Promise<void>) { super(app); }
   override onOpen(): void {
@@ -42,21 +47,32 @@ export class AnnotationActionDialog extends Modal {
       new Setting(this.contentEl).setName(name).addText(input => { input.setValue(value).onChange(change); input.inputEl.setAttribute('aria-label', name); });
     };
     let submit: ButtonComponent | undefined;
+    const preview = this.action === 'export' ? undefined : noteGenerationSummary(this.app, this.settings, this.snapshot, async () => {
+      if (this.action === 'annotation-notes') return this.contexts.map(context => ({ kind: 'annotation' as const, context }));
+      const scope = { ...this.contexts[0], document: { title: options.document.title, count: this.contexts.length } };
+      const templates = new Templates(new ObsidianStore(this.app), this.settings);
+      const base = resolveVaultFolder(await templates.renderText(options.document.base, scope));
+      const path = resolveVaultPath(await templates.renderText(options.document.filename, scope), base, 'md', this.settings.maxFilenameLength);
+      if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
+      return [{ kind: 'compilation', path, title: options.document.title, contexts: this.contexts, body: '' }];
+    }, () => this.action === 'annotation-notes' ? { baseOverride: options.baseOverride } : {}, options.relationships, [this.action === 'annotation-notes' ? 'annotation' : 'compilation']);
+    if (preview) this.disposePreview = preview.dispose;
     if (this.action === 'annotation-notes') {
       this.contentEl.createEl('p', { text: 'Generate one note per annotation in this operation. Existing notes at the configured paths have their bodies and generated properties replaced.' });
-      text('Base directory', options.baseOverride, value => { options.baseOverride = value; });
+      text('Base directory', options.baseOverride, value => { options.baseOverride = value; preview?.refresh(); });
       new Setting(this.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(options.preserveUnmanagedFields).onChange(value => { options.preserveUnmanagedFields = value; }));
       new Setting(this.contentEl).setName('Missing images').addDropdown(dropdown => dropdown.addOptions({ abort: 'Skip annotation', export: 'Export without image' }).setValue(options.missingImagePolicy).onChange(value => { options.missingImagePolicy = value as Settings['missingImagePolicy']; }));
-      noteRelationshipControls(this.contentEl, options.relationships, ['annotation']);
+      preview?.controls(this.contentEl);
     } else if (this.action === 'markdown') {
-      text('Base directory', options.document.base, value => { options.document.base = value; });
-      text('Filename template', options.document.filename, value => { options.document.filename = value; });
-      text('Title', options.document.title, value => { options.document.title = value; });
+      text('Base directory', options.document.base, value => { options.document.base = value; preview?.refresh(); });
+      text('Filename template', options.document.filename, value => { options.document.filename = value; preview?.refresh(); });
+      text('Title', options.document.title, value => { options.document.title = value; preview?.refresh(); });
       this.contentEl.createEl('p', { text: 'Combine the annotation body templates directly in one note, with their assets. Existing destinations are not overwritten.' });
-      noteRelationshipControls(this.contentEl, options.relationships, ['compilation']);
+      preview?.controls(this.contentEl);
     } else if (this.action === 'export') {
       this.exportOptions(options.document);
     }
+    preview?.summary(this.contentEl);
     const status = this.contentEl.createDiv({ cls: 'zaf-operation-status', attr: { role: 'status' } });
     const buttons = this.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
     new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => this.close());
@@ -127,23 +143,25 @@ export class AnnotationActionDialog extends Modal {
     renderFormatting();
     this.contentEl.createEl('p', { text: 'Existing files are not overwritten. HTML and RevealJS slides work offline.' });
   }
-  override onClose(): void { if (this.running) this.controller.abort(); }
+  override onClose(): void { this.disposePreview(); if (this.running) this.controller.abort(); }
 }
 
-export function confirmCreateAnnotationNote(app: App, paths: string[], settings: Settings): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
+export function confirmCreateAnnotationNote(app: App, paths: string[], contexts: AnnotationContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
     let choice: { always: boolean; relationships: NoteRelationship[] } | undefined;
-    const modal = new class extends Modal { override onClose(): void { resolve(choice); } }(app);
+    const relationships = structuredClone(settings.noteRelationships);
+    const preview = noteGenerationSummary(app, settings, snapshot, () => contexts.map(context => ({ kind: 'annotation', context })), () => ({ createOnly: true }), relationships, ['annotation']);
+    const modal = new class extends Modal { override onClose(): void { preview.dispose(); resolve(choice); } }(app);
     modal.modalEl.addClass('zaf-modal'); modal.titleEl.setText(paths.length === 1 ? 'Annotation note does not exist' : 'Annotation notes do not exist');
     modal.contentEl.createEl('p', { text: paths.length === 1 ? 'This annotation note does not exist. Would you like to create it?' : `${paths.length} annotation notes do not exist. Would you like to create them?` });
     const list = modal.contentEl.createDiv({ cls: 'zaf-review-items' });
     for (const path of paths) list.createEl('p', { text: path, cls: 'zaf-note-path' });
-    const relationships = structuredClone(settings.noteRelationships);
-    noteRelationshipControls(modal.contentEl, relationships, ['annotation']);
+    preview.controls(modal.contentEl);
     const label = modal.contentEl.createEl('label', { cls: 'zaf-zotero-descriptor-tag-toggle' });
     const checkbox = label.createEl('input', { type: 'checkbox' });
     label.createSpan({ text: 'Always automatically create an annotation note if it does not exist' });
     modal.contentEl.createEl('p', { text: 'You can change this preference in Settings → Annotation workbench.' });
+    preview.summary(modal.contentEl);
     const buttons = modal.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
     new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => modal.close());
     new ButtonComponent(buttons).setButtonText('Create and open').setCta().onClick(() => { choice = { always: checkbox.checked, relationships }; modal.close(); });

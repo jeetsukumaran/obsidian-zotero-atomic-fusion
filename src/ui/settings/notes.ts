@@ -36,7 +36,7 @@ export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage
       ] },
       propertiesGroup(ctx),
       noteRelationshipDefaultsGroup(ctx, 'annotation'),
-      { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Notes → Images and attachments.' },
+      { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Policies → Images and attachments.' },
     ],
   };
 }
@@ -74,7 +74,7 @@ export function commentNotesPage(ctx: SettingsContext): SettingDefinitionPage {
     ] },
     propertiesGroup(ctx, 'comment'),
     noteRelationshipDefaultsGroup(ctx, 'comment'),
-    { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Notes → Images and attachments.' },
+    { name: 'Shared image settings', desc: 'Configure Annotation and Comment images in Policies → Images and attachments.' },
   ] };
 }
 

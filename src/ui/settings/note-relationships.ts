@@ -9,7 +9,7 @@ import { bindPreview, previewInput } from './preview-fields';
 
 export function noteRelationshipDefaultsGroup(ctx: SettingsContext, origin: NoteKind): SettingDefinitionGroup {
   return { type: 'group', heading: 'Links and related notes', items: [
-    { name: 'Creation defaults', desc: `Initial choices for new creation operations. Property names and display text are configured in Metadata → Relationship link property names.${origin === 'compilation' ? ' Only records included in a compilation supply its links.' : ''}`, render: setting => {
+    { name: 'Creation defaults', desc: `Initial choices for new creation operations. Property names and display text are configured in Notes → Relationship link property names.${origin === 'compilation' ? ' Only records included in a compilation supply its links.' : ''}`, render: setting => {
       setting.settingEl.addClass('zaf-note-relationship-setting');
       const container = setting.controlEl.createDiv();
       const rows = ctx.owner.settings.noteRelationships.filter(row => row.origin === origin).map(row => ({ ...row }));

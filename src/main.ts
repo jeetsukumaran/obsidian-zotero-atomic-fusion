@@ -283,7 +283,7 @@ export default class AtomicFusionPlugin extends Plugin {
         if (missing.length) {
           let relationships = structuredClone(settings.noteRelationships);
           if (!this.settings.autoCreateAnnotationNote) {
-            const choice = await confirmCreateAnnotationNote(this.app, [...new Set(missing.map(destination => destination.path))], settings);
+            const choice = await confirmCreateAnnotationNote(this.app, [...new Set(missing.map(destination => destination.path))], missing.map(destination => destination.context!), settings, snapshot);
             if (!choice) return;
             relationships = choice.relationships;
             if (choice.always) { this.settings.autoCreateAnnotationNote = true; await this.saveSettings(); }
@@ -348,7 +348,7 @@ export default class AtomicFusionPlugin extends Plugin {
     // Capture once so edits in another window cannot change an open dialog's export.
     const actionSettings = structuredClone(this.settings);
     const directory = this.exportDirectory || (action === 'export' ? desktopApp.getPath('documents') : '');
-    new AnnotationActionDialog(this.app, action, targets, actionSettings, { directory, ...captured }, async (options, signal, progress) => {
+    new AnnotationActionDialog(this.app, action, targets, actionSettings, snapshot, { directory, ...captured }, async (options, signal, progress) => {
       await this.session.run(async () => {
         this.session.assertGlobalFilters(snapshot.settings);
         const settings = action === 'export' && options.document.formatting?.includeImages === false ? { ...actionSettings, importImages: false } : actionSettings;

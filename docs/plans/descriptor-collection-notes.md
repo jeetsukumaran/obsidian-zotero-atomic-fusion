@@ -7,10 +7,9 @@ creation and the `reference-descriptor-notes` and
 
 ## Scope and settled behavior
 
-- The top-level Metadata settings group contains exactly three pages: Descriptor notes,
-  Collection notes, and Relationship link property names. They appear after the
-  Notes group, which retains Citation, Comment, Annotation, Compilation, and
-  Images and attachments settings. Descriptor and Collection templates independently
+- The Notes settings group contains Citation, Comment, Annotation, Descriptor tag,
+  Collection, and Compilation note settings, plus Relationship link property names.
+  Images and attachments settings appear in Policies. Descriptor and Collection templates independently
   define their folder, filename, title, body, and properties.
 - Metadata settings follow Filters, Destination, Content, Properties, and Links
   and related notes.

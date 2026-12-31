@@ -44,22 +44,24 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const metadataPages = ['Descriptor tag notes', 'Collection notes', 'Relationship link property names'];
-    const homeRows = ['Connection', 'Library snapshot', 'Template variables', 'Global filters', 'Error handling', 'References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Descriptor tags workbench', 'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments', ...metadataPages];
+    const notePages = ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Compilations', 'Relationship link property names'];
+    const workbenchPages = ['References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Descriptor tags workbench'];
+    const policyItems = ['Global filters', 'Error handling', 'Images and attachments'];
+    const homeRows = ['Connection', 'Library snapshot', 'Template variables', ...notePages, ...workbenchPages, ...policyItems];
     let previousY = -Infinity;
     for (const name of homeRows) {
       await expect(row(name)).toBeVisible();
       const y = await row(name).evaluate(element => element.getBoundingClientRect().top);
       expect(y).toBeGreaterThan(previousY); previousY = y;
     }
-    for (const name of ['Policies', 'Workbenches', 'Notes', 'Metadata']) await expect(root.getByText(name, { exact: true })).toBeVisible();
+    for (const name of ['Notes', 'Workbenches', 'Policies']) await expect(root.getByText(name, { exact: true })).toBeVisible();
+    await expect(root.getByText('Metadata', { exact: true })).toHaveCount(0);
     const groups = await page.evaluate(id => window.app.plugins.plugins[id].settingsTab.getSettingDefinitions()
       .filter(item => item.type === 'group')
       .map(group => ({ heading: group.heading, items: (group.items ?? []).map(item => ({ type: item.type, name: item.name })) })), pluginID);
-    expect(groups.find(group => group.heading === 'Metadata').items).toEqual(metadataPages.map(name => ({ type: 'page', name })));
-    expect(groups.find(group => group.heading === 'Notes').items.map(item => item.name)).toEqual([
-      'Citation notes', 'Comment notes', 'Annotation notes', 'Compilations', 'Images and attachments',
-    ]);
+    expect(groups.map(group => group.heading)).toEqual([undefined, 'Notes', 'Workbenches', 'Policies']);
+    expect(groups.find(group => group.heading === 'Notes').items).toEqual(notePages.map(name => ({ type: 'page', name })));
+    expect(groups.find(group => group.heading === 'Policies').items.map(item => item.name)).toEqual(policyItems);
     await expect(row('Metadata property link names')).toHaveCount(0);
     await expect(root.getByText('General', { exact: true })).toHaveCount(0);
     for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations']]) {
@@ -255,7 +257,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await helpPage.screenshot({ path: join(artifacts, 'liquid-variables-narrow.png') });
     expect(await helpPage.locator('.zaf-template-fields').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await helpPage.close();
-    checks.push('The native home page orders general controls, Policies, Workbenches, Notes, then Metadata; Metadata contains only Descriptor tag notes, Collection notes, and Relationship link property names. Notes retains primary notes and Images and attachments; nested pages and the reusable template variables window remain accessible.');
+    checks.push('The native home page orders general controls, Notes, Workbenches, then Policies. Notes includes Descriptor tag notes, Collection notes, and Relationship link property names; Policies includes Images and attachments. Nested pages and the reusable template variables window remain accessible.');
 
     await navigate('Connection');
     const originalConnection = (await current()).connectionMethod;

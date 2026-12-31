@@ -4,7 +4,7 @@ import { defaultSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
 import { catalogForContexts, NoteOperations, type NoteRoot } from '../src/note-operations';
 import { buildMetadataNodes } from '../src/metadata-notes';
-import { defaultNoteRelationships } from '../src/note-relationships';
+import { defaultNoteRelationships, relationshipID } from '../src/note-relationships';
 import { parseNote } from '../src/note';
 import { Templates } from '../src/templates';
 import { libraryKey, type NoteKind, type Settings } from '../src/types';
@@ -29,6 +29,17 @@ function setup() {
 }
 
 describe('one-hop note operations', () => {
+  it('counts distinct related records independently of selected relationship choices', () => {
+    const { settings, data, operation } = setup();
+    const rows = settings.noteRelationships.filter(row => row.origin === 'citation');
+    const root: NoteRoot = { kind: 'citation', context: data.catalog.references[0]! };
+    const count = operation().relationshipCounts([root, root], rows);
+    const annotations = rows.find(row => row.destination === 'annotation')!;
+    expect(count.get(relationshipID(annotations))).toBe(2);
+    annotations.createDestination = true;
+    expect(operation().relationshipCounts([root, root], rows)).toEqual(count);
+  });
+
   it('defines the complete directed table with independent disabled defaults and no reverse Compilation creation', () => {
     const rows = defaultNoteRelationships();
     expect(rows).toHaveLength(23);

@@ -7,7 +7,8 @@ export class NoteOperationCancelled extends Error {
 }
 
 export function noteDefinitionLocation(kind: NoteKind): string {
-  return `Settings → ${kind === 'descriptor' || kind === 'collection' ? 'Metadata' : 'Notes'} → ${kind === 'compilation' ? 'Compilations' : `${NOTE_KIND_LABELS[kind]} notes`}`;
+  const page = kind === 'compilation' ? 'Compilations' : kind === 'descriptor' ? 'Descriptor tag notes' : `${NOTE_KIND_LABELS[kind]} notes`;
+  return `Settings → Notes → ${page}`;
 }
 
 /** Add the responsible definition or record without changing operation control signals. */

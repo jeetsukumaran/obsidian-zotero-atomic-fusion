@@ -1,4 +1,4 @@
-import type { NoteRelationship } from '../note-relationships';
+import { relationshipID, type NoteRelationship } from '../note-relationships';
 import type { NoteKind } from '../types';
 
 export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
@@ -28,7 +28,7 @@ export function noteRelationshipSelection(container: HTMLElement, select: (value
 }
 
 /** The caller owns updates so settings and operation drafts never share mutations. */
-export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void): { refresh(): void } {
+export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void, counts?: ReadonlyMap<string, number>): { refresh(): void } {
   const inputs: { input: HTMLInputElement; relation: NoteRelationship; key: RelationshipChoice }[] = [];
   const origins = new Set(relationships.map(row => row.origin));
   const table = container.createEl('table', { cls: 'zaf-note-relationship-matrix', attr: { 'aria-label': 'Links and related notes' } });
@@ -39,7 +39,8 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
   for (const relation of relationships) {
     const label = `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`;
     const row = body.createEl('tr', { cls: 'zaf-note-relationship-row' });
-    row.createEl('th', { text: origins.size > 1 ? label : NOTE_KIND_LABELS[relation.destination], attr: { scope: 'row' } });
+    const name = origins.size > 1 ? label : NOTE_KIND_LABELS[relation.destination];
+    row.createEl('th', { text: counts ? `${name} (${counts.get(relationshipID(relation)) ?? 0})` : name, attr: { scope: 'row' } });
     for (const choice of CHOICES) {
       const target = row.createEl('td').createEl('label', { cls: 'zaf-note-relationship-choice', attr: { title: choice.description } });
       const input = target.createEl('input', { type: 'checkbox', attr: { 'aria-label': `${label}: ${choice.title}` } });
@@ -52,7 +53,7 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
 }
 
 /** Operation drafts contain only temporary choices; property names remain central settings. */
-export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void): void {
+export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void, counts?: ReadonlyMap<string, number>): void {
   const section = container.createDiv({ cls: 'zaf-note-relationship-controls' });
   const visible = relationships.filter(row => origins.includes(row.origin));
   const header = section.createDiv({ cls: 'zaf-note-relationship-header' });
@@ -64,5 +65,5 @@ export function noteRelationshipControls(container: HTMLElement, relationships: 
   section.createEl('p', { cls: 'setting-item-description', text: 'For this operation only. Each row is independent; related notes do not create further notes.' });
   const matrix = noteRelationshipMatrix(section, visible, (relation, key, value) => {
     relation[key] = value; changed?.();
-  });
+  }, counts);
 }

@@ -24,25 +24,28 @@ import { chooseVaultNoteLocation } from './vault-note-location';
 import { confirmBulkOpen } from './bulk-open';
 import type { NoteRelationship } from '../note-relationships';
 import type { Settings } from '../types';
-import { noteRelationshipControls } from './note-relationship-controls';
+import { noteGenerationSummary } from './note-generation-summary';
+import { resolveVaultPath } from '../paths';
 
-function confirmCreation(app: App, paths: string[], settings: Settings): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
+function confirmCreation(app: App, paths: string[], contexts: CommentContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
     let choice: { always: boolean; relationships: NoteRelationship[] } | undefined;
+    const relationships = structuredClone(settings.noteRelationships);
+    const preview = noteGenerationSummary(app, settings, snapshot, () => contexts.map(context => ({ kind: 'comment', context })), () => ({ createOnly: true }), relationships, ['comment']);
     new class extends Modal {
       override onOpen(): void {
         this.setTitle('Create missing Comment notes');
         this.contentEl.createEl('p', { text: `Create ${paths.length} missing Comment notes. Existing notes will open without regeneration.` });
         let always = false;
-        const relationships = structuredClone(settings.noteRelationships);
-        noteRelationshipControls(this.contentEl, relationships, ['comment']);
+        preview.controls(this.contentEl);
         toggleField(this.contentEl, 'Always create missing Comment notes', false, value => { always = value; });
         const details = this.contentEl.createEl('details'); details.createEl('summary', { text: 'Destinations' });
         paths.forEach(path => details.createEl('p', { text: path }));
+        preview.summary(this.contentEl);
         new ButtonComponent(this.contentEl).setButtonText('Cancel').onClick(() => this.close());
         new ButtonComponent(this.contentEl).setButtonText('Create and open').setCta().onClick(() => { choice = { always, relationships }; this.close(); });
       }
-      override onClose(): void { resolve(choice); }
+      override onClose(): void { preview.dispose(); resolve(choice); }
     }(app).open();
   });
 }
@@ -70,7 +73,7 @@ export class ItemOperations {
       const missing = destinations.filter(note => !vault.exists(note.path));
       let relationships = structuredClone(this.owner.settings.noteRelationships);
       if (missing.length && !this.owner.settings.autoCreateCommentNote) {
-        const choice = await confirmCreation(this.owner.app, missing.map(note => note.path), this.owner.settings); if (!choice) return;
+        const choice = await confirmCreation(this.owner.app, missing.map(note => note.path), missing.map(note => note.context), this.owner.settings, snapshot); if (!choice) return;
         relationships = choice.relationships;
         if (choice.always) { this.owner.settings.autoCreateCommentNote = true; await this.owner.saveSettings(); }
       }
@@ -103,10 +106,13 @@ export class ItemOperations {
       { base: settings.commentsBase, relationships: structuredClone(settings.noteRelationships), updateOnly: false }, {
         saveLabel: 'Generate', cancellable: true,
         render: (container, draft) => {
+          const preview = noteGenerationSummary(this.owner.app, settings, snapshot, () => contexts.map(context => ({ kind: 'comment', context })),
+            () => ({ baseOverride: draft.base, updateOnly: draft.updateOnly }), draft.relationships, ['comment']);
           container.createEl('p', { text: `${contexts.length} child notes selected. Regeneration replaces generated note bodies.` });
-          textField(container, 'Base directory', draft.base, value => { draft.base = value; });
-          toggleField(container, 'Update existing notes only', draft.updateOnly, value => { draft.updateOnly = value; });
-          noteRelationshipControls(container, draft.relationships, ['comment']);
+          textField(container, 'Base directory', draft.base, value => { draft.base = value; preview.refresh(); });
+          toggleField(container, 'Update existing notes only', draft.updateOnly, value => { draft.updateOnly = value; preview.refresh(); });
+          preview.controls(container); preview.summary(container);
+          return preview.dispose;
         },
         save: async (options, signal) => {
           await this.owner.session.run(async () => {
@@ -159,8 +165,12 @@ export class ItemOperations {
     new SettingsEditor(this.owner.app, `Export ${'comment' in contexts[0]! ? 'Child notes' : 'Attachments'}`, { title: 'Zotero export', relationships: structuredClone(settings.noteRelationships) }, {
       saveLabel: 'Export', cancellable: true,
       render: (container, draft) => {
-        textField(container, 'Document title', draft.title, value => { draft.title = value; });
-        if (format === 'markdown') noteRelationshipControls(container, draft.relationships, ['compilation']);
+        const preview = format === 'markdown' ? noteGenerationSummary(this.owner.app, settings, snapshot,
+          () => [{ kind: 'compilation', path: resolveVaultPath(draft.title, settings.compilationsBase, 'md', settings.maxFilenameLength, true), title: draft.title,
+            contexts: contexts.filter((context): context is CommentContext => 'comment' in context), body: '' }],
+          () => ({}), draft.relationships, ['compilation']) : undefined;
+        textField(container, 'Document title', draft.title, value => { draft.title = value; preview?.refresh(); });
+        if (preview) { preview.controls(container); preview.summary(container); return preview.dispose; }
       },
       save: async (options, signal) => {
         const extension = documentExtension(format);

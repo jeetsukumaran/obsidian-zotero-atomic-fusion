@@ -9,7 +9,7 @@ import { CitationNoteExporter } from '../citation-notes';
 import { NoteOperations } from '../note-operations';
 import type { NoteRelationship } from '../note-relationships';
 import { createAssetLoader } from '../assets';
-import { noteRelationshipControls } from './note-relationship-controls';
+import { noteGenerationSummary } from './note-generation-summary';
 import { referenceIdentity } from '../reference-records';
 import { ObsidianStore } from '../obsidian-store';
 import { errorMessage, type ReferenceContext } from '../types';
@@ -96,7 +96,7 @@ export class ReferenceOperations {
           `Open ${notes.length} citation notes in Obsidian tabs. Missing notes may need to be created.`)) return;
         const missing = notes.filter(note => !vault.exists(note.path));
         if (missing.length && !settings.autoCreateCitationNote) {
-          const choice = await this.confirmCreation(missing.map(note => note.path), relationships);
+          const choice = await this.confirmCreation(missing, relationships, settings, this.owner.session.snapshot!);
           if (!choice) return;
           if (choice.always) { this.owner.settings.autoCreateCitationNote = true; await this.owner.saveSettings(); }
         }
@@ -118,17 +118,19 @@ export class ReferenceOperations {
     } catch (error) { this.owner.report('Open citation notes', [errorMessage(error)]); }
   }
 
-  private confirmCreation(paths: string[], relationships: NoteRelationship[]): Promise<{ always: boolean } | undefined> {
+  private confirmCreation(notes: Array<{ path: string; context: ReferenceContext }>, relationships: NoteRelationship[], settings: import('../types').Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean } | undefined> {
     return new Promise(resolve => {
       let result: { always: boolean } | undefined;
-      const modal = new class extends Modal { override onClose(): void { resolve(result); } }(this.owner.app);
+      const preview = noteGenerationSummary(this.owner.app, settings, snapshot, () => notes.map(note => ({ kind: 'citation', context: note.context })), () => ({ createOnly: true }), relationships, ['citation']);
+      const modal = new class extends Modal { override onClose(): void { preview.dispose(); resolve(result); } }(this.owner.app);
       modal.modalEl.addClass('zaf-modal'); modal.titleEl.setText('Citation notes do not exist');
-      modal.contentEl.createEl('p', { text: `Create and open ${paths.length} missing citation notes? Existing notes are opened without regeneration.` });
+      modal.contentEl.createEl('p', { text: `Create and open ${notes.length} missing citation notes? Existing notes are opened without regeneration.` });
       const list = modal.contentEl.createDiv({ cls: 'zaf-review-items' });
-      for (const path of paths) list.createEl('p', { text: path, cls: 'zaf-note-path' });
+      for (const note of notes) list.createEl('p', { text: note.path, cls: 'zaf-note-path' });
       let always = false;
-      noteRelationshipControls(modal.contentEl, relationships, ['citation']);
+      preview.controls(modal.contentEl);
       new Setting(modal.contentEl).setName('Always automatically create missing citation notes').addToggle(toggle => toggle.onChange(value => { always = value; }));
+      preview.summary(modal.contentEl);
       const buttons = modal.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
       new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => modal.close());
       new ButtonComponent(buttons).setButtonText('Create and open').setCta().onClick(() => { result = { always }; modal.close(); });
@@ -139,15 +141,19 @@ export class ReferenceOperations {
   generate(input: ReferenceContext[], scope: string): void {
     const contexts = [...new Map(structuredClone(input).map(context => [referenceIdentity(context), context])).values()], settings = structuredClone(this.owner.settings), app = this.owner.app;
     const controller = new AbortController(); let running = false;
-    const modal = new class extends Modal { override onClose(): void { if (running) controller.abort(); } }(app);
+    let disposePreview = (): void => {};
+    const modal = new class extends Modal { override onClose(): void { disposePreview(); if (running) controller.abort(); } }(app);
     modal.modalEl.addClass('zaf-modal'); modal.titleEl.setText(GENERATE_CITATION_NOTES_LABEL);
     modal.contentEl.createEl('p', { text: `${contexts.length} ${contexts.length === 1 ? 'reference' : 'references'} · ${scope}` });
     let baseOverride = settings.citationNotesBase, preserveUnmanagedFields = settings.citationNotePreserveUnmanagedFields;
     modal.contentEl.createEl('p', { text: 'Generate one note per reference. Existing notes have their bodies and generated properties replaced.' });
-    new Setting(modal.contentEl).setName('Base directory').addText(input => { input.setValue(baseOverride).onChange(value => { baseOverride = value; }); input.inputEl.setAttribute('aria-label', 'Base directory'); });
+    let refreshPreview = (): void => {};
+    new Setting(modal.contentEl).setName('Base directory').addText(input => { input.setValue(baseOverride).onChange(value => { baseOverride = value; refreshPreview(); }); input.inputEl.setAttribute('aria-label', 'Base directory'); });
     new Setting(modal.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(preserveUnmanagedFields).onChange(value => { preserveUnmanagedFields = value; }));
     const relationships = structuredClone(settings.noteRelationships);
-    noteRelationshipControls(modal.contentEl, relationships, ['citation']);
+    const preview = noteGenerationSummary(app, settings, this.owner.session.snapshot!, () => contexts.map(context => ({ kind: 'citation', context })), () => ({ baseOverride }), relationships, ['citation']);
+    refreshPreview = preview.refresh; disposePreview = preview.dispose;
+    preview.controls(modal.contentEl); preview.summary(modal.contentEl);
     const status = modal.contentEl.createDiv({ cls: 'zaf-operation-status', attr: { role: 'status' } });
     const buttons = modal.contentEl.createDiv({ cls: 'zaf-dialog-actions' });
     new ButtonComponent(buttons).setButtonText('Cancel').onClick(() => modal.close());

@@ -191,7 +191,7 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 
-To carry classifications into the vault, open the **Metadata** settings group. It contains **Descriptor notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
+To carry classifications into the vault, open the **Notes** settings group. It contains **Descriptor tag notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
 
 ## Default note locations
 
@@ -265,7 +265,7 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 ## Descriptor and Collection notes
 
 Each Zotero descriptor tag and collection can have a corresponding Obsidian note.
-**Metadata → Descriptor tag notes** and **Metadata → Collection notes** begin with
+**Notes → Descriptor tag notes** and **Notes → Collection notes** begin with
 **Filters**, followed by **Destination → Content → Properties** and related
 note settings. Configure the base directory, filename, title, body, and
 properties independently. Liquid fields can use inline text or Markdown template files in the
@@ -370,7 +370,14 @@ Settings and creation dialogs show the same table, with every row visible.
 Use **All** or **None** to select or clear every checkbox in the displayed rows,
 then adjust individual choices as needed. Settings choices are saved for that
 note type; existing saved choices remain in effect.
-Their choices apply only to that operation and do not change the saved defaults.
+Dialog choices apply only to that operation and do not change the saved defaults.
+In generation dialogs, each row shows the number of distinct related records
+available, regardless of the selected checkboxes or whether their notes already
+exist. The summary shows the notes whose bodies will be generated with the
+current choices. It includes selected notes being regenerated and missing related
+notes being created, but excludes existing related notes that receive only
+property or link updates. Counts are a preview; changes to the vault or errors
+during generation can change the result.
 Turning off destination creation can leave a
 forward link unresolved. A backlink does not create its destination by itself.
 Existing dependent notes retain their bodies; their configured properties and
@@ -381,7 +388,7 @@ preserving manual links.
 
 ### Relationship link property names
 
-Open **Metadata → Relationship link property names** to configure link property
+Open **Notes → Relationship link property names** to configure link property
 names and display text for all note creation actions.
 
 Property names and forward/backlink display titles accept Liquid. Display titles

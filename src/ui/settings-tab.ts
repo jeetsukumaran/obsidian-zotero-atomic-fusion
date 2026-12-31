@@ -36,22 +36,21 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
           setting.addButton(button => button.setButtonText('Template variables').onClick(() => { void this.owner.openTemplateFields(); }));
         } },
       ] },
+      { type: 'group', heading: 'Notes', items: [
+        citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
+        metadataNotesPage(ctx, 'descriptor'), metadataNotesPage(ctx, 'collection'),
+        compilationsPage(ctx), noteRelationshipsPage(ctx),
+      ] },
+      { type: 'group', heading: 'Workbenches', items:
+        (['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags'] as const).map(kind => workbenchPage(ctx, kind)),
+      },
       { type: 'group', heading: 'Policies', items: [
         globalFiltersPage(ctx),
         { name: 'Error handling', desc: 'Applies to property names, values, metadata mappings, and collisions during note generation. Stop ends the current operation; notes already written are kept.', render: setting => {
           setting.addDropdown(input => input.addOptions(PROPERTY_ERROR_POLICIES).setValue(this.owner.settings.propertyErrorPolicy)
             .onChange(value => { void this.setControlValue('propertyErrorPolicy', value); }));
         } },
-      ] },
-      { type: 'group', heading: 'Workbenches', items:
-        (['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags'] as const).map(kind => workbenchPage(ctx, kind)),
-      },
-      { type: 'group', heading: 'Notes', items: [
-        citationNotesPage(ctx), commentNotesPage(ctx), annotationNotesPage(ctx),
-        compilationsPage(ctx), assetsPage(ctx),
-      ] },
-      { type: 'group', heading: 'Metadata', items: [
-        metadataNotesPage(ctx, 'descriptor'), metadataNotesPage(ctx, 'collection'), noteRelationshipsPage(ctx),
+        assetsPage(ctx),
       ] },
     ];
   }

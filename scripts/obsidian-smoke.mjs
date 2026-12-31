@@ -41,6 +41,9 @@ if (process.env.OBSIDIAN_CITATION_PATHS_ONLY === '1') {
   records.find(record => record.key === 'ANNOT001').data.annotationText = `${'a'.repeat(119)}\\lambda = 1`;
 }
 records.push({ ...structuredClone(records[0]), key: 'NOANNOT1', data: { itemType: 'book', title: 'Lewis without annotations', creators: [{ name: 'Lewis', creatorType: 'author' }], tags: [], collections: [] } });
+if (process.env.OBSIDIAN_RELATIONSHIPS_ONLY === '1') {
+  records.push({ key: 'COMMENT1', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Research note</p>', tags: [] } });
+}
 if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAGS_ONLY === '1') {
   for (const record of records.slice(0, 4)) record.data.tags = [{ tag: 'Topic/A' }, { tag: 'topic/a', type: 1 }];
   const library = records[0].library;

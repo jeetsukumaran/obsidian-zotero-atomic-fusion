@@ -133,6 +133,17 @@ export class NoteOperations {
 
   metadataNodesFor(kind: MetadataNode['kind']): readonly MetadataNode[] { return this.metadataByKind[kind]; }
 
+  /** Count distinct related records for each row, independently of its choices. */
+  relationshipCounts(roots: readonly NoteRoot[], rows: readonly NoteRelationship[]): Map<string, number> {
+    return new Map(rows.map(row => {
+      const ids = new Set<string>();
+      for (const root of roots) if (root.kind === row.origin) {
+        for (const candidate of this.candidates(root, row.destination)) ids.add(this.rootID(candidate.request));
+      }
+      return [relationshipID(row), ids.size];
+    }));
+  }
+
   /** Inspect the same destination fields when a root cannot produce a complete plan. */
   inspectMetadataDestination(node: MetadataNode, signal?: AbortSignal) { return this.metadata.inspectDestination(node, signal); }
 
