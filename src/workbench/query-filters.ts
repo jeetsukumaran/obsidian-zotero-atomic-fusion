@@ -2,6 +2,7 @@ import { scopePredicate } from './scope';
 import { canonical, compileQuery, describeEvidence, parseQuery, validateQuery, type FieldSchema, type QueryNode, type QueryRecord } from '../../packages/query-filters/src';
 import { needsQueryValue, type QueryResult, type QueryRule, type WorkbenchQuery } from './query';
 import type { QueryGraph } from './query-data';
+import { rowQueryFieldNames, workbenchQueryFields } from './query-fields';
 import type { WorkbenchRow } from './model';
 import type { SearchReference } from './reference-search';
 import { parseSearch } from './text-search';
@@ -46,23 +47,23 @@ function prepareGraph(rows: WorkbenchRow[], graph: QueryGraph, extraFields: read
   if (!datasets) { datasets = new WeakMap(); prepared.set(graph, datasets); }
   const cached = datasets.get(rows); if (cached) return cached;
   const byID = new Map(graph.nodes.map(node => [String(node.id), node]));
-  const fields = new Set([...graph.fields, ...extraFields].map(canonical)), lazy: PreparedGraph['lazy'] = [];
+  const rowFields = new Set<string>(), lazy: PreparedGraph['lazy'] = [];
   for (const row of rows) {
+    const names = Object.keys(row.fields);
+    for (const name of names) rowFields.add(name);
     const original = byID.get(row.queryRecordID ?? row.id); if (!original) continue;
     const node = { ...original, fields: { ...original.fields } };
     byID.set(String(node.id), node);
-    for (const field of Object.keys(row.fields)) {
-      const name = canonical(field), names = [name];
-      if (name.startsWith('search.')) names.push(`computed.${name.slice(7)}`);
-      if (name.startsWith('column.')) names.push(`computed.${name}`);
-      for (const name of names) fields.add(name);
+    for (const field of names) {
+      const names = rowQueryFieldNames(field);
       const descriptor = Object.getOwnPropertyDescriptor(row.fields, field)!;
       if (descriptor.get) lazy.push({ node, row, field, names });
       else for (const name of names) node.fields[name] = [row.fields[field]!];
     }
   }
+  const fields = workbenchQueryFields(graph.fields, rowFields, extraFields);
   const value: PreparedGraph = { nodes: graph.nodes.map(node => byID.get(String(node.id))!), byID, lazy,
-    schema: { fields: [...fields], dates: [...fields].filter(field => /(?:^|\.)(?:dateadded|datemodified|accessdate)$/.test(field)) },
+    schema: { fields, dates: fields.filter(field => /(?:^|\.)(?:dateadded|datemodified|accessdate)$/.test(field)) },
     annotated: new Set(graph.nodes.filter(node => node.kind === 'annotation').flatMap(node => node.relations.reference ?? []).map(String)) };
   datasets.set(rows, value); return value;
 }

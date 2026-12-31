@@ -1,7 +1,7 @@
 import { workbenchActionControls, workbenchSearchControls, workbenchToolbars } from './workbench-controls';
 import { contextID } from '../workbench/items';
 import { isItemContext, itemActionsMenu } from './item-workbench';
-import { canonical } from '../../packages/query-filters/src';
+import { workbenchQueryFields } from '../workbench/query-fields';
 import { snapshotSearch } from '../workbench/snapshot-search';
 import { workbenchIndexes } from '../workbench/indexes';
 import { migrateCitationName } from '../defaults';
@@ -211,11 +211,10 @@ export class WorkbenchView extends ItemView {
         grouping.selectEl.setAttribute('aria-label', `Group ${WORKBENCH_DEFINITIONS[this.kind].title.toLowerCase()}`);
         const groups = new ButtonComponent(container).setButtonText('Groups…').onClick(event => this.showGroups(event)); groups.buttonEl.hidden = !this.group;
       },
-      help: controls => {
+      help: () => {
         const dialog = this.openSearchDialog('Search help');
         renderSearchHelp(dialog.contentEl, {
           kind: this.kind, syntax: this.searchSyntax, target: this.searchTarget, engine: this.searchEngine, fields: this.queryFields,
-          apply: (text, syntax) => { if (syntax) controls.setSyntax(syntax); controls.setText(text); this.schedule(); dialog.close(); controls.focus(); },
         });
       },
     });
@@ -542,9 +541,10 @@ export class WorkbenchView extends ItemView {
         recordPreview(this.preview, context, this.owner, snapshot, row,
           (element, name, value, embeddedImages) => this.renderField(element, name, value, 'annotation' in context ? 'annotations' : 'comment' in context ? 'comments' : 'attachments', embeddedImages), images);
       }) : undefined;
-    this.queryFields = [...new Set([...search.fields, ...this.fieldNames, ...this.fieldNames.filter(field => field.startsWith('search.')).map(field => `computed.${field.slice(7)}`)].map(canonical))].sort();
+    const extraQueryFields = workbenchConfiguration(snapshot.settings, this.kind).fields.map(field => `computed.${field.name}`);
+    this.queryFields = workbenchQueryFields(search.fields, this.fieldNames, extraQueryFields);
     this.search = new WorkbenchSearch(projectedRows, snapshot.references, (text, mode, library) => this.owner.searchReferences(snapshot, text, mode, library), { engine: search.engine, annotated: search.annotated, content: search.content,
-      fields: workbenchConfiguration(snapshot.settings, this.kind).fields.map(field => `computed.${field.name}`) });
+      fields: extraQueryFields });
     if (preserveView) {
       this.collectionPane.scrollTop = collectionScroll;
       await this.runQuery(true);

@@ -132,6 +132,8 @@ records inside these tabs and are not reported as a cause of empty tabs.
 The References sidebar **Inclusions** filters require every checked child type: attachments, child notes, and annotations. Standalone items do not count as their own children.
 Libraries, Collections, and the descriptor tag Sources and Scope sections start collapsed; their disclosure states are saved with the workbench.
 
+The search help button lists query syntax and the fields available in the current workbench. In Query filters, `[annotation]` and `-[annotation]` select items with and without annotations; `[comment]`, `[attachment]`, and `[zoteroDescriptorTag]` test for child notes, attachments, and directly assigned descriptor tags. These tests apply to the current item: use `reference:([attachment])` to test a child item's Reference. A standalone attachment or note matches its own attachment or comment relation. In the descriptor tags workbench, use counts such as `annotations:>0` or `annotations:0` instead.
+
 Clipboard actions copy either the rendered annotation or comment body, or the complete generated note including properties.
 
 Sidebar descriptor tag conditions test each enabled **Scope** type

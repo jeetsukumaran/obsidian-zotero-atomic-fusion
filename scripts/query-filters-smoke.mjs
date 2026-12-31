@@ -29,12 +29,14 @@ export async function verifyQueryFilters({ page, pluginID, artifacts, checks }) 
   await expect(view.locator('.zaf-search-help, .zaf-query-builder')).toHaveCount(0);
   await view.getByRole('button', { name: 'Search help', exact: true }).click();
   let help = page.locator('.zaf-search-guide:visible');
-  await expect(help).toContainText('Start with a word to find it in a highlight, comment, or descriptor tag');
-  await expect(help).toContainText('Find annotations from a particular author');
+  await expect(help).toContainText('Presence and absence');
+  await expect(help).toContainText('reference:(author:Darwin year:>=2020)');
+  await expect(help.getByRole('button')).toHaveCount(0);
   await page.screenshot({ path: join(artifacts, 'search-help-annotations.png') });
-  await help.locator('.zaf-search-example').filter({ hasText: 'reference:(author:Darwin)' }).getByRole('button').click();
-  await expect(view.getByLabel('Search Zotero', { exact: true })).toHaveValue('reference:(author:Darwin)');
+  await page.keyboard.press('Escape');
   await expect(help).toHaveCount(0);
+  await query('reference:([annotation])', 2);
+  await query('reference:(-[annotation])', 0);
   await query('annotation:(text:Diversity comment:dispersal)', 1);
   await expect(view.locator('.tabulator-row')).toContainText('Query filters');
   await query('reference:(annotation:dispersal)', 1);
@@ -61,11 +63,16 @@ export async function verifyQueryFilters({ page, pluginID, artifacts, checks }) 
   await checkSearchLayout();
   await view.getByRole('button', { name: 'Search help', exact: true }).click();
   help = page.locator('.zaf-search-guide:visible');
-  await expect(help).toContainText('Find an author');
-  await help.getByText('Find a searchable field', { exact: true }).click();
-  await help.getByLabel('Find a searchable field', { exact: true }).fill('citationkey');
-  await help.getByRole('button', { name: 'citationkey', exact: true }).click();
-  await expect(view.getByLabel('Search Zotero', { exact: true })).toHaveValue('citationkey:');
+  await expect(help).toContainText('Searchable fields');
+  await expect(help).toContainText('-[annotation]');
+  await help.getByLabel('Filter searchable fields', { exact: true }).fill('citationkey');
+  await expect(help.locator('.zaf-search-field-list tbody')).toContainText('citationkey');
+  await expect(help.locator('.zaf-search-field-list tbody tr')).toHaveCount(2);
+  await page.screenshot({ path: join(artifacts, 'search-help-fields.png') });
+  await page.keyboard.press('Escape');
+  await query('[annotation]', 1);
+  await query('-[annotation]', 3);
+  await query('[attachment]', 2);
   await query('title:cafe', 1);
   await searchSettings(view, async dialog => {
     await expect(dialog.getByLabel('Search target', { exact: true })).toHaveCount(0);
@@ -113,13 +120,34 @@ export async function verifyQueryFilters({ page, pluginID, artifacts, checks }) 
   await expect(popout.locator('.zaf-workbench-status')).toContainText('4 filtered');
   await searchSettings(popout, dialog => dialog.getByLabel('Include similar spellings').check());
   await popout.getByRole('button', { name: 'Search help', exact: true }).click();
-  await expect(popout.locator('.zaf-search-guide:visible')).toContainText('Find an author');
+  await expect(popout.locator('.zaf-search-guide:visible')).toContainText('Searchable fields');
   await popout.keyboard.press('Escape');
   await page.evaluate(() => {
     for (const leaf of window.app.workspace.getLeavesOfType('zotero-atomic-fusion-reference-workbench')) if (leaf.view.containerEl.ownerDocument !== document) leaf.detach();
   });
   if (!popout.isClosed()) await popout.close();
-  checks.push('Search help explains both modes with working examples and field selection; separate settings preserve spelling and rules across tab restoration; narrow layouts keep controls accessible.');
+  await open('open-zotero-descriptor-tags-workbench');
+  view = page.locator('.zaf-workbench:visible').last();
+  await view.getByRole('button', { name: 'Search help', exact: true }).click();
+  help = page.locator('.zaf-search-guide:visible');
+  await expect(help).toContainText('annotations:>0');
+  await expect(help).toContainText('childNotes:>0');
+  await expect(help.getByRole('button')).toHaveCount(0);
+  await help.getByLabel('Filter searchable fields').fill('annotations');
+  await expect(help.locator('.zaf-search-field-list tbody tr')).toHaveCount(1);
+  await page.screenshot({ path: join(artifacts, 'search-help-descriptor-tags.png') });
+  await page.keyboard.press('Escape');
+  for (const kind of ['comments', 'attachments']) {
+    await open(`open-${kind}-workbench`);
+    view = page.locator('.zaf-workbench:visible').last();
+    await view.getByRole('button', { name: 'Search help', exact: true }).click();
+    help = page.locator('.zaf-search-guide:visible');
+    await expect(help).toContainText('reference:([attachment])');
+    await expect(help.getByRole('button')).toHaveCount(0);
+    await page.screenshot({ path: join(artifacts, `search-help-${kind}.png`) });
+    await page.keyboard.press('Escape');
+  }
+  checks.push('Search help explains both modes, presence tests, and searchable fields without changing the query; separate settings preserve spelling and rules across tab restoration.');
   checks.push('Search settings and help open in a detached Obsidian window and close with their owning view.');
   checks.push('Reference queries include standalone PDFs and notes, preserve grouped annotation semantics, complete fields, and serialize per-tab search state.');
 }

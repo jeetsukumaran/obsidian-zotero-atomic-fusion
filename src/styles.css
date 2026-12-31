@@ -359,14 +359,12 @@
 .zaf-search-dialog .setting-item-info { flex: 1 1 260px; min-width: 180px; }
 .zaf-search-dialog .setting-item-control { max-width: 100%; }
 .zaf-search-dialog select { max-width: 100%; }
-.zaf-search-example { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--background-modifier-border); }
-.zaf-search-example > div { flex: 1; min-width: 0; }
-.zaf-search-example code { display: block; margin-top: 4px; overflow-wrap: anywhere; font-size: var(--font-ui-small); }
-.zaf-search-guide details { margin-top: 16px; }
-.zaf-search-guide summary { cursor: pointer; font-weight: var(--font-semibold); }
+.zaf-search-guide h3 { margin-top: 1.5em; }
+.zaf-search-reference { width: 100%; border-collapse: collapse; }
+.zaf-search-reference :is(th, td) { padding: 4px 12px 4px 0; text-align: left; vertical-align: top; }
+.zaf-search-reference code { overflow-wrap: anywhere; }
 .zaf-search-shortcuts { color: var(--text-muted); font-size: var(--font-ui-small); }
-.zaf-search-field-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow: auto; margin-top: 12px; }
-.zaf-search-field-list button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.zaf-search-field-list { margin-top: 12px; }
 .zaf-search-completions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .zaf-match-reason { padding: 8px; background: var(--background-secondary); overflow-wrap: anywhere; }
 .zaf-workbench .zaf-match-similar { border-left: 3px solid var(--text-warning); }

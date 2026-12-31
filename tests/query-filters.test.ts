@@ -5,7 +5,8 @@ import { Templates } from '../src/templates';
 import { libraryKey, type ZoteroRecord } from '../src/types';
 import { projectAnnotationCatalog, projectReferenceCatalog } from '../src/workbench/model';
 import { projectReferences } from '../src/workbench/reference-search';
-import { projectQueryGraph } from '../src/workbench/query-data';
+import { projectQueryGraph, queryGraphFields } from '../src/workbench/query-data';
+import { workbenchQueryFields } from '../src/workbench/query-fields';
 import { searchQueryFilters } from '../src/workbench/query-filters';
 import { applyQueryContent, loadQueryContent } from '../src/workbench/query-content';
 import { ZoteroClient } from '../src/zotero';
@@ -50,6 +51,32 @@ it('queries Zotero descriptor tags using the current field name', async () => {
   expect(graph.fields).toContain('zoterodescriptortag');
   expect(graph.fields).not.toContain('tag');
   expect(() => search('tag:islands')).toThrow('Unknown or unavailable field');
+});
+it('tests the presence and absence of related items and directly assigned descriptor tags', async () => {
+  const { catalog, rows, references } = await sample();
+  const library = catalog.items[0]!.library;
+  catalog.items.push({ key: 'CHILD001', version: 1, library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Research note</p>' } });
+  const graph = projectQueryGraph(catalog, text => text.replace(/<[^>]+>/g, ''));
+  const run = (text: string) => searchQueryFilters(rows, references, graph, { syntax: 'filters', text, rules: [], join: 'all' }).matches;
+  for (const field of ['annotation', 'comment', 'attachment', 'zoteroDescriptorTag']) {
+    expect(run(`[${field}]`)).toContain('user-12345:PARENT01');
+    expect(run(`-[${field}]`)).not.toContain('user-12345:PARENT01');
+  }
+  expect(run('[note]')).toContain('user-12345:PARENT01');
+  expect(run('[attachment] -[annotation]')).toContain('user-12345:SOLOPDF1');
+  expect(run('[comment]')).toContain('user-12345:SOLONOTE');
+  expect(run('-[annotation]')).toContain('user-12345:SOLONOTE');
+});
+it('uses the same available fields for help and query validation', async () => {
+  const { catalog, graph, rows, references } = await sample();
+  expect([...graph.fields].sort()).toEqual(queryGraphFields(catalog).sort());
+  rows[0]!.fields['column.Test'] = 'example';
+  const fields = workbenchQueryFields(queryGraphFields(catalog), rows.flatMap(row => Object.keys(row.fields)), ['computed.empty']);
+  expect(fields).toContain('computed.column.test');
+  expect(fields).toContain('computed.empty');
+  const run = (text: string) => searchQueryFilters(rows, references, graph, { syntax: 'filters', text, rules: [], join: 'all' }, ['computed.empty']).matches;
+  expect(run('computed.column.test:example')).toContain(rows[0]!.id);
+  expect(() => run('computed.empty:anything')).not.toThrow();
 });
 it('annotation queries bind to the displayed annotation, including nested parent queries', async () => {
   const { search, annotations } = await sample();

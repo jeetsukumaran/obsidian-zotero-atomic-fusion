@@ -10,7 +10,7 @@ const roles = ['author', 'editor', 'translator', 'contributor', 'bookAuthor', 's
 
 /** Field help must not allocate a search graph when opening a workbench. */
 export function queryGraphFields(catalog: Pick<Catalog, 'items' | 'queryFields' | 'queryFieldsByType' | 'queryFieldMappings'>): string[] {
-  const fields = new Set([...fieldNames(catalog.queryFields ?? [], roles).filter(name => !['tag', 'tags'].includes(canonical(name))), 'zoterodescriptortag']);
+  const fields = new Set([...fieldNames(catalog.queryFields ?? [], roles).map(canonical).filter(name => !['tag', 'tags'].includes(name)), 'zoterodescriptortag']);
   for (const names of Object.values(catalog.queryFieldsByType ?? {})) for (const name of names) fields.add(canonical(name));
   for (const mappings of Object.values(catalog.queryFieldMappings ?? {})) for (const name of Object.values(mappings)) fields.add(canonical(name));
   for (const item of catalog.items) {
@@ -27,7 +27,7 @@ export function projectQueryGraph(catalog: Pick<Catalog, 'items' | 'collections'
   const owners = referenceOwners(catalog.items);
   const nodes: QueryRecord[] = [];
   const byID = new Map<string, QueryRecord>();
-  const available = new Set<string>([...fieldNames(catalog.queryFields ?? [], roles).filter(name => !['tag', 'tags'].includes(canonical(name))), 'zoterodescriptortag']);
+  const available = new Set(queryGraphFields(catalog));
   const add = (node: QueryRecord, name: string, value: unknown): void => {
     const field = canonical(name); available.add(field); node.fields[field] = [scalarText(value ?? '')];
     if (dateFields.has(field) && !['dateadded', 'datemodified', 'accessdate'].includes(field)) node.dates![field] = [/^(\d{4}-\d{2}-\d{2})(?: |$)/.exec(scalarText(value ?? ''))?.[1] ?? scalarText(value ?? '')];

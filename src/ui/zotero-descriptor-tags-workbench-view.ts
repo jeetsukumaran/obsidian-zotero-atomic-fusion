@@ -180,11 +180,10 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
           button.buttonEl.setAttribute('aria-label', `${operation} descriptor tags`);
         }
       },
-      help: controls => {
+      help: () => {
         this.searchDialog?.close();
         const dialog = this.searchDialog = new Modal(this.app); dialog.setTitle('Search help'); dialog.modalEl.addClass('zaf-search-dialog');
         renderSearchHelp(dialog.contentEl, { kind: 'zoteroDescriptorTags', syntax: this.searchSyntax, target: 'items', engine: 'snapshot', fields: ZOTERO_DESCRIPTOR_TAG_SEARCH_FIELDS,
-          apply: (text, syntax) => { if (syntax) controls.setSyntax(syntax); controls.setText(text); this.schedule(); dialog.close(); controls.focus(); },
         }); dialog.open();
       },
     });

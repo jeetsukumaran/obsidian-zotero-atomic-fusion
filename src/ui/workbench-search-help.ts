@@ -1,4 +1,5 @@
-import { ButtonComponent, TextComponent } from 'obsidian';
+import { TextComponent } from 'obsidian';
+import { aliases, canonical } from '../../packages/query-filters/src';
 import type { WorkbenchViewKind } from '../workbench/configuration';
 import type { SearchEngine, SearchSyntax, SearchTarget } from '../workbench/reference-search';
 
@@ -8,75 +9,110 @@ interface SearchHelpOptions {
   target: SearchTarget;
   engine: SearchEngine;
   fields: string[];
-  apply: (query: string, syntax?: SearchSyntax) => void;
 }
 
-/** Explain searches in terms of the rows in the current workbench. */
-export function renderSearchHelp(container: HTMLElement, options: SearchHelpOptions): void {
-  const annotations = options.kind === 'annotations';
-  const zoteroDescriptorTags = options.kind === 'zoteroDescriptorTags';
-  const comments = options.kind === 'comments', attachments = options.kind === 'attachments';
-  const child = annotations || comments || attachments;
-  container.addClass('zaf-search-guide');
-  container.createEl('p', { text: options.syntax === 'filters'
-    ? zoteroDescriptorTags ? 'Search descriptor tag names and metadata, or use fields such as references:>=3 and childNotes:>0. Counts use the current scope and virtual unions.'
-      : annotations ? 'Start with a word to find it in a highlight, comment, or descriptor tag. Add a field name to search something specific.'
-      : 'Start with a word to search item details and notes. Add a field name to search something specific.'
-    : 'Enter words to find them together in your chosen search scope. Put a phrase in double quotes to keep its words together.' });
-  if (options.syntax === 'text') container.createEl('p', { text: zoteroDescriptorTags ? 'Search the displayed descriptor tag name, original names, library, color, group, and counts. All words must match the same descriptor tag row.' : options.target === 'custom'
-    ? 'This search uses your custom search fields and enabled display columns.'
-    : options.target === 'items' ? `This search looks in the current ${comments ? 'child note' : 'attachment'}. All words must match the same item.`
-    : options.target === 'annotations' ? 'This search looks in highlights and comments. All words must match the same annotation.'
-    : `This search includes reference details${options.target === 'both' ? comments ? ' and child-note text' : attachments ? ' and attachment details' : ' and annotation text' : ''}. ${options.engine === 'zotero' ? 'Zotero must be open. Full-text searches use its attachment index.' : 'It uses the library data already loaded into this workbench.'}${child ? ' A matching reference includes its rows in this view.' : ''}` });
-  const example = (parent: HTMLElement, description: string, query: string, syntax?: SearchSyntax): void => {
-    const row = parent.createDiv({ cls: 'zaf-search-example' });
-    const text = row.createDiv(); text.createSpan({ text: description }); text.createEl('code', { text: query });
-    new ButtonComponent(row).setButtonText('Try').setTooltip(`Search for ${query}`).onClick(() => options.apply(query, syntax));
-  };
-  if (options.syntax === 'text') {
-    example(container, 'Find both words, anywhere in the chosen scope', 'island ecology');
-    example(container, 'Find these words together as a phrase', '"natural selection"');
-    container.createEl('p', { text: 'Choose Query filters before the search box to search specific fields or combine conditions.' });
-  } else {
-    example(container, zoteroDescriptorTags ? 'Find a word in descriptor tag names or metadata' : annotations ? 'Find a word in a highlight, comment, or descriptor tag' : 'Find a word in item details, notes, or descriptor tags', 'ecology');
-    example(container, 'Find descriptor tags containing a phrase', '"Concept >"');
-    if (zoteroDescriptorTags) {
-      example(container, 'Find descriptor tags assigned to at least three References', 'references:>=3');
-      example(container, 'Find descriptor tags used on Child notes and Attachments', 'childNotes:>0 attachments:>0');
-      example(container, 'Find an original descriptor tag within a virtual union', 'names:"Topic/A"');
-      example(container, 'Find colored descriptor tags in a library', '[color] library:"My library"');
-    } else {
-    example(container, annotations ? 'Find annotations from a particular author' : child ? 'Find rows belonging to a particular author' : 'Find an author', child ? 'reference:(author:Darwin)' : 'author:Darwin');
-    example(container, annotations ? 'Find annotations on recent papers about ecology' : child ? 'Find rows from recent papers about ecology' : 'Find recent papers with ecology in the title', child ? 'reference:(title:ecology year:>=2020)' : 'title:ecology year:>=2020');
-    if (comments) example(container, 'Find a child note with a particular descriptor tag', 'comment:(text:selection zoteroDescriptorTag:definition)');
-    else if (attachments) example(container, 'Find PDF attachments', 'attachment:(contentType:application/pdf)');
-    else example(container, annotations ? 'Find a highlight with a particular comment' : 'Find items with a highlight and comment in the same annotation', 'annotation:(text:selection comment:definition)');
-    if (comments || attachments) container.createEl('p', { text: `Queries on ${comments ? 'comment or note' : 'attachment'} fields stay bound to the displayed item, including inside reference:(...). Sibling items cannot satisfy those conditions.` });
-    }
-    const combine = container.createEl('details'); combine.createEl('summary', { text: 'Combine conditions' });
-    example(combine, 'Find either word', 'ecology OR evolution');
-    example(combine, 'Find ecology but exclude marine', 'ecology -marine');
-    example(combine, 'Find an exact phrase', '"natural selection"');
-    example(combine, zoteroDescriptorTags ? 'Require a color' : 'Require a descriptor tag', zoteroDescriptorTags ? '[color]' : '[zoteroDescriptorTag]');
-    combine.createEl('p', { text: 'Spaces mean both conditions must match. Parentheses keep conditions together. Capitalization and accents are ignored by default: cafe also finds Café.' });
-    const fields = container.createEl('details'); fields.createEl('summary', { text: 'Find a searchable field' });
-    fields.createEl('p', { text: 'Choose a name to put it in the search box, then enter the value to find. Names beginning with computed. are your custom search fields or display columns.' });
-    const search = new TextComponent(fields).setPlaceholder('Find a field…'); search.inputEl.setAttribute('aria-label', 'Find a searchable field');
-    const list = fields.createDiv({ cls: 'zaf-search-field-list' });
-    const render = (value = ''): void => {
-      list.empty();
-      const matches = options.fields.filter(field => field.toLowerCase().includes(value.toLowerCase()));
-      for (const field of matches) new ButtonComponent(list).setButtonText(field).onClick(() => options.apply(`${field}:`));
-      if (!matches.length) list.createEl('p', { text: 'No matching fields. Refresh the workbench if the library has changed.' });
-    };
-    search.onChange(render); render();
-    const advanced = container.createEl('details'); advanced.createEl('summary', { text: 'More query options' });
-    example(advanced, 'Match the original capitalization', 'match-case:DNA');
-    example(advanced, 'Match a regular expression', zoteroDescriptorTags ? 'name:/ecolog/i' : annotations || comments ? 'text:/ecolog/i' : 'title:/ecolog/i');
-    if (!zoteroDescriptorTags) {
-    example(advanced, 'Search cached attachment text', 'content:"natural selection"');
-    advanced.createEl('p', { text: 'Attachment text must already be available in Zotero. Missing text is reported; searching does not download or index files.' });
-    }
+const fieldDescriptions: Record<string, string> = {
+  title: 'Item title', author: 'Author name', creator: 'Creator name', year: 'Publication year', date: 'Item date',
+  citationkey: 'Citation key', key: 'Zotero item key', itemtype: 'Zotero item type', doi: 'Digital object identifier',
+  abstractnote: 'Abstract', publicationtitle: 'Publication title', journal: 'Journal title', library: 'Library name',
+  collection: 'Collection name or related collection', collectionpath: 'Collection path',
+  zoterodescriptortag: 'Directly assigned Zotero descriptor tag', annotation: 'Related annotation',
+  attachment: 'Related attachment', comment: 'Related child note; annotation comment text on an annotation',
+  note: 'Related child note or attachment-stored note text', reference: 'Related Reference', parent: 'Parent item',
+  related: 'Related Zotero item', text: 'Annotation or child-note text', color: 'Annotation color', page: 'Annotation page',
+  content: 'Indexed attachment text', contenttype: 'Attachment content type', filename: 'Attachment file name',
+  dateadded: 'Date added', datemodified: 'Date modified', accessdate: 'Date accessed',
+};
+const descriptorDescriptions: Record<string, string> = {
+  name: 'Displayed descriptor tag name', names: 'Original descriptor tag names', color: 'Assigned color',
+  library: 'Library name', group: 'Group name', references: 'Number of References', childnotes: 'Number of child notes',
+  attachments: 'Number of attachments', annotations: 'Number of annotations',
+};
+
+type Example = readonly [query: string, meaning: string];
+function examples(container: HTMLElement, title: string, entries: readonly Example[]): void {
+  container.createEl('h3', { text: title });
+  const table = container.createEl('table', { cls: 'zaf-search-reference' });
+  const body = table.createEl('tbody');
+  for (const [query, meaning] of entries) {
+    const row = body.createEl('tr');
+    row.createEl('td').createEl('code', { text: query });
+    row.createEl('td', { text: meaning });
   }
-  container.createEl('p', { cls: 'zaf-search-shortcuts', text: 'Search updates as you type. Enter applies immediately; Escape clears. In Query filters, Tab completes a field name.' + (zoteroDescriptorTags ? '' : ' Search settings contains spelling options and additional filter rules.') });
+}
+
+/** Show the syntax and fields for the current workbench and search mode. */
+export function renderSearchHelp(container: HTMLElement, options: SearchHelpOptions): void {
+  const descriptor = options.kind === 'zoteroDescriptorTags';
+  const child = ['annotations', 'comments', 'attachments'].includes(options.kind);
+  const known = new Set(options.fields.map(canonical));
+  container.addClass('zaf-search-guide');
+  if (options.syntax === 'text') {
+    container.createEl('p', { text: descriptor ? 'Search the displayed descriptor tag name, original names, library, color, group, and counts. All words must match the same descriptor tag row.' : options.target === 'custom'
+      ? 'Search uses custom search fields and enabled display columns.'
+      : options.target === 'items' ? 'All words must match the same displayed item.'
+      : options.target === 'annotations' ? 'All words must match the same annotation.'
+      : `Search includes Reference details${options.target === 'both' ? ' and the displayed child items' : ''}. ${options.engine === 'zotero' ? 'Zotero must be open; full-text searches use its attachment index.' : 'Search uses the loaded library snapshot.'}${child ? ' A matching Reference includes its rows in this view.' : ''}` });
+    examples(container, 'Text search', [['island ecology', 'Both words'], ['"natural selection"', 'Exact phrase']]);
+    container.createEl('p', { text: 'Select Query filters to search fields or combine conditions.' });
+    return;
+  }
+  const referenceTest = (query: string): string => child ? `reference:(${query})` : query;
+  const referenceMeaning = (meaning: string): string => child ? `Reference ${meaning}` : meaning[0]!.toUpperCase() + meaning.slice(1);
+  const textField = known.has('title') ? 'title' : 'author';
+  examples(container, 'Syntax', [
+    ['ecology', 'Search text'], ['"natural selection"', 'Search a phrase'],
+    [descriptor ? 'name:ecology' : referenceTest(`${textField}:ecology`), descriptor ? 'Search the name field' : `Search the Reference ${textField}`],
+    ['ecology evolution', 'Both conditions must match'], ['ecology OR evolution', 'Either condition must match'],
+    ['ecology -marine', 'Exclude a match'], [descriptor ? 'name:(ecology OR evolution)' : referenceTest(`${textField}:(ecology OR evolution)`), 'Group conditions within a field'],
+    [descriptor ? 'references:>=3' : referenceTest('year:(>=2010 <=2020)'), descriptor ? 'Compare a count' : 'Compare a Reference year range'],
+    [descriptor ? 'name:/ecolog/i' : referenceTest(`${textField}:/ecolog/i`), 'Match a regular expression'],
+  ]);
+  container.createEl('p', { text: 'Spaces mean AND; OR must be uppercase. Parentheses group conditions. Text matching ignores case and accents by default. Regular expressions use their own flags.' });
+  if (descriptor) {
+    examples(container, 'Presence and absence', [
+      ['[color]', 'Has a color'], ['-[color]', 'Has no color'],
+      ['annotations:>0', 'Used on at least one annotation'], ['annotations:0', 'Used on no annotations'],
+      ['childNotes:>0 attachments:>0', 'Used on child notes and attachments'],
+    ]);
+    container.createEl('p', { text: 'Counts use the current scope and virtual unions.' });
+  } else {
+    examples(container, 'Presence and absence', [
+      [referenceTest('[annotation]'), referenceMeaning('has an annotation')], [referenceTest('-[annotation]'), referenceMeaning('has no annotations')],
+      [referenceTest('[comment]'), referenceMeaning('has a child note')], [referenceTest('-[comment]'), referenceMeaning('has no child notes')],
+      [referenceTest('[attachment]'), referenceMeaning('has an attachment')], [referenceTest('-[attachment]'), referenceMeaning('has no attachments')],
+      [referenceTest('[zoteroDescriptorTag]'), referenceMeaning('has a directly assigned Zotero descriptor tag')],
+      [referenceTest('-[zoteroDescriptorTag]'), referenceMeaning('has no directly assigned Zotero descriptor tags')],
+      ...(known.has('doi') ? [[referenceTest('[DOI]'), referenceMeaning('has a DOI')], [referenceTest('-[DOI]'), referenceMeaning('has no DOI')]] as Example[] : []),
+    ]);
+    container.createEl('p', { text: 'Unscoped tests apply to the displayed item; reference:(...) tests its Reference. On an annotation, comment refers to annotation-comment text. On a Reference, comment refers to child notes. Note also includes attachment-stored note text. A standalone attachment or note matches its own attachment or comment relation.' });
+    examples(container, 'Related items', [
+      ['annotation:(text:selection comment:definition)', 'Both conditions match the same annotation'],
+      ['reference:(author:Darwin year:>=2020)', 'Search the associated Reference'],
+      ['reference:([attachment])', 'The associated Reference has an attachment'],
+    ]);
+    if (child) container.createEl('p', { text: 'Queries on the displayed child item remain bound to that item inside reference:(...). Sibling items cannot satisfy those conditions.' });
+    container.createEl('p', { text: 'content searches cached attachment text. Unavailable text is reported and is not treated as absent.' });
+  }
+  examples(container, 'Search controls', [['match-case:DNA', 'Match capitalization'], ['match-accent:café', 'Match accents']]);
+  container.createEl('h3', { text: 'Searchable fields' });
+  container.createEl('p', { text: descriptor ? 'Fields available in this workbench.' : 'Fields available in this workbench and library. Field names are case-insensitive. computed. fields are custom search fields or display columns.' });
+  const search = new TextComponent(container).setPlaceholder('Filter fields…');
+  search.inputEl.setAttribute('aria-label', 'Filter searchable fields');
+  const table = container.createEl('table', { cls: 'zaf-search-reference zaf-search-field-list' });
+  const header = table.createEl('thead').createEl('tr'); header.createEl('th', { text: 'Field' }); header.createEl('th', { text: 'Meaning' });
+  const body = table.createEl('tbody');
+  const render = (value = ''): void => {
+    body.empty();
+    const matches = options.fields.filter(field => field.toLowerCase().includes(value.toLowerCase())).sort((a, b) => a.localeCompare(b));
+    for (const field of matches) {
+      const row = body.createEl('tr'); row.createEl('td').createEl('code', { text: field });
+      row.createEl('td', { text: (descriptor ? descriptorDescriptions : fieldDescriptions)[field.toLowerCase()] ?? (field.startsWith('computed.') ? 'Computed field' : '') });
+    }
+    if (!matches.length) { const row = body.createEl('tr'); row.createEl('td', { text: 'No matching fields.', attr: { colspan: '2' } }); }
+  };
+  search.onChange(render); render();
+  const availableAliases = Object.entries(aliases).filter(([, target]) => known.has(canonical(target)));
+  if (availableAliases.length) examples(container, 'Aliases', availableAliases.map(([name, target]) => [name, target]));
+  container.createEl('p', { cls: 'zaf-search-shortcuts', text: 'Enter applies the search; Escape clears it. Tab completes a field name.' });
 }
