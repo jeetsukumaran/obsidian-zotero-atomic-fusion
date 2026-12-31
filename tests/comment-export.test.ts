@@ -89,7 +89,7 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
   const entry = await exporter.renderEntry(input.comments[0]!, true);
   expect(new RichContentRenderer(entry.embeddedImages).render(entry.body)).toContain('<img src="data:image/png;base64,');
   const result = await exporter.export([input.comments[0]!]); expect(result.errors).toEqual([]);
-  expect([...vault.files.keys()].filter(path => path.endsWith('.png'))).toEqual(['References/Sources/_assets/user-12345/COMMENT1/EMBED001.png']);
+  expect([...vault.files.keys()].filter(path => path.endsWith('.png'))).toEqual(['References/Sources/L/lovelace2024/_assets/lovelace2024-COMMENT1-EMBED001.png']);
   input.comments[1]!.comment.note += '<img data-attachment-key="EMBED001">';
   const missing = await exporter.export([input.comments[1]!]); expect(missing.errors[0]).toContain('unavailable');
   input.settings.missingImagePolicy = 'export';

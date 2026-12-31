@@ -6,7 +6,6 @@ import type { ExportResult } from './exporter';
 import { noteOrigin } from './backlinks';
 import { renderNote } from './note';
 import { NoteOperations, type NoteOperationOptions } from './note-operations';
-import { resolveVaultPath } from './paths';
 import { PropertyProcessing, type PropertyErrorDecision } from './property-processing';
 import { Templates } from './templates';
 import { errorMessage, libraryKey, type Catalog, type CommentContext, type NoteDestination, type Settings, type VaultStore, type ZoteroSource } from './types';
@@ -24,12 +23,13 @@ export class CommentExporter {
   destination(context: CommentContext, baseOverride?: string): Promise<CommentDestination> {
     return this.templates.commentDestination(context, this.settings, baseOverride);
   }
-  async renderContent(context: CommentContext, inlineImages = false, warnings: string[] = []) {
+  async renderContent(context: CommentContext, inlineImages = false, warnings: string[] = [], notePath?: string) {
     const files = new Map<string, Uint8Array>(), replacements = new Map<string, string>();
     const embeddedImages = new Set<string>();
     const keys = new Set<string>();
     commentMarkdown(context.comment.note, ({ key }) => { keys.add(key); return ''; });
     for (const key of keys) {
+      let bytes: Buffer, extension: string;
       try {
         if (!this.settings.importImages) { replacements.set(key, ''); continue; }
         const item = this.catalog.items.find(record => libraryKey(record.library, record.key) === libraryKey(context.raw.comment.library, key)
@@ -37,24 +37,28 @@ export class CommentExporter {
         if (!item) throw new Error(`Embedded image ${key} is unavailable in this Comment note.`);
         const url = new URL(await this.source.attachmentFileURL(item));
         if (url.protocol !== 'file:' || url.hostname && url.hostname !== 'localhost') throw new Error(`Embedded image ${key} is not a local file.`);
-        const file = fileURLToPath(url), extension = extname(file).slice(1).toLowerCase();
+        const file = fileURLToPath(url); extension = extname(file).slice(1).toLowerCase();
         if (!['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'].includes(extension)) throw new Error(`Unsupported embedded image format: ${extension}`);
-        const bytes = await readFile(file);
-        const path = resolveVaultPath(`${context.zt.libraryIdentity}/${context.zt.itemKey}/${key}`, `${context.commentsBase || this.settings.commentsBase}/_assets`, extension, this.settings.maxFilenameLength);
-        files.set(path, bytes);
-        const uri = `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${bytes.toString('base64')}`;
-        if (inlineImages) embeddedImages.add(uri);
-        replacements.set(key, inlineImages ? `![Note image](${uri})` : `![[${path}]]`);
+        bytes = await readFile(file);
       } catch (error) {
         if (this.settings.missingImagePolicy === 'abort') throw error;
-        warnings.push(errorMessage(error)); replacements.set(key, `[Image ${key} unavailable]`);
+        warnings.push(errorMessage(error)); replacements.set(key, `[Image ${key} unavailable]`); continue;
+      }
+      const uri = `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${bytes.toString('base64')}`;
+      if (inlineImages) { embeddedImages.add(uri); replacements.set(key, `![Note image](${uri})`); }
+      else {
+        const parentPath = notePath ?? context.comment.vaultNotePath ?? (await this.destination(context)).path;
+        const path = await this.templates.assetDestination(context, this.settings, { key, kind: 'image', extension }, parentPath);
+        const previous = files.get(path);
+        if (previous && !Buffer.from(previous).equals(bytes)) throw new Error(`Different assets render to ${path}.`);
+        files.set(path, bytes); replacements.set(key, `![[${path}]]`);
       }
     }
     const scope = { ...context, comment: { ...context.comment, note: commentMarkdown(context.comment.note, ({ key }) => replacements.get(key) ?? '') } };
     return { scope, files, embeddedImages };
   }
-  async renderEntry(context: CommentContext, inlineImages = false, warnings: string[] = []) {
-    const entry = await this.renderContent(context, inlineImages, warnings);
+  async renderEntry(context: CommentContext, inlineImages = false, warnings: string[] = [], notePath?: string) {
+    const entry = await this.renderContent(context, inlineImages, warnings, notePath);
     return { ...entry, body: await this.templates.renderTextTemplate('commentBody', this.settings, entry.scope) };
   }
   propertyProcessing(warnings: string[] = []): PropertyProcessing {

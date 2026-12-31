@@ -202,6 +202,7 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Citation note | `References/Sources/<initial>/<source-key>/@<source-key>.md` |
 | Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
 | Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
+| Imported Annotation and Comment assets | `References/Sources/<initial>/<source-key>/_assets/` |
 | Aggregate annotations note | `Reference Annotations YYYYMMDD.md` on first use |
 | Aggregate comment note | `Reference Comments YYYYMMDD.md` on first use |
 
@@ -221,7 +222,9 @@ The built-in `sourceKey` variable supplies the citation key or Zotero item key w
 {{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}__{{ zt.attachmentKey }}__{{ annotation.annotationSortIndex }}__{{ annotation.heading | sanitizeFilename: null }}
 ```
 
-Filename and asset-path editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering. Both `/` and `\` separate folders, including separators supplied by template values; repeated separators collapse to `/`. Invalid characters, including `~` and `:`, become `-`. Leading dots, hyphens, and whitespace are trimmed after replacement, as are trailing dots and whitespace. Internal spaces are preserved, including repeated spaces. Components emptied by cleanup become `untitled`.
+Under **Policies → Images and attachments**, choose **Save in subdirectory of asset parent** to put imported images and attachments in a subdirectory of the generated note's folder. The subdirectory defaults to `_assets` and follows custom note filenames, folders, and operation overrides. Aggregate-note assets use the aggregate note's folder. Alternatively, choose **Save in vault directory** and configure a Liquid template for the vault-relative directory. That template has Reference and Citation note context, including `sourceKey`; Annotation and Comment fields are not available. Asset filenames use the source key, Zotero item key, and asset key so assets from different notes remain distinct. Existing files are not moved when the location changes.
+
+Filename and vault asset-directory editors enable **Auto-sanitize result** by default. Sanitization cleans each path component after rendering. Both `/` and `\` separate folders, including separators supplied by template values; repeated separators collapse to `/`. Invalid characters, including `~` and `:`, become `-`. Leading dots, hyphens, and whitespace are trimmed after replacement, as are trailing dots and whitespace. Internal spaces are preserved, including repeated spaces. Components emptied by cleanup become `untitled`.
 
 The explicit `sanitizeFilepath` filter applies the same component cleanup and preserves folder separators. For example, ` .Folder//~Name: title ` becomes `Folder/Name- title`. Use `sanitizeFilename` when a value must become one filename component; this filter replaces separators with `-`. With automatic sanitization disabled, invalid component names report an error. Vault destinations reject `.` and `..` path components and operating-system drive or UNC paths. Neither mode writes into hidden folders: automatic sanitization trims leading dots, while disabling it rejects those names.
 

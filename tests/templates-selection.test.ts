@@ -21,7 +21,7 @@ describe('Liquid and paths', () => {
     await expect(templates.renderText('{{ title | sanitizeFilepath: 0 }}', context)).rejects.toThrow('positive integer');
   });
 
-  it.each(['heading', 'filename', 'assetPath', 'body'] as const)('supports full Liquid tags, filters, includes, and layouts in a %s template file', async kind => {
+  it.each(['heading', 'filename', 'assetDirectory', 'body'] as const)('supports full Liquid tags, filters, includes, and layouts in a %s template file', async kind => {
     const vault = new MemoryVault();
     vault.files.set('templates/body.md', '{% layout "templates/layout" %}{% block content %}{% for tag in reference.zoteroDescriptorTags.list %}{{ tag | upcase }} {% endfor %}{% include "templates/partial" %}{% endblock %}');
     vault.files.set('templates/partial.md', '{{ reference.title }}');

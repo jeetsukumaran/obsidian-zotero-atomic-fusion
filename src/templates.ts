@@ -6,8 +6,8 @@ import { TemplateValue } from './template-value';
 import { AnnotationContentEmitter, combinedHighlightImageComment, type AnnotationContent } from './annotation-content';
 import { liquidDate } from './reference-date';
 import { PropertyOutput, PropertyProcessing } from './property-processing';
-import { commentDestination, annotationDestination, noteTemplateScope, prepareAnnotation, citationNoteDestination } from './note-destinations';
-import { resolveVaultPath, sanitizeFilename, sanitizeFilepath, templatePath } from './paths';
+import { commentDestination, annotationDestination, noteTemplateScope, prepareAnnotation, citationNoteDestination, referenceContext } from './note-destinations';
+import { resolveVaultFolder, resolveVaultPath, sanitizeFilename, sanitizeFilepath, templatePath } from './paths';
 import { isObject, propertyName, stringValue, type CommentContext, type AnnotationContext, type Json, type NoteLinkContext, type NoteProperty, type Settings, type TemplateKind, type TemplateSource, type VaultStore } from './types';
 
 /** Supply the citation-key fallback uniformly to text, files, and typed values. */
@@ -98,9 +98,24 @@ export class Templates {
     return citationNoteDestination(this.destinationRenderer, settings, context, baseOverride);
   }
 
-  async assetDestination(context: AnnotationContext, settings: Settings, asset: { key: string; kind: string; extension: string }, base: string): Promise<string> {
-    const rendered = await this.renderTextTemplate('assetPath', settings, { ...context, annotationsBase: base, asset });
-    return resolveVaultPath(rendered, base, asset.extension, settings.maxFilenameLength, settings.assetPathAutoSanitize);
+  async assetDirectory(context: AnnotationContext | CommentContext, settings: Settings, notePath: string): Promise<string> {
+    if (settings.assetLocation === 'vault') {
+      const reference = referenceContext(context);
+      if (!reference) throw new Error('An asset directory requires a parent Reference.');
+      const rendered = await this.renderTextTemplate('assetDirectory', settings, reference);
+      return resolveVaultFolder(rendered, settings.assetDirectoryAutoSanitize);
+    }
+    const subdirectory = settings.assetSubdirectory.trim();
+    if (!subdirectory || /^[/\\]/.test(subdirectory) || /^[a-z]:/i.test(subdirectory)) throw new Error('Enter a relative asset subdirectory.');
+    const parent = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
+    return resolveVaultPath(subdirectory, parent);
+  }
+
+  async assetDestination(context: AnnotationContext | CommentContext, settings: Settings, asset: { key: string; kind: string; extension: string }, notePath: string): Promise<string> {
+    const directory = await this.assetDirectory(context, settings, notePath);
+    const sourceKey = stringValue(context.reference.citationKey) || stringValue(context.reference.key) || context.zt.referenceKey;
+    const filename = [sourceKey, context.zt.itemKey, asset.key].map(value => sanitizeFilename(value, null)).join('-');
+    return resolveVaultPath(filename, directory, asset.extension, settings.maxFilenameLength);
   }
 
   private readonly destinationRenderer = {

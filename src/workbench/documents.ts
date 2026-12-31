@@ -77,7 +77,7 @@ export async function exportDocument(vault: VaultStore, exporter: AnnotationExpo
   for (const original of contexts) {
     if (signal?.aborted) throw new Error('Export cancelled.');
     const context = await exporter.templates.prepare(original, settings);
-    const entry = await exporter.renderEntry(context, base, settings.missingImagePolicy, warnings);
+    const entry = await exporter.renderEntry(context, base, settings.missingImagePolicy, warnings, options.format === 'markdown' ? path : undefined);
     members.push(entry.scope);
     bodies.push(entry.body);
     for (const [assetPath, bytes] of entry.files) {
@@ -118,14 +118,20 @@ export async function exportCommentCompilation(vault: VaultStore, exporter: Comm
   decide?: PropertyErrorDecision, catalog?: Catalog, relationships?: NoteRelationship[]): Promise<{ path: string; warnings: string[] }> {
   if (!contexts.length) throw new Error('This action requires at least one child note.');
   if (vault.exists(path)) throw new Error(`Destination already exists: ${path}. Choose another filename.`);
-  const warnings: string[] = [], bodies: string[] = [], members: CommentContext[] = [];
+  const warnings: string[] = [], bodies: string[] = [], members: CommentContext[] = [], assets = new Map<string, Uint8Array>();
   for (const context of contexts) {
     if (signal?.aborted) throw new Error('Export cancelled.');
-    const entry = await exporter.renderEntry((await exporter.destination(context)).context, true, warnings);
+    const entry = await exporter.renderEntry((await exporter.destination(context)).context, false, warnings, path);
     bodies.push(entry.body); members.push(entry.scope);
+    for (const [assetPath, bytes] of entry.files) {
+      if (assetPath === path) throw new Error(`An asset collides with the document: ${path}`);
+      const previous = assets.get(assetPath);
+      if (previous && !Buffer.from(previous).equals(bytes)) throw new Error(`Different assets render to ${assetPath}.`);
+      assets.set(assetPath, bytes);
+    }
   }
   const operation = new NoteOperations(vault, settings, catalog ?? catalogForContexts(contexts), { source: exporter.source, decidePropertyError: decide });
-  const result = await operation.execute([{ kind: 'compilation', path, title, contexts: members,
+  const result = await operation.execute([{ kind: 'compilation', path, title, contexts: members, assets,
     body: `# ${title.replace(/[\r\n]/g, ' ')}\n\n${bodies.join('\n\n---\n\n')}\n` }], { relationships }, undefined, signal);
   warnings.push(...result.warnings);
   if (result.errors.length) throw new Error(result.errors.join('\n'));

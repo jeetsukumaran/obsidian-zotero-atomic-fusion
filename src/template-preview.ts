@@ -1,6 +1,6 @@
 import { noteOrigin } from './backlinks';
 import { commentMarkdown } from './comment-content';
-import { resolveVaultPath } from './paths';
+import { resolveVaultFolder } from './paths';
 import { Templates } from './templates';
 import { libraryKey, stringValue, type AnnotationContext, type Catalog, type CommentContext, type NoteLinkContext, type ReferenceContext, type Settings, type TemplateKind, type VaultStore } from './types';
 
@@ -15,7 +15,7 @@ export interface TemplatePreviewExample {
 }
 
 export function templatePreviewKind(kind: TemplateKind): OrdinaryPreviewKind {
-  return kind.startsWith('comment') ? 'comment' : kind.startsWith('citationNote') ? 'citation' : 'annotation';
+  return kind.startsWith('comment') ? 'comment' : kind.startsWith('citationNote') || kind === 'assetDirectory' ? 'citation' : 'annotation';
 }
 
 /** Asset descriptors come from the selected record; previews do not read or copy binary files. */
@@ -45,18 +45,21 @@ export async function previewNoteScope(kind: OrdinaryPreviewKind, settings: Sett
     const context = required(example.comment, 'a child note'), destination = await templates.commentDestination(context, settings);
     const scope = destination.context;
     if (options.content === false) return { ...scope, origin: noteOrigin(scope, destination.path, 'comment', destination.title) };
-    const note = commentMarkdown(context.comment.note, ({ key }) => {
-      if (!settings.importImages) return '';
+    const keys = new Set<string>(), images = new Map<string, string>();
+    commentMarkdown(context.comment.note, ({ key }) => { keys.add(key); return ''; });
+    for (const key of keys) {
+      if (!settings.importImages) continue;
       const item = example.catalog?.items.find(record => libraryKey(record.library, record.key) === libraryKey(context.raw.comment.library, key)
         && record.data.itemType === 'attachment' && record.data.linkMode === 'embedded_image' && record.data.parentItem === context.zt.itemKey && !record.data.deleted);
       const extension = /\.(png|jpg|jpeg|gif|webp|avif)$/i.exec(stringValue(item?.data.filename))?.[1]?.toLowerCase();
       if (!extension) {
         if (settings.missingImagePolicy === 'abort') throw new Error(`Embedded image ${key} is unavailable in this Comment note preview.`);
-        return `[Image ${key} unavailable]`;
+        images.set(key, `[Image ${key} unavailable]`); continue;
       }
-      const path = resolveVaultPath(`${context.zt.libraryIdentity}/${context.zt.itemKey}/${key}`, `${scope.commentsBase || settings.commentsBase}/_assets`, extension, settings.maxFilenameLength);
-      return `![[${path}]]`;
-    });
+      const path = await templates.assetDestination(scope, settings, { key, kind: 'image', extension }, destination.path);
+      images.set(key, `![[${path}]]`);
+    }
+    const note = commentMarkdown(context.comment.note, ({ key }) => images.get(key) ?? '');
     return { ...scope, comment: { ...scope.comment, note }, origin: noteOrigin(scope, destination.path, 'comment', destination.title) };
   }
   const context = required(example.annotation, 'an Annotation'), destination = await templates.annotationDestination(context, settings);
@@ -65,7 +68,7 @@ export async function previewNoteScope(kind: OrdinaryPreviewKind, settings: Sett
   if (options.content === false) return scope;
   for (const asset of annotationPreviewAssets(context)) {
     if (asset.kind === 'image' ? !settings.importImages : !settings.importAttachment) continue;
-    const path = await templates.assetDestination(scope, settings, asset, destination.annotationsBase);
+    const path = await templates.assetDestination(scope, settings, asset, destination.path);
     scope.assets.push({ ...asset, path });
     if (asset.kind === 'image') scope.annotation.image = { path };
   }
@@ -81,11 +84,7 @@ export async function previewTemplate(kind: TemplateKind, settings: Settings, va
     case 'filename': return { rendered, result: (context as AnnotationContext).annotation.vaultNotePath! };
     case 'citationNoteFilename': return { rendered, result: context.citationNote!.vaultNotePath! };
     case 'commentFilename': return { rendered, result: (context as CommentContext).comment.vaultNotePath! };
-    case 'assetPath': {
-      const annotation = context as AnnotationContext;
-      return { rendered, result: await templates.assetDestination(annotation, settings,
-        required(example.asset, 'an Annotation with an image or attachment filename'), annotation.annotationsBase!) };
-    }
+    case 'assetDirectory': return { rendered, result: resolveVaultFolder(rendered, settings.assetDirectoryAutoSanitize) };
     default: return { rendered, result: rendered };
   }
 }

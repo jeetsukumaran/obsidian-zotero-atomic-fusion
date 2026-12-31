@@ -193,11 +193,11 @@ export type TargetFilters = Record<FilterMode, FilterSet>;
 export type GlobalFilters = { enabled: boolean } & Record<FilterTarget, TargetFilters>;
 
 export type TemplateSource = 'inline' | 'file';
-export type TemplateKind = 'heading' | 'filename' | 'assetPath' | 'body' | 'citationNoteFilename' | 'citationNoteTitle' | 'citationNoteBody' | 'commentFilename' | 'commentTitle' | 'commentBody';
-export type PathTemplateKind = 'filename' | 'assetPath' | 'citationNoteFilename' | 'commentFilename';
+export type TemplateKind = 'heading' | 'filename' | 'assetDirectory' | 'body' | 'citationNoteFilename' | 'citationNoteTitle' | 'citationNoteBody' | 'commentFilename' | 'commentTitle' | 'commentBody';
+export type PathTemplateKind = 'filename' | 'assetDirectory' | 'citationNoteFilename' | 'commentFilename';
 
 export function isPathTemplate(kind: TemplateKind): kind is PathTemplateKind {
-  return kind === 'filename' || kind === 'assetPath' || kind === 'citationNoteFilename' || kind === 'commentFilename';
+  return kind === 'filename' || kind === 'assetDirectory' || kind === 'citationNoteFilename' || kind === 'commentFilename';
 }
 export type MissingImagePolicy = 'abort' | 'export';
 
@@ -320,10 +320,12 @@ export interface Settings {
   importImages: boolean;
   missingImagePolicy: MissingImagePolicy;
   importAttachment: boolean;
-  assetPathSource: TemplateSource;
-  assetPathTemplate: string;
-  assetPathTemplatePath: string;
-  assetPathAutoSanitize: boolean;
+  assetLocation: 'parent' | 'vault';
+  assetSubdirectory: string;
+  assetDirectorySource: TemplateSource;
+  assetDirectoryTemplate: string;
+  assetDirectoryTemplatePath: string;
+  assetDirectoryAutoSanitize: boolean;
   properties: NoteProperty[];
   globalFilters: GlobalFilters;
   preserveUnmanagedFields: boolean;

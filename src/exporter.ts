@@ -30,7 +30,7 @@ export class AnnotationExporter {
     return this.templates.annotationDestination(context, this.settings, baseOverride);
   }
 
-  async renderEntry(context: AnnotationContext, base: string, policy: MissingImagePolicy = this.settings.missingImagePolicy, warnings: string[] = []) {
+  async renderEntry(context: AnnotationContext, base: string, policy: MissingImagePolicy = this.settings.missingImagePolicy, warnings: string[] = [], notePath?: string) {
     const scope = { ...context, annotation: { ...context.annotation, image: null as AnnotationContext['annotation']['image'] },
       annotationsBase: base, assets: [] as { key: string; kind: string; path: string; extension: string }[] };
     const assets = await this.loadAssets(context, await this.templates.renderText(this.settings.zoteroDataDirectory, scope), policy === 'export'
@@ -38,7 +38,8 @@ export class AnnotationExporter {
     const files = new Map<string, Uint8Array>();
     for (const asset of assets) {
       const details = { key: asset.key, kind: asset.kind, extension: asset.extension };
-      const path = await this.templates.assetDestination(scope, this.settings, details, base);
+      const parentPath = notePath ?? context.annotation.vaultNotePath ?? (await this.destination(context, base)).path;
+      const path = await this.templates.assetDestination(scope, this.settings, details, parentPath);
       if (files.has(path) && !Buffer.from(files.get(path)!).equals(asset.bytes)) throw new Error(`Different assets render to ${path}.`);
       files.set(path, asset.bytes); scope.assets.push({ ...details, path });
       if (asset.kind === 'image') scope.annotation.image = { path };

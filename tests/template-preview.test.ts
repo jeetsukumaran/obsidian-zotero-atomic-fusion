@@ -98,15 +98,15 @@ describe('library-context previews and path sanitization', () => {
     settings.citationNotesBase = 'Citations'; settings.commentsBase = 'Comments'; settings.annotationsBase = 'Notes/Nested';
     expect((await previewTemplate('citationNoteFilename', settings, vault, example)).result).toBe('Citations/L/lovelace2024/@lovelace2024.md');
     expect((await previewTemplate('commentFilename', settings, vault, example)).result).toMatch(/^Comments\/L\/lovelace2024\/lovelace2024--\d{14}__Questions- island diversity-\.md$/);
-    expect((await previewTemplate('assetPath', settings, vault, example)).result).toBe('Notes/Nested/_assets/lovelace2024-ANNOT001-IMAGE001.png');
+    expect((await previewTemplate('assetDirectory', settings, vault, example)).result).toBe('Assets/lovelace2024');
     settings.commentTitleTemplate = '';
     expect((await previewTemplate('commentFilename', settings, vault, example)).result).toMatch(/--\d{14}\.md$/);
     const entry = await new AnnotationExporter(vault, settings, async () => [{ ...example.asset, kind: 'image', bytes: new Uint8Array([1]) }]).renderEntry(example.annotation, 'Notes/Nested');
-    expect([...entry.files.keys()]).toEqual([(await previewTemplate('assetPath', settings, vault, example)).result]);
+    expect([...entry.files.keys()]).toEqual(['Notes/Nested/L/lovelace2024/_assets/lovelace2024-ANNOT001-IMAGE001.png']);
     expect(vault.writes).toBe(0);
   });
 
-  it.each(['filename', 'citationNoteFilename', 'commentFilename', 'assetPath'] as const)('persists and applies the %s sanitizer setting to inline and file templates', async kind => {
+  it.each(['filename', 'citationNoteFilename', 'commentFilename', 'assetDirectory'] as const)('persists and applies the %s sanitizer setting to inline and file templates', async kind => {
     const settings = loadSettings({ [`${kind}AutoSanitize`]: false }), vault = new MemoryVault();
     expect(settings[`${kind}AutoSanitize`]).toBe(false);
     expect(defaultSettings()[`${kind}AutoSanitize`]).toBe(true);
@@ -118,7 +118,7 @@ describe('library-context previews and path sanitization', () => {
       vault.files.set('Templates/part.md', '/Nested/Name: test?');
       await expect(previewTemplate(kind, settings, vault, templateExample())).rejects.toThrow('Enable Auto-sanitize result');
       settings[`${kind}AutoSanitize`] = true;
-      expect((await previewTemplate(kind, settings, vault, templateExample())).result).toBe(`Nested/Name- test-.${kind === 'assetPath' ? 'png' : 'md'}`);
+      expect((await previewTemplate(kind, settings, vault, templateExample())).result).toBe(`Nested/Name- test-${kind === 'assetDirectory' ? '' : '.md'}`);
       settings[`${kind}AutoSanitize`] = false;
     }
     expect(vault.writes).toBe(0);

@@ -1191,7 +1191,7 @@ try {
   const annotationNotePath = generated.find(path => path.includes('00012'));
   const first = await readFile(join(vault, annotationNotePath), 'utf8');
   expect(first).toContain('reference-authors:'); expect(first).toContain('Ada Lovelace'); expect(first).toContain('^zotero-12345-ANNOT001');
-  expect(await readFile(join(vault, 'References/Sources/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
+  expect(await readFile(join(vault, 'References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
   await action('Generate atomic annotation notes'); await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   await expect(page.locator('.notice').filter({ hasText: '2 unchanged' }).last()).toBeVisible();
@@ -1202,7 +1202,7 @@ try {
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const batch = await page.evaluate(() => window.app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Batches/Reading/')).map(file => file.path));
   expect(batch).toHaveLength(2);
-  expect(await readFile(join(vault, 'Batches/Reading/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
+  expect(await readFile(join(vault, 'Batches/Reading/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
   checks.push('Atomic generation writes the selected notes and assets to the chosen base folder and completes without another save prompt.');
 
   await action('Generate aggregate annotations note');
@@ -1422,7 +1422,7 @@ try {
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   expect(await readFile(join(vault, 'database-annotations/native2024/native2024__ATTACH01__00012-00001__Committed in WAL.md'), 'utf8')).toContain('Committed in WAL');
   expect(await readFile(join(vault, 'database-annotations/group2024/group2024__ATTACH01__00002-00001__Group text.md'), 'utf8')).toContain('zotero-77-ANNOT001');
-  expect(await readFile(join(vault, 'database-annotations/_assets/native2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
+  expect(await readFile(join(vault, 'database-annotations/N/native2024/_assets/native2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
   await page.screenshot({ path: join(artifacts, 'database-workbench.png') });
   checks.push('Offline database workbenches read committed WAL edits, preserve group-library identity, and export notes and images.');
   await verifySettings({ page, context, pluginID, vault, artifacts, checks, keywordZoteroDescriptorTags: ['theory'] });

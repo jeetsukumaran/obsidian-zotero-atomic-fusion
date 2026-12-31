@@ -83,9 +83,9 @@ export function resolveVaultPath(rendered: string, base = '', extension = '', ma
   return [...cleaned, filename].join('/');
 }
 
-export function resolveVaultFolder(rendered: string): string {
+export function resolveVaultFolder(rendered: string, autoSanitize = true): string {
   const path = rendered.trim().replace(/[/\\]+$/g, '');
-  return path ? resolveVaultPath(path) : '';
+  return path ? resolveVaultPath(path, '', '', null, autoSanitize) : '';
 }
 
 /** Template lookup never rewrites a filename: invalid or missing paths fail. */

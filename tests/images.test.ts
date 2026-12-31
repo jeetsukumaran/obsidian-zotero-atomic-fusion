@@ -46,7 +46,7 @@ describe('annotation images in Liquid and notes', () => {
     const result = await exporter.export(catalog.annotations);
     expect(result.errors).toEqual([]);
     expect(settings.annotationsBase).toBe('References/Sources');
-    const path = 'References/Sources/_assets/lovelace2024-ANNOT002-image.png';
+    const path = 'References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png';
     expect(Buffer.from(await vault.readBinary(path))).toEqual(Buffer.from(png));
     const body = await vault.read(result.notes[1]!.path);
     expect(body.split(`![[${path}]]`)).toHaveLength(2);
@@ -57,13 +57,13 @@ describe('annotation images in Liquid and notes', () => {
 
   it('exposes resolved custom paths in body and property templates and retains the assets list', async () => {
     const { settings, catalog, exporter, vault } = await setup();
-    settings.assetPathTemplate = '/Pictures/{{ annotation.key }}';
+    settings.assetLocation = 'vault'; settings.assetDirectoryTemplate = '/Pictures/{{ reference.key }}';
     settings.bodyTemplate = '{{ annotation.image | image_embed: 160 }}\n{{ assets.first.path }}';
     settings.properties = [{ name: 'image', template: '{{ annotation.image.path }}', type: 'text' }];
     const rendered = await exporter.renderMarkdown(catalog.annotations[1]!);
-    expect(rendered.text).toContain('![[Pictures/ANNOT002.png|160]]');
-    expect(rendered.text).toContain('image: Pictures/ANNOT002.png');
-    expect(rendered.text).toContain('\nPictures/ANNOT002.png');
+    expect(rendered.text).toContain('![[Pictures/PARENT01/lovelace2024-ANNOT002-image.png|160]]');
+    expect(rendered.text).toContain('image: Pictures/PARENT01/lovelace2024-ANNOT002-image.png');
+    expect(rendered.text).toContain('\nPictures/PARENT01/lovelace2024-ANNOT002-image.png');
     expect(vault.writes).toBe(0);
   });
 

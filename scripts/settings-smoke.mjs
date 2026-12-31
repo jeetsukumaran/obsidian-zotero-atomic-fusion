@@ -602,7 +602,18 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     checks.push('Exclusion editor validation prevents invalid regex saves; mandatory source exclusions govern explicit property mappings.');
 
     await navigate('Images and attachments');
-    await expect(row('Asset path template')).toBeVisible();
+    const locations = settingsPage.getByRole('radiogroup', { name: 'Asset location', exact: true });
+    const parent = locations.getByRole('radio', { name: 'Save in subdirectory of asset parent', exact: true });
+    const vaultDirectory = locations.getByRole('radio', { name: 'Save in vault directory', exact: true });
+    await expect(parent).toBeChecked(); await expect(vaultDirectory).not.toBeChecked();
+    await expect(row('Asset subdirectory').getByRole('textbox')).toHaveValue('_assets');
+    await expect(row('Vault asset directory')).toBeVisible();
+    await vaultDirectory.check();
+    await expect.poll(async () => (await saved()).assetLocation).toBe('vault');
+    await settingsPage.screenshot({ path: join(artifacts, 'settings-asset-location-vault.png') });
+    await parent.check();
+    await expect.poll(async () => (await saved()).assetLocation).toBe('parent');
+    await settingsPage.screenshot({ path: join(artifacts, 'settings-asset-location-parent.png') });
     await expect(settingsPage.locator('textarea:visible')).toHaveCount(0);
     await row('Missing images').getByRole('combobox').selectOption('export');
     await expect.poll(async () => (await saved()).missingImagePolicy).toBe('export');

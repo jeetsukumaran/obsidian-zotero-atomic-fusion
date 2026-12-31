@@ -394,11 +394,11 @@ export class NoteOperations {
       files: note.request.assets ?? new Map<string, Uint8Array>(), preserve: options.preserveUnmanagedFields ?? true };
     if (note.kind === 'annotation') {
       const context = note.context as AnnotationContext;
-      const entry = await this.annotationsExporter.renderEntry(context, context.annotationsBase!, options.missingImagePolicy ?? this.settings.missingImagePolicy, warnings);
+      const entry = await this.annotationsExporter.renderEntry(context, context.annotationsBase!, options.missingImagePolicy ?? this.settings.missingImagePolicy, warnings, note.path);
       return { body: entry.body, files: entry.files, replaceAssets: true, properties: await this.templates.properties(this.settings, entry.scope, processing), preserve: options.preserveUnmanagedFields ?? this.settings.preserveUnmanagedFields };
     }
     if (note.kind === 'comment') {
-      const entry = await this.commentsExporter.renderEntry(note.context as CommentContext, false, warnings);
+      const entry = await this.commentsExporter.renderEntry(note.context as CommentContext, false, warnings, note.path);
       return { body: entry.body, files: entry.files, properties: await this.templates.noteProperties('comment', this.settings, entry.scope, processing), preserve: options.preserveUnmanagedFields ?? this.settings.commentPreserveUnmanagedFields };
     }
     const context = note.context as ReferenceContext;

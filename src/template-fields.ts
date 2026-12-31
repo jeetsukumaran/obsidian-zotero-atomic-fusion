@@ -36,7 +36,7 @@ const descriptions: Record<string, string> = {
   'annotation.annotationType': 'Annotation kind, such as highlight, underline, image, ink, or text.',
   'annotation.hasImage': 'True for image and ink annotations, independently of cached PNG availability or image importing. Available in all annotation templates and field filters.',
   'annotation.image': 'Exportable image object in body/property templates; empty before asset loading, when importing is disabled, or when a missing image is skipped. Render with {{ annotation.image | image_embed }} or image_embed: 160 for a thumbnail display.',
-  'annotation.image.path': 'Vault-relative image destination in body/property templates, after the asset-path template is resolved. Also available through the assets list.',
+  'annotation.image.path': 'Vault-relative image destination in body/property templates, after the asset location is resolved. Also available through the assets list.',
   'annotation.annotationText': 'Highlighted or underlined text; absent for other annotation types.',
   'annotation.annotationComment': 'Comment entered on the annotation in Zotero.',
   'annotation.annotationColor': 'Annotation color as a hexadecimal color string.',
@@ -217,7 +217,7 @@ export function templateFields(contexts: NoteLinkContext[]): TemplateField[] {
     add(`${endpoint}.vaultNotePath`, 'Text', 'Resolved path of this relationship endpoint, including operation overrides.');
   }
   add('assets', 'List', 'Imported assets in body/property templates. Each entry has key, kind, extension, and path; loop with {% for asset in assets %}.');
-  for (const field of ['key', 'kind', 'extension']) add(`asset.${field}`, 'Text', 'Available in the asset-path template, or when looping over assets.');
+  for (const field of ['key', 'kind', 'extension']) add(`asset.${field}`, 'Text', 'Available when looping over imported assets in body/property templates.');
   add('asset.path', 'Text', 'Available when looping over imported assets in body/property templates.');
   add('document.title', 'Text', 'Aggregate annotation document filename and base-folder templates: title entered in the generation dialog.');
   add('document.count', 'Number', 'Aggregate annotation document filename and base-folder templates: number of selected annotations.');

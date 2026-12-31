@@ -447,3 +447,5 @@
 .zaf-note-relationship-choice input:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 4px; }
 .zaf-note-relationship-setting, .zaf-note-relationship-setting .setting-item-control { display: block; }
 .zaf-note-relationship-setting .setting-item-control { margin-top: 12px; }
+.zaf-asset-location-options { display: grid; gap: 0.5em; }
+.zaf-asset-location-options label { display: flex; align-items: center; gap: 0.5em; }

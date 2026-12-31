@@ -21,12 +21,12 @@ describe('annotation export', () => {
     const result = await exporter.renderMarkdown(context);
     const body = await exporter.renderClipboardBody(context);
     expect(body.text).toContain('Species richness across islands');
-    expect(body.text).toContain('![[References/Sources/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(body.text).toContain('![[References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png]]');
     expect(body.text).not.toContain('reference-citation-key:');
     expect(result.text).toContain(body.text.trim());
     expect(result.text).toContain('reference-citation-key: lovelace2024');
     expect(result.text).toContain('Species richness across islands');
-    expect(result.text).toContain('![[References/Sources/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(result.text).toContain('![[References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png]]');
     expect(vault.writes).toBe(0); expect([...vault.files.keys()]).toEqual([destination.path]);
     expect(await vault.read(destination.path)).toBe('Keep my manual edits');
     const generated = await exporter.export([context]);
@@ -45,15 +45,15 @@ describe('annotation export', () => {
   });
 
   it('renders all four templates from vault files with relative includes and current annotation/asset scope', async () => {
-    const settings = defaultSettings();
+    const settings = defaultSettings(); settings.assetLocation = 'vault';
     const vault = new MemoryVault();
     const content = {
       heading: '{{ reference.citationKey }} {{ annotation.annotationSortIndex }}',
       filename: '/notes/{{ annotation.heading }}-{{ zt.blockID }}',
-      assetPath: '/images/{{ zt.library.id }}-{{ annotation.key }}-{{ asset.key }}',
+      assetDirectory: '/images/{{ zt.library.id }}',
       body: '> [!annotation] {{ annotation.heading }}\n> ![[{{ assets.first.path }}]]\n\n^{{ zt.blockID }}',
     };
-    for (const kind of ['heading', 'filename', 'assetPath', 'body'] as const) {
+    for (const kind of ['heading', 'filename', 'assetDirectory', 'body'] as const) {
       settings[`${kind}Source`] = 'file';
       settings[`${kind}Template`] = '{{ ignored | invalid_filter }}';
       settings[`${kind}TemplatePath`] = `/templates/{{ "${kind}" }}.md`;
@@ -68,8 +68,8 @@ describe('annotation export', () => {
     const annotationNote = result.notes[0]!;
     expect(annotationNote.title).toBe('lovelace2024 00014|000001');
     expect(annotationNote.path).toBe('notes/lovelace2024 00014-000001-zotero-12345-ANNOT002.md');
-    expect(await vault.read(annotationNote.path)).toContain('> ![[images/12345-ANNOT002-image.png]]\n\n^zotero-12345-ANNOT002');
-    expect(await vault.readBinary('images/12345-ANNOT002-image.png')).toEqual(png);
+    expect(await vault.read(annotationNote.path)).toContain('> ![[images/12345/lovelace2024-ANNOT002-image.png]]\n\n^zotero-12345-ANNOT002');
+    expect(await vault.readBinary('images/12345/lovelace2024-ANNOT002-image.png')).toEqual(png);
     expect((await exporter.export([context])).unchanged).toBe(1);
     for (const [path, text] of sourceFiles) expect(vault.files.get(path)).toEqual(text);
     vault.files.set('templates/body-content.md', 'Changed {{ annotation.key }}');
@@ -77,8 +77,9 @@ describe('annotation export', () => {
     expect(await vault.read(annotationNote.path)).toContain('Changed ANNOT002');
   });
 
-  it.each(['heading', 'filename', 'assetPath', 'body'] as const)('reports missing %s template files before writing notes or assets', async kind => {
+  it.each(['heading', 'filename', 'assetDirectory', 'body'] as const)('reports missing %s template files before writing notes or assets', async kind => {
     const settings = defaultSettings();
+    if (kind === 'assetDirectory') settings.assetLocation = 'vault';
     settings[`${kind}Source`] = 'file'; settings[`${kind}TemplatePath`] = 'missing.md';
     const vault = new MemoryVault();
     const result = await new AnnotationExporter(vault, settings, async () => [{ key: 'image', kind: 'image', extension: 'png', bytes: png }]).export([fixture().catalog.annotations[0]!]);
@@ -123,15 +124,15 @@ describe('annotation export', () => {
     expect(loadSettings({}).maxFilenameLength).toBeNull();
     settings.maxFilenameLength = 20;
     settings.filenameTemplate = 'unchanged-folder-name/{{ reference.title }}';
-    settings.assetPathTemplate = '/assets/abcdefghijklmnopqrstuvwxyz';
+    settings.assetLocation = 'vault'; settings.assetDirectoryTemplate = '/assets';
     const context = fixture().catalog.annotations[1]!;
     const vault = new MemoryVault();
     const exporter = new AnnotationExporter(vault, settings, async () => [{ key: 'image', kind: 'image', extension: 'png', bytes: png }]);
     const result = await exporter.export([context]);
     expect(result.errors).toEqual([]);
     expect(result.notes[0]!.path).toBe('References/Sources/unchanged-folder-name/The evolution of.md');
-    expect(await vault.read(result.notes[0]!.path)).toContain('![[assets/abcdefghijklmnop.png]]');
-    expect(await vault.readBinary('assets/abcdefghijklmnop.png')).toEqual(png);
+    expect(await vault.read(result.notes[0]!.path)).toContain('![[assets/lovelace2024-ANN.png]]');
+    expect(await vault.readBinary('assets/lovelace2024-ANN.png')).toEqual(png);
     expect((await exporter.export([context])).unchanged).toBe(1);
   });
 
@@ -171,8 +172,8 @@ describe('annotation export', () => {
     expect(text).toContain('[Annotation](zotero://open/library/items/ATTACH01?annotation=ANNOT001&page=12)');
     const image = await vault.read(result.notes[1]!.path);
     expect(image).toContain('> [!annotation] @lovelace2024: 14\n');
-    expect(image).toContain('![[References/Sources/_assets/lovelace2024-ANNOT002-image.png]]');
-    expect(await vault.readBinary('References/Sources/_assets/lovelace2024-ANNOT002-image.png')).toEqual(png);
+    expect(image).toContain('![[References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png]]');
+    expect(await vault.readBinary('References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png')).toEqual(png);
   });
 
   it('updates exactly the rendered path, even without markers, and never reads unrelated files', async () => {
@@ -296,7 +297,7 @@ describe('annotation export', () => {
   it('replaces changed assets at their configured paths without generating alternate filenames', async () => {
     const settings = defaultSettings(); const vault = new MemoryVault();
     const context = fixture().catalog.annotations[1]!;
-    const path = 'References/Sources/_assets/lovelace2024-ANNOT002-image.png';
+    const path = 'References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png';
     vault.files.set(path, new Uint8Array([1, 2, 3]));
     const exporter = new AnnotationExporter(vault, settings, async () => [{ key: 'image', kind: 'image', extension: 'png', bytes: png }]);
     const result = await exporter.export([context]);
@@ -306,7 +307,8 @@ describe('annotation export', () => {
   });
 
   it('rejects conflicting asset outputs before writing either output', async () => {
-    const settings = defaultSettings(); settings.assetPathTemplate = '/shared.png';
+    const settings = defaultSettings(); settings.assetLocation = 'vault'; settings.assetDirectoryTemplate = '/shared'; settings.maxFilenameLength = 8;
+    settings.filenameTemplate = '{{ annotation.key | slice: -3, 3 }}';
     const vault = new MemoryVault();
     const result = await new AnnotationExporter(vault, settings, async context => [{ key: 'image', kind: 'image', extension: 'png', bytes: context.zt.itemKey === 'ANNOT001' ? png : new Uint8Array([1]) }]).export(fixture().catalog.annotations);
     expect(result.created).toBe(0); expect(result.errors[0]).toContain('Different assets');
@@ -331,6 +333,6 @@ describe('annotation export', () => {
     const result = await exporter.export(fixture().catalog.annotations, { baseOverride: 'custom/{{ reference.date.year }}' }, () => abort.abort(), abort.signal);
     expect(result.cancelled).toBe(true); expect(result.notes).toHaveLength(1);
     expect(result.notes[0]!.path).toMatch(/^custom\/2024\/L\/lovelace2024\//);
-    expect(vault.files.has('custom/2024/_assets/lovelace2024-ANNOT001-image.png')).toBe(true);
+    expect(vault.files.has('custom/2024/L/lovelace2024/_assets/lovelace2024-ANNOT001-image.png')).toBe(true);
   });
 });

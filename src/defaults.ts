@@ -195,10 +195,12 @@ export function defaultSettings(): Settings {
     importImages: true,
     missingImagePolicy: 'abort',
     importAttachment: false,
-    assetPathSource: 'inline',
-    assetPathTemplate: '/{{ annotationsBase }}/_assets/{{ sourceKey }}-{{ annotation.key }}-{{ asset.key }}',
-    assetPathTemplatePath: '',
-    assetPathAutoSanitize: true,
+    assetLocation: 'parent',
+    assetSubdirectory: '_assets',
+    assetDirectorySource: 'inline',
+    assetDirectoryTemplate: 'Assets/{{ sourceKey }}',
+    assetDirectoryTemplatePath: '',
+    assetDirectoryAutoSanitize: true,
     properties: [
       { name: '_content-type', template: 'Reference--Annotation', type: 'text' },
       { name: 'date-added', template: '{{ annotation.dateAdded }}', type: 'datetime' },
@@ -240,6 +242,7 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   saved = migrateCitationSettings(saved) as typeof saved;
   const defaults = defaultSettings();
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved?.[key as keyof Settings] ?? value])) as unknown as Settings;
+  if (!['parent', 'vault'].includes(settings.assetLocation)) settings.assetLocation = defaults.assetLocation;
   settings.compilationPreferences = loadCompilationPreferences(settings.compilationPreferences);
   if (!['auto', 'http'].includes(settings.connectionMethod)) settings.connectionMethod = defaults.connectionMethod;
   if (typeof settings.showSnapshotProgress !== 'boolean') settings.showSnapshotProgress = defaults.showSnapshotProgress;
