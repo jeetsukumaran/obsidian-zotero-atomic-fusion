@@ -71,6 +71,11 @@ export class CommentExporter {
   }
   async renderMarkdown(context: CommentContext, operation?: PropertyProcessing): Promise<{ text: string; warnings: string[] }> {
     const warnings: string[] = [], processing = operation ?? this.propertyProcessing(warnings);
+    if (this.settings.commentNoteModality === 'aggregate') {
+      const coordinator = new NoteOperations(this.vault, this.settings, this.catalog, { source: this.source, decidePropertyError: this.decide });
+      const result = await coordinator.renderClipboardAggregates([{ kind: 'comment', context }], processing);
+      return { text: result.notes[0]!, warnings: [...warnings, ...result.warnings] };
+    }
     const destination = await this.destination(context);
     const entry = await this.renderEntry({ ...destination.context, origin: noteOrigin(destination.context, destination.path, 'comment', destination.title) }, true, warnings);
     const properties = await this.templates.noteProperties('comment', this.settings, entry.scope, processing);

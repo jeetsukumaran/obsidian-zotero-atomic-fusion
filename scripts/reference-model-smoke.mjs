@@ -66,7 +66,7 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await expect(status).toContainText('1 filtered');
   await expect(workbench.locator('.zaf-workbench-summary')).toContainText('1 annotation from 1 reference');
   await expect(workbench.locator('.tabulator-row')).toContainText('Standalone observation');
-  await action('Generate atomic annotation notes');
+  await action('Generate annotation notes');
   const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
   await expect(relationships).toBeVisible();
   await expect(relationships.getByRole('rowheader')).toHaveText([/Citation notes \(\d+\)/, /Descriptor notes \(\d+\)/, /Collection notes \(\d+\)/]);

@@ -10,6 +10,8 @@ import { chooseNoteRecord } from './ui/note-command-picker';
 import { validateGlobalFilters } from './filters';
 import type { GlobalFilters } from './types';
 import { NoteOperationCancelled } from './note-errors';
+import { NoteOperations } from './note-operations';
+import { validateAggregateDestinations } from './note-destinations';
 import { ButtonComponent, Modal, Notice, Plugin, TFile, normalizePath, requestUrl } from 'obsidian';
 import { createAssetLoader } from './assets';
 import { defaultSettings } from './defaults';
@@ -276,6 +278,7 @@ export default class AtomicFusionPlugin extends Plugin {
         const settings = structuredClone(this.settings);
         const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         const destinations = await Promise.all(contexts.map(context => exporter.destination(structuredClone(context))));
+        if (settings.annotationNoteModality === 'aggregate') validateAggregateDestinations(destinations.map(destination => ({ path: destination.path, context: destination.context! })));
         const paths = [...new Set(destinations.map(destination => destination.path))];
         if (!await confirmBulkOpen(this.app, 'Open annotation notes', paths.length, this.settings.bulkOpenWarningThreshold,
           `Open ${paths.length} annotation notes in Obsidian tabs. Missing notes may need to be created. Opening many tabs can slow Obsidian.`)) return;
@@ -311,7 +314,11 @@ export default class AtomicFusionPlugin extends Plugin {
         const exporter = new AnnotationExporter(new ObsidianStore(this.app), settings, createAssetLoader(settings, snapshot.source), propertyErrorDecision(this.app));
         const annotationNotes: string[] = [], warnings: string[] = [];
         const processing = exporter.propertyProcessing(warnings);
-        for (const context of contexts) {
+        if (fullNotes && settings.annotationNoteModality === 'aggregate') {
+          const operation = new NoteOperations(new ObsidianStore(this.app), settings, snapshot.catalog, { source: snapshot.source, loadAssets: exporter.loadAssets, decidePropertyError: propertyErrorDecision(this.app) });
+          const result = await operation.renderClipboardAggregates(contexts.map(context => ({ kind: 'annotation', context: structuredClone(context) })), processing);
+          annotationNotes.push(...result.notes); warnings.push(...result.warnings);
+        } else for (const context of contexts) {
           const result = fullNotes ? await exporter.renderMarkdown(structuredClone(context), processing) : await exporter.renderClipboardBody(structuredClone(context));
           annotationNotes.push(result.text); warnings.push(...result.warnings);
         }

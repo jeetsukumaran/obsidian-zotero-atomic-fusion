@@ -3,9 +3,20 @@ import type { Templates } from './templates';
 import { errorMessage, stringValue, type CommentContext, type AnnotationContext, type NoteLinkContext, type ReferenceContext, type Settings } from './types';
 import { parseReferenceDate } from './reference-date';
 import { NoteOperationCancelled } from './note-errors';
+import { referenceIdentity } from './reference-records';
 
 type Renderer = Pick<Templates, 'renderText' | 'renderTextTemplate'>;
 type ReadField = (name: string) => Promise<string>;
+
+/** A shared aggregate path must not merge records from different References. */
+export function validateAggregateDestinations(destinations: Array<{ path: string; context: NoteLinkContext }>): void {
+  const owners = new Map<string, string>();
+  for (const destination of destinations) {
+    const owner = referenceIdentity(destination.context), previous = owners.get(destination.path);
+    if (previous && previous !== owner) throw new Error(`Multiple References render to ${destination.path}. Choose distinct filenames.`);
+    owners.set(destination.path, owner);
+  }
+}
 
 /** Resolve actual template dependencies, including file templates, without retaining promises in contexts. */
 export function derivedFields(definitions: Record<string, (read: ReadField) => Promise<string>>, description: string) {
@@ -43,6 +54,16 @@ export function referenceContext(context: NoteLinkContext): ReferenceContext | u
   };
 }
 
+/** Aggregate note metadata excludes the individual annotation or child note. */
+export function aggregateNoteScope(context: AnnotationContext | CommentContext): object {
+  const reference = referenceContext(context);
+  if (!reference) throw new Error('An aggregate note requires a parent Reference.');
+  const common = { ...reference, citationNote: context.citationNote, citationNotesBase: context.citationNotesBase, aggregateNote: context.aggregateNote };
+  if (!('annotation' in context)) return common;
+  return { ...common, attachment: context.attachment, raw: { ...reference.raw, attachment: context.raw.attachment },
+    zt: { ...reference.zt, attachmentKey: context.zt.attachmentKey, attachmentURI: context.zt.attachmentURI, attachmentID: context.zt.attachmentID } };
+}
+
 function citationNoteResolution(renderer: Renderer, settings: Settings, input: NoteLinkContext, baseOverride?: string) {
   const context = referenceContext(input);
   if (!context) throw new Error('A citation-note destination requires a parent reference.');
@@ -73,11 +94,15 @@ function citationNoteResolution(renderer: Renderer, settings: Settings, input: N
 
 function annotationResolution(renderer: Renderer, settings: Settings, context: AnnotationContext, baseOverride?: string) {
   const citationNote = context.raw.reference && context.zt.referenceKey ? citationNoteResolution(renderer, settings, context) : undefined;
+  const aggregate = settings.annotationNoteModality === 'aggregate';
   const scope = (read: ReadField) => ({ ...context, annotationsBase: () => read('annotationsBase'),
     ...(citationNote ? { reference: citationNote.scope().reference, citationNote: citationNote.scope().citationNote, citationNotesBase: citationNote.scope().citationNotesBase } : {}),
     annotation: { ...context.annotation, heading: () => read('annotation.heading'), vaultNotePath: () => read('annotation.vaultNotePath') },
     zt: { ...context.zt, blockID: () => read('zt.blockID') },
   });
+  const aggregateScope = (read: ReadField) => ({ ...aggregateNoteScope(context),
+    ...(citationNote ? { reference: citationNote.scope().reference, citationNote: citationNote.scope().citationNote, citationNotesBase: citationNote.scope().citationNotesBase } : {}),
+    annotationsBase: () => read('annotationsBase'), aggregateNote: { title: () => read('aggregateNote.title'), vaultNotePath: () => read('annotation.vaultNotePath') } });
   const { read, values } = derivedFields({
     'zt.blockID': async read => {
       const blockID = (await renderer.renderText(settings.blockIDTemplate, scope(read))).trim();
@@ -85,10 +110,11 @@ function annotationResolution(renderer: Renderer, settings: Settings, context: A
       return blockID;
     },
     'annotation.heading': read => renderer.renderTextTemplate('heading', settings, scope(read)),
-    annotationsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.annotationsBase, scope(read))),
+    'aggregateNote.title': read => renderer.renderTextTemplate('aggregateAnnotationTitle', settings, aggregateScope(read)),
+    annotationsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.annotationsBase, aggregate ? aggregateScope(read) : scope(read))),
     'annotation.vaultNotePath': async read => resolveVaultPath(
-      await renderer.renderTextTemplate('filename', settings, scope(read)),
-      await read('annotationsBase'), 'md', settings.maxFilenameLength, settings.filenameAutoSanitize),
+      await renderer.renderTextTemplate(aggregate ? 'aggregateAnnotationFilename' : 'filename', settings, aggregate ? aggregateScope(read) : scope(read)),
+      await read('annotationsBase'), 'md', settings.maxFilenameLength, aggregate ? settings.aggregateAnnotationFilenameAutoSanitize : settings.filenameAutoSanitize),
   }, `Annotation note ${stringValue(context.annotation.key)} (Reference ${context.zt.referenceKey || 'unavailable'})`);
   const prepare = async (): Promise<AnnotationContext> => {
     const blockID = await read('zt.blockID');
@@ -96,34 +122,42 @@ function annotationResolution(renderer: Renderer, settings: Settings, context: A
     const resolved = citationNote?.context();
     return { ...context, annotationsBase: values.get('annotationsBase'),
       ...(resolved ? { reference: resolved.reference, citationNote: resolved.citationNote, citationNotesBase: resolved.citationNotesBase } : {}),
-      annotation: { ...context.annotation, heading, vaultNotePath: values.get('annotation.vaultNotePath') }, zt: { ...context.zt, blockID } };
+      annotation: { ...context.annotation, heading, vaultNotePath: values.get('annotation.vaultNotePath') },
+      ...(aggregate ? { aggregateNote: { title: values.get('aggregateNote.title'), vaultNotePath: values.get('annotation.vaultNotePath') } } : {}), zt: { ...context.zt, blockID } };
   };
   return {
     scope: () => scope(read), prepare,
     destination: async () => {
       const path = await read('annotation.vaultNotePath');
       const base = await read('annotationsBase');
+      if (aggregate) await read('aggregateNote.title');
       const prepared = await prepare();
-      return { path, title: prepared.annotation.heading, annotationsBase: base, context: prepared };
+      return { path, title: aggregate ? prepared.aggregateNote!.title! : prepared.annotation.heading, annotationsBase: base, context: prepared };
     },
   };
 }
 
 function commentResolution(renderer: Renderer, settings: Settings, input: CommentContext, baseOverride?: string) {
   const citationNote = citationNoteResolution(renderer, settings, input);
+  const aggregate = settings.commentNoteModality === 'aggregate';
   const scope = (read: ReadField) => ({ ...input, ...citationNote.scope(), zt: input.zt, raw: input.raw,
     commentsBase: () => read('commentsBase'),
     comment: { ...input.comment, title: () => read('comment.title'), vaultNotePath: () => read('comment.vaultNotePath') } });
+  const aggregateScope = (read: ReadField) => ({ ...aggregateNoteScope(input), ...citationNote.scope(), commentsBase: () => read('commentsBase'),
+    aggregateNote: { title: () => read('aggregateNote.title'), vaultNotePath: () => read('comment.vaultNotePath') } });
   const { read } = derivedFields({
     'comment.title': read => renderer.renderTextTemplate('commentTitle', settings, scope(read)),
-    commentsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.commentsBase, scope(read))),
-    'comment.vaultNotePath': async read => resolveVaultPath(await renderer.renderTextTemplate('commentFilename', settings, scope(read)),
-      await read('commentsBase'), 'md', settings.maxFilenameLength, settings.commentFilenameAutoSanitize),
+    'aggregateNote.title': read => renderer.renderTextTemplate('aggregateCommentTitle', settings, aggregateScope(read)),
+    commentsBase: async read => resolveVaultFolder(await renderer.renderText(baseOverride?.trim() || settings.commentsBase, aggregate ? aggregateScope(read) : scope(read))),
+    'comment.vaultNotePath': async read => resolveVaultPath(await renderer.renderTextTemplate(aggregate ? 'aggregateCommentFilename' : 'commentFilename', settings, aggregate ? aggregateScope(read) : scope(read)),
+      await read('commentsBase'), 'md', settings.maxFilenameLength, aggregate ? settings.aggregateCommentFilenameAutoSanitize : settings.commentFilenameAutoSanitize),
   }, `Comment note ${input.comment.key} (Reference ${input.zt.referenceKey})`);
   return { scope: () => scope(read), destination: async () => {
     const title = await read('comment.title'), path = await read('comment.vaultNotePath'), commentsBase = await read('commentsBase');
+    const aggregateTitle = aggregate ? await read('aggregateNote.title') : undefined;
     const citationNoteDestination = await citationNote.destination();
-    return { path, title, context: { ...input, ...citationNoteDestination.context, commentsBase,
+    return { path, title: aggregateTitle ?? title, context: { ...input, ...citationNoteDestination.context, commentsBase,
+      ...(aggregate ? { aggregateNote: { title: aggregateTitle, vaultNotePath: path } } : {}),
       zt: input.zt, raw: input.raw, comment: { ...input.comment, title, vaultNotePath: path } } };
   } };
 }

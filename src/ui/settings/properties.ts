@@ -4,9 +4,12 @@ import type { NoteProperty } from '../../types';
 import { toggle, type SettingsContext } from './context';
 import { propertyPreview } from './property-editor';
 import { propertyTable } from './property-table';
+import { aggregateNoteScope } from '../../note-destinations';
+import type { AnnotationContext, CommentContext } from '../../types';
 
 export function propertiesGroup(ctx: SettingsContext, kind: 'annotation' | 'citation' | 'comment' = 'annotation'): SettingDefinitionGroup {
-  const key = kind === 'comment' ? 'commentProperties' : kind === 'citation' ? 'citationNoteProperties' : 'properties';
+  const aggregate = kind === 'comment' ? ctx.owner.settings.commentNoteModality === 'aggregate' : kind === 'annotation' && ctx.owner.settings.annotationNoteModality === 'aggregate';
+  const key = kind === 'comment' ? aggregate ? 'aggregateCommentProperties' : 'commentProperties' : kind === 'citation' ? 'citationNoteProperties' : aggregate ? 'aggregateAnnotationProperties' : 'properties';
   const read = (): NoteProperty[] => ctx.owner.settings[key];
   const write = async (properties: NoteProperty[]): Promise<void> => { await ctx.patch({ [key]: properties }); ctx.update(); };
   return {
@@ -17,7 +20,7 @@ export function propertiesGroup(ctx: SettingsContext, kind: 'annotation' | 'cita
         return propertyTable(ctx.owner.app, setting.controlEl.createDiv({ cls: 'zaf-settings-properties' }), {
           read, write, label: `${kind === 'comment' ? 'Comment' : kind === 'citation' ? 'Citation' : 'Annotation'} note properties`,
           openTemplateFields: () => { void ctx.owner.openTemplateFields(); },
-          preview: propertyPreview(ctx, kind), defaults: () => defaultSettings()[key],
+          preview: propertyPreview(ctx, kind, aggregate ? async () => aggregateNoteScope(await ctx.previews.scope(kind) as AnnotationContext | CommentContext) : undefined), defaults: () => defaultSettings()[key],
         });
       } },
     ],

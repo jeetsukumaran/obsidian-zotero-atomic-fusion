@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "license": "AGPL-3.0-or-later",
   "private": true,
-  "description": "Browse Zotero References, Child notes, Attachments, Annotations, and Zotero descriptor tags; generate atomic notes and documents.",
+  "description": "Browse Zotero References, Child notes, Attachments, Annotations, and Zotero descriptor tags; generate notes and documents.",
   "type": "module",
   "scripts": {
     "dev": "node esbuild.config.mjs --watch",

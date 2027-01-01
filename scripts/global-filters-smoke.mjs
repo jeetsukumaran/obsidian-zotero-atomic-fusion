@@ -21,7 +21,7 @@ export async function verifyGlobalFilters({ page, context, pluginID, vault, arti
   const names = await page.evaluate(id => Object.fromEntries(Object.values(window.app.commands.commands)
     .filter(command => command.id.startsWith(`${id}:`)).map(command => [command.id.slice(id.length + 1), command.name.replace(/^Zotero Atomic Fusion: /, '')])), pluginID);
   expect(names).toEqual(expectedNames);
-  for (const [command, title] of [['create-citation-note', 'Generate citation notes'], ['create-comment-note', 'Generate Comment notes'], ['create-annotation-note', 'Generate atomic annotation notes']]) {
+  for (const [command, title] of [['create-citation-note', 'Generate citation notes'], ['create-comment-note', 'Generate Comment notes'], ['create-annotation-note', 'Generate annotation notes']]) {
     await execute(command);
     const picker = page.locator('.prompt:visible');
     await expect(picker.locator('.suggestion-item').first()).toBeVisible();

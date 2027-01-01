@@ -2,6 +2,7 @@ import { noteOrigin } from './backlinks';
 import { commentMarkdown } from './comment-content';
 import { resolveVaultFolder } from './paths';
 import { Templates } from './templates';
+import { aggregateNoteScope } from './note-destinations';
 import { libraryKey, stringValue, type AnnotationContext, type Catalog, type CommentContext, type NoteLinkContext, type ReferenceContext, type Settings, type TemplateKind, type VaultStore } from './types';
 
 export type OrdinaryPreviewKind = 'annotation' | 'citation' | 'comment';
@@ -15,7 +16,7 @@ export interface TemplatePreviewExample {
 }
 
 export function templatePreviewKind(kind: TemplateKind): OrdinaryPreviewKind {
-  return kind.startsWith('comment') ? 'comment' : kind.startsWith('citationNote') || kind === 'assetDirectory' ? 'citation' : 'annotation';
+  return kind.startsWith('comment') || kind.startsWith('aggregateComment') ? 'comment' : kind.startsWith('citationNote') || kind === 'assetDirectory' ? 'citation' : 'annotation';
 }
 
 /** Asset descriptors come from the selected record; previews do not read or copy binary files. */
@@ -79,11 +80,14 @@ export async function previewNoteScope(kind: OrdinaryPreviewKind, settings: Sett
 export async function previewTemplate(kind: TemplateKind, settings: Settings, vault: VaultStore, example: TemplatePreviewExample): Promise<{ rendered: string; result: string }> {
   const templates = new Templates(vault, settings);
   const context = await previewNoteScope(templatePreviewKind(kind), settings, vault, example, { content: ['body', 'commentBody', 'citationNoteBody'].includes(kind) });
-  const rendered = await templates.renderTextTemplate(kind, settings, { ...context, asset: example.asset });
+  const scope = kind.startsWith('aggregate') ? aggregateNoteScope(context as AnnotationContext | CommentContext) : context;
+  const rendered = await templates.renderTextTemplate(kind, settings, { ...scope, asset: example.asset });
   switch (kind) {
     case 'filename': return { rendered, result: (context as AnnotationContext).annotation.vaultNotePath! };
     case 'citationNoteFilename': return { rendered, result: context.citationNote!.vaultNotePath! };
     case 'commentFilename': return { rendered, result: (context as CommentContext).comment.vaultNotePath! };
+    case 'aggregateAnnotationFilename': return { rendered, result: (context as AnnotationContext).annotation.vaultNotePath! };
+    case 'aggregateCommentFilename': return { rendered, result: (context as CommentContext).comment.vaultNotePath! };
     case 'assetDirectory': return { rendered, result: resolveVaultFolder(rendered, settings.assetDirectoryAutoSanitize) };
     default: return { rendered, result: rendered };
   }

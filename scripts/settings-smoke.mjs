@@ -64,7 +64,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     expect(groups.find(group => group.heading === 'Policies').items.map(item => item.name)).toEqual(policyItems);
     await expect(row('Metadata property link names')).toHaveCount(0);
     await expect(root.getByText('General', { exact: true })).toHaveCount(0);
-    for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations']]) {
+    for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations'], ['Descriptor tag notes', 'descriptor tags'], ['Collection notes', 'collections']]) {
       await expect(row(name).locator('.setting-item-description')).toHaveText(`Configure Obsidian notes generated from Zotero ${item}`);
     }
     for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks', 'Shared link profiles']) await expect(row(name)).toHaveCount(0);
@@ -82,6 +82,24 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       await expect(settingsPage.locator('.zaf-preview-input:visible').last().locator('.setting-item-name')).toBeHidden();
     }
     checks.push('Generation rules check results start hidden on all note settings pages.');
+    for (const [name, key] of [['Annotation notes', 'annotationNoteModality'], ['Comment notes', 'commentNoteModality']]) {
+      await navigate(name);
+      await expect(row('Note modality').locator('input[value="atomic"]')).toBeChecked();
+      await row('Note modality').locator('input[value="aggregate"]').check();
+      await expect.poll(async () => (await saved())[key]).toBe('aggregate');
+      await navigate(name);
+      await expect(row('Note modality').locator('input[value="aggregate"]')).toBeChecked();
+      await expect(row(name === 'Comment notes' ? 'Aggregate title template' : 'Title template')).toBeVisible();
+      await expect.poll(async () => (await row('Note modality').boundingBox())?.x ?? Infinity).toBeLessThan(900);
+      const atomicBox = await row('Note modality').locator('input[value="atomic"]').boundingBox();
+      const aggregateBox = await row('Note modality').locator('input[value="aggregate"]').boundingBox();
+      expect(Math.abs(atomicBox.y - aggregateBox.y)).toBeLessThan(2);
+      expect(aggregateBox.x).toBeGreaterThan(atomicBox.x);
+      await settingsPage.screenshot({ path: join(artifacts, `settings-${key}-aggregate.png`) });
+      await row('Note modality').locator('input[value="atomic"]').check();
+      await expect.poll(async () => (await saved())[key]).toBe('atomic');
+    }
+    checks.push('Annotation and Comment modality settings persist and expose aggregate templates.');
     for (const [kind, name] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations'], ['zoteroDescriptorTags', 'Descriptor tags']]) {
       await navigate(`${name} workbench`);
       const headings = ['Display columns', 'Table organization', ...(kind === 'zoteroDescriptorTags' ? [] : ['Search', 'Additional hidden search fields', 'Opening and editing']), 'Shared workbench settings', 'Restore defaults'];
@@ -407,14 +425,14 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.screenshot({ path: join(artifacts, 'settings-citation-notes.png') });
     await navigate('Properties', 'Citation notes');
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toBeVisible();
-    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
-    await edit('zaf-settings-properties', 2, 'property');
+    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['type', 'citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
+    await edit('zaf-settings-properties', 3, 'property');
     await editor.getByLabel('Value', { exact: true }).fill('{{ citationNote.title }}'); await saveEditor();
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toHaveCount(1);
-    await expect(listRows('zaf-settings-properties')).toHaveCount(8);
-    expect((await saved()).citationNoteProperties[2].template).toBe('{{ citationNote.title }}');
+    await expect(listRows('zaf-settings-properties')).toHaveCount(9);
+    expect((await saved()).citationNoteProperties[3].template).toBe('{{ citationNote.title }}');
     expect((await saved()).properties).toEqual(originalReferences.properties);
-    await edit('zaf-settings-properties', 2, 'property');
+    await edit('zaf-settings-properties', 3, 'property');
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     await settingsPage.getByRole('button', { name: 'Restore defaults', exact: true }).click();
     await expect.poll(async () => (await saved()).citationNoteProperties).toEqual(originalReferences.citationNoteProperties);

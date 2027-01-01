@@ -1,4 +1,4 @@
-import type { SettingDefinitionPage } from 'obsidian';
+import type { SettingDefinitionGroup, SettingDefinitionPage } from 'obsidian';
 import { generationCheck } from './generation-check';
 import { run, type SettingsContext } from './context';
 import { baseDirectorySetting, blockIDSetting, templateSetting } from './templates';
@@ -6,14 +6,31 @@ import { propertiesGroup } from './properties';
 import { previewInput } from './preview-fields';
 import { noteRelationshipDefaultsGroup } from './note-relationships';
 
+function modality(ctx: SettingsContext, kind: 'annotation' | 'comment'): SettingDefinitionGroup {
+  const key = kind === 'annotation' ? 'annotationNoteModality' : 'commentNoteModality';
+  return { type: 'group', heading: 'Modality', items: [{ name: 'Note modality', render: setting => {
+    const group = setting.controlEl.createDiv({ cls: 'zaf-note-modality-options', attr: { role: 'radiogroup', 'aria-label': 'Note modality' } });
+    for (const [value, label] of [['atomic', 'Atomic'], ['aggregate', 'Aggregate']] as const) {
+      const option = group.createEl('label');
+      const input = option.createEl('input', { type: 'radio', attr: { name: `zaf-${kind}-modality`, value } });
+      input.checked = ctx.owner.settings[key] === value;
+      input.addEventListener('change', () => { if (input.checked) run(ctx, async () => { await ctx.patch({ [key]: value }); ctx.update(); }); });
+      option.createSpan({ text: label });
+    }
+  } }] };
+}
+
 export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage {
   return {
     type: 'page', name: 'Annotation notes', desc: 'Configure Obsidian notes generated from Zotero annotations', items: [
       previewInput(ctx, 'annotation'),
     generationCheck(ctx, 'annotation'),
+      modality(ctx, 'annotation'),
       { type: 'group', heading: 'Destination', items: [
       baseDirectorySetting(ctx, 'annotation'),
-      templateSetting(ctx, 'filename', 'Filename template', 'Defaults group notes by citation key or parent Zotero key, with attachment key, annotation order, and heading in the filename. A leading / uses the vault root; .md is added automatically.'),
+      templateSetting(ctx, ctx.owner.settings.annotationNoteModality === 'aggregate' ? 'aggregateAnnotationFilename' : 'filename', 'Filename template', ctx.owner.settings.annotationNoteModality === 'aggregate'
+        ? 'Use Reference and attachment fields. A leading / uses the vault root; .md is added automatically.'
+        : 'Defaults group notes by citation key or parent Zotero key, with attachment key, annotation order, and heading in the filename. A leading / uses the vault root; .md is added automatically.'),
       {
         name: 'Maximum filename length', desc: 'Optional limit in UTF-8 bytes, including the extension, for notes and assets.',
         render: setting => void setting.addText(input => {
@@ -30,6 +47,7 @@ export function annotationNotesPage(ctx: SettingsContext): SettingDefinitionPage
       },
       ] },
       { type: 'group', heading: 'Content', items: [
+        ...(ctx.owner.settings.annotationNoteModality === 'aggregate' ? [templateSetting(ctx, 'aggregateAnnotationTitle', 'Title template', 'Sets the aggregate note title.')] : []),
         templateSetting(ctx, 'heading', 'Heading template', 'Sets annotation.heading for filenames, annotation note content, and properties.'),
         blockIDSetting(ctx),
         templateSetting(ctx, 'body', 'Body template', 'LiquidJS supports loops, conditions, filters, includes, and layouts inside this vault.'),
@@ -64,11 +82,15 @@ export function commentNotesPage(ctx: SettingsContext): SettingDefinitionPage {
   return { type: 'page', name: 'Comment notes', desc: 'Configure Obsidian notes generated from Zotero child notes', items: [
     previewInput(ctx, 'comment'),
     generationCheck(ctx, 'comment'),
+    modality(ctx, 'comment'),
     { type: 'group', heading: 'Destination', items: [
     baseDirectorySetting(ctx, 'comment'),
-    templateSetting(ctx, 'commentFilename', 'Filename template', 'Relative to the base directory. Defaults group notes by citation key or parent Zotero key, with the creation timestamp (YYYYMMDDHHmmss) and optional title in the filename.'),
+    templateSetting(ctx, ctx.owner.settings.commentNoteModality === 'aggregate' ? 'aggregateCommentFilename' : 'commentFilename', 'Filename template', ctx.owner.settings.commentNoteModality === 'aggregate'
+      ? 'Use Reference fields. The path is relative to the base directory.'
+      : 'Relative to the base directory. Defaults group notes by citation key or parent Zotero key, with the creation timestamp (YYYYMMDDHHmmss) and optional title in the filename.'),
     ] },
     { type: 'group', heading: 'Content', items: [
+    ...(ctx.owner.settings.commentNoteModality === 'aggregate' ? [templateSetting(ctx, 'aggregateCommentTitle', 'Aggregate title template', 'Sets the aggregate note title.')] : []),
     templateSetting(ctx, 'commentTitle', 'Title template', 'Sets comment.title. Reference metadata remains in reference.*.'),
     templateSetting(ctx, 'commentBody', 'Body template', 'comment.note contains converted Markdown when generating notes. Embedded images are copied from locally available files.'),
     ] },

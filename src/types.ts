@@ -64,6 +64,7 @@ export interface NoteOrigin {
 
 export interface AnnotationContext {
   origin?: NoteOrigin;
+  aggregateNote?: { title?: string; vaultNotePath?: string };
   annotationsBase?: string;
   citationNotesBase?: string;
   annotation: Record<string, unknown> & {
@@ -122,6 +123,7 @@ export interface ZoteroDescriptorTagLibrary { library: NonNullable<ZoteroRecord[
 /** Reference rendering does not inherit values from an arbitrary selected annotation. */
 export interface ReferenceContext {
   origin?: NoteOrigin;
+  aggregateNote?: { title?: string; vaultNotePath?: string };
   reference: ReferenceFields;
   citationNote?: CitationNoteFields;
   collections: Fields[];
@@ -193,11 +195,11 @@ export type TargetFilters = Record<FilterMode, FilterSet>;
 export type GlobalFilters = { enabled: boolean } & Record<FilterTarget, TargetFilters>;
 
 export type TemplateSource = 'inline' | 'file';
-export type TemplateKind = 'heading' | 'filename' | 'assetDirectory' | 'body' | 'citationNoteFilename' | 'citationNoteTitle' | 'citationNoteBody' | 'commentFilename' | 'commentTitle' | 'commentBody';
-export type PathTemplateKind = 'filename' | 'assetDirectory' | 'citationNoteFilename' | 'commentFilename';
+export type TemplateKind = 'heading' | 'filename' | 'assetDirectory' | 'body' | 'citationNoteFilename' | 'citationNoteTitle' | 'citationNoteBody' | 'commentFilename' | 'commentTitle' | 'commentBody' | 'aggregateAnnotationFilename' | 'aggregateAnnotationTitle' | 'aggregateCommentFilename' | 'aggregateCommentTitle';
+export type PathTemplateKind = 'filename' | 'assetDirectory' | 'citationNoteFilename' | 'commentFilename' | 'aggregateAnnotationFilename' | 'aggregateCommentFilename';
 
 export function isPathTemplate(kind: TemplateKind): kind is PathTemplateKind {
-  return kind === 'filename' || kind === 'assetDirectory' || kind === 'citationNoteFilename' || kind === 'commentFilename';
+  return kind === 'filename' || kind === 'assetDirectory' || kind === 'citationNoteFilename' || kind === 'commentFilename' || kind === 'aggregateAnnotationFilename' || kind === 'aggregateCommentFilename';
 }
 export type MissingImagePolicy = 'abort' | 'export';
 
@@ -210,6 +212,24 @@ export interface ZoteroDescriptorTagViewExpression {
 }
 
 export interface Settings {
+  annotationNoteModality: 'atomic' | 'aggregate';
+  commentNoteModality: 'atomic' | 'aggregate';
+  aggregateAnnotationFilenameSource: TemplateSource;
+  aggregateAnnotationFilenameTemplate: string;
+  aggregateAnnotationFilenameTemplatePath: string;
+  aggregateAnnotationFilenameAutoSanitize: boolean;
+  aggregateAnnotationTitleSource: TemplateSource;
+  aggregateAnnotationTitleTemplate: string;
+  aggregateAnnotationTitleTemplatePath: string;
+  aggregateAnnotationProperties: NoteProperty[];
+  aggregateCommentFilenameSource: TemplateSource;
+  aggregateCommentFilenameTemplate: string;
+  aggregateCommentFilenameTemplatePath: string;
+  aggregateCommentFilenameAutoSanitize: boolean;
+  aggregateCommentTitleSource: TemplateSource;
+  aggregateCommentTitleTemplate: string;
+  aggregateCommentTitleTemplatePath: string;
+  aggregateCommentProperties: NoteProperty[];
   descriptorNotes: MetadataNoteSettings;
   collectionNotes: MetadataNoteSettings;
   noteRelationships: NoteRelationship[];

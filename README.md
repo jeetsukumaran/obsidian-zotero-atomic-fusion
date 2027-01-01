@@ -14,7 +14,7 @@ Link, synthesize, write, and think in Obsidian.
 
 Highlight individual concepts and assign Zotero descriptor tags as you read in Zotero, then develop your thinking and writing in Obsidian.
 
-Zotero Atomic Fusion turns each annotation into an atomic anchor note you can link to or embed in arguments, comparisons, and syntheses. Zotero descriptor tags, collections, and bibliographic metadata carry through into configurable properties and links, keeping each idea connected to its context.
+Zotero Atomic Fusion generates atomic notes for individual annotations or aggregate notes for selected annotations of a Reference. You can link to or embed them in arguments, comparisons, and syntheses. Zotero descriptor tags, collections, and bibliographic metadata carry through into configurable properties and links.
 
 Keep Zotero records, highlights, and child notes in Zotero, and use generated
 Citation, Annotation, and Comment notes as anchors for your Obsidian writing.
@@ -45,7 +45,7 @@ Your Zotero descriptor tag keywords and classifications can become connections i
 Create Descriptor and Collection notes with LiquidJS templates or regular-expression replacements,
 then connect them to Citation, Annotation, and Comment notes through configurable links and backlinks.
 
-- **Atomic notes, connected context.** Generate an Annotation note for each highlight or image, a Comment note for each Zotero child note, and a Citation note anchoring each Reference.
+- **Notes with connected context.** Generate individual Annotation and Comment notes or group selected records into aggregate notes, alongside a Citation note anchoring each Reference.
 - **Metadata that fits your vault.** Give Descriptor and Collection notes their own templates, properties, and folder hierarchies. Configure link names and display text centrally.
 - **Hierarchical views for rediscovery.** Browse collection trees, expand References into their related records, and expand Zotero descriptor tags into assigned materials organized by type. Group Zotero descriptor tag names to bring related topics together.
 - **Naming and Zotero descriptor tag management.** Control generated note titles, folders, and filenames; preview Zotero descriptor tag renames, find-and-replace operations, deletions, and color changes.
@@ -81,7 +81,7 @@ Start with the paper, book, or other top-level Zotero item. A Reference can also
 Bring the longer notes written in Zotero into the same workspace as your developing ideas.
 
 - Search and preview formatted child-note content across References.
-- Generate separate Comment notes, gather them into a document, or copy their Markdown.
+- Generate individual or aggregate Comment notes, gather them into a document, or copy their Markdown.
 
 ![Child notes workbench showing a linked table of contents and its Reference preview](docs/assets/child-notes.png)
 
@@ -99,7 +99,7 @@ Find the file behind a passage and see how it relates to the rest of your readin
 Turn the concepts you highlighted and assigned Zotero descriptor tags in Zotero into reusable anchors for your thinking and writing.
 
 - Filter, flag, and group annotations while previewing text, images, and mathematics.
-- Generate individual Annotation notes to link or embed, with links back to Zotero and configurable topic-note links and backlinks.
+- Generate individual or aggregate Annotation notes to link or embed, with links back to Zotero and configurable topic-note links and backlinks.
 - The default `[!annotation]` callout uses a custom quotation icon and theme-aware styling while the plugin is enabled.
 - Assemble selections into a reading document or slide deck.
 
@@ -189,7 +189,7 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 1. In Zotero, highlight a few passages around a concept and give those annotations a shared Zotero descriptor tag.
 2. In Obsidian, run **Zotero Atomic Fusion: References: Open workbench** from the command palette. Choose a collection or search for a paper; expand a Reference to inspect related records.
 3. In the **Annotations** workbench sidebar, enable **Annotations** under both **Sources** and **Scope**, then mark your Zotero descriptor tag **Include (+)**. Select a few rows with Ctrl/Cmd-click and set **Apply to** to **Mouse-selected**.
-4. Choose **Actions… → Annotation notes → Generate atomic annotation notes**. Check the destinations and generate the notes.
+4. Choose **Actions… → Annotation notes → Generate annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 
 To carry classifications into the vault, open the **Notes** settings group. It contains **Descriptor tag notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
@@ -203,9 +203,15 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Citation note | `References/Sources/<initial>/<source-key>/@<source-key>.md` |
 | Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
 | Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
+| Aggregate Annotation note | `References/Sources/<initial>/<source-key>/<source-key>--Annotations.md` |
+| Aggregate Comment note | `References/Sources/<initial>/<source-key>/<source-key>--Comments.md` |
 | Imported Annotation and Comment assets | `References/Sources/<initial>/<source-key>/_assets/` |
 
 Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Forward links and backlinks are enabled initially, while creation of missing related notes is disabled.
+
+Annotation and Comment notes default to **Atomic** modality. Select **Aggregate** in either settings page to group the records actioned in an operation by their rendered destination. The default aggregate filename groups them by Reference. An aggregate Annotation filename can use `attachment.*` or `zt.attachmentKey` to create a separate file for each attachment. Aggregate Comment destination, title, and property templates use Reference data; aggregate Annotation templates also have attachment data. Neither exposes individual `comment.*` or `annotation.*` fields. Use `aggregateNote.title` and `aggregateNote.vaultNotePath` for the aggregate note. When records sharing a destination produce different aggregate titles or properties, generation reports an error; include the distinguishing fields in the filename to separate them.
+
+Each aggregate note has a level-one title and renders the existing body template for each selected record beneath it. Regenerating an aggregate replaces its body with the records selected for that operation, so unselected records are omitted. Atomic and aggregate filename, title, and property settings remain separate when switching modality. Entry heading, body, image, and relationship settings remain shared.
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 

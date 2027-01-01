@@ -123,7 +123,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       return binding.dispose;
     },
   });
-  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes', desc: `Create Obsidian notes for ${kind === 'descriptor' ? 'Zotero descriptor tags' : 'collections'}.`, items: [
+  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes', desc: `Configure Obsidian notes generated from Zotero ${kind === 'descriptor' ? 'descriptor tags' : 'collections'}`, items: [
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
     { type: 'group', heading: 'Filters', items: [

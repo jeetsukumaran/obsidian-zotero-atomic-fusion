@@ -16,7 +16,7 @@ export interface AnnotationActionOptions {
   relationships: NoteRelationship[];
 }
 export const ANNOTATION_ACTION_LABELS: Record<AnnotationAction, string> = {
-  'annotation-notes': 'Generate atomic annotation notes',
+  'annotation-notes': 'Generate annotation notes',
   export: 'Export annotations to file…',
   delete: 'Delete annotations in Zotero…',
 };
@@ -49,7 +49,9 @@ export class AnnotationActionDialog extends Modal {
       () => ({ baseOverride: options.baseOverride }), options.relationships, ['annotation']);
     if (preview) this.disposePreview = preview.dispose;
     if (this.action === 'annotation-notes') {
-      this.contentEl.createEl('p', { text: 'Generate one note per annotation in this operation. Existing notes at the configured paths have their bodies and generated properties replaced.' });
+      this.contentEl.createEl('p', { text: this.settings.annotationNoteModality === 'aggregate'
+        ? 'Group the selected annotations by their configured destinations. Existing notes at those paths have their bodies and generated properties replaced.'
+        : 'Generate one note per annotation in this operation. Existing notes at the configured paths have their bodies and generated properties replaced.' });
       text('Base directory', options.baseOverride, value => { options.baseOverride = value; preview?.refresh(); });
       new Setting(this.contentEl).setName('Preserve unmanaged fields').addToggle(toggle => toggle.setValue(options.preserveUnmanagedFields).onChange(value => { options.preserveUnmanagedFields = value; }));
       new Setting(this.contentEl).setName('Missing images').addDropdown(dropdown => dropdown.addOptions({ abort: 'Skip annotation', export: 'Export without image' }).setValue(options.missingImagePolicy).onChange(value => { options.missingImagePolicy = value as Settings['missingImagePolicy']; }));

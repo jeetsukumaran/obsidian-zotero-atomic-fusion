@@ -55,8 +55,8 @@ export async function verifyCitationNotes({ page, pluginID, vault, artifacts, ch
     return original;
   }, pluginID);
   await cell.click({ button: 'right' });
-  await revealWorkbenchAction(page, 'Generate atomic annotation notes');
-  await page.locator('.menu-item').filter({ has: page.getByText('Generate atomic annotation notes', { exact: true }) }).click();
+  await revealWorkbenchAction(page, 'Generate annotation notes');
+  await page.locator('.menu-item').filter({ has: page.getByText('Generate annotation notes', { exact: true }) }).click();
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
   const annotationPath = await page.evaluate(() => window.app.vault.getMarkdownFiles().find(file => file.path.startsWith('References/Sources/') && !file.name.startsWith('@'))?.path);

@@ -4,7 +4,7 @@ import { AnnotationExporter, type ExportResult } from './exporter';
 import { CommentExporter } from './comment-exporter';
 import { buildMetadataNodes, MetadataNotes, type MetadataNode, type MetadataNotePlan, type MetadataNoteReplacement, type MetadataNoteWrite } from './metadata-notes';
 import { appendBacklinks, parseNote, renderNote, updateNoteProperties, updateProperties } from './note';
-import { referenceContext } from './note-destinations';
+import { aggregateNoteScope, referenceContext } from './note-destinations';
 import { NoteOperationCancelled, noteDefinitionLocation, withNoteContext } from './note-errors';
 import { loadNoteRelationships, NOTE_KIND_LABELS, relationshipID, type NoteRelationship } from './note-relationships';
 import { validateBacklinkProperty } from './properties';
@@ -75,6 +75,22 @@ export interface NoteOperationPlan {
 
 interface RenderedNote { body: string; properties: Record<string, Json>; files: Map<string, Uint8Array>; preserve: boolean; replaceAssets?: boolean; propertiesOnly?: boolean; }
 
+/** Nest entry headings beneath the aggregate title without changing fenced code. */
+function aggregateEntry(body: string, heading: string): string {
+  let fence = '';
+  const lines = body.trim().split('\n').map(line => {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = '';
+      return line;
+    }
+    return fence ? line : line.replace(/^( {0,3})(#{1,5})(?=\s|$)/, '$1#$2');
+  });
+  if (!/^ {0,3}##\s/.test(lines[0] ?? '')) lines.unshift(`## ${heading.replace(/\s+/g, ' ').trim()}`, '');
+  return lines.join('\n');
+}
+
 /** Standalone exporter calls retain supplied records; workbench actions pass their complete captured catalog. */
 export function catalogForContexts(contexts: NoteLinkContext[]): Catalog {
   const records = new Map<string, ZoteroRecord>(), references = new Map<string, ReferenceContext>();
@@ -110,6 +126,11 @@ export class NoteOperations {
   private readonly source: ZoteroSource;
   private readonly annotationsExporter: AnnotationExporter;
   private readonly commentsExporter: CommentExporter;
+
+  private isAggregate(kind: NoteKind): boolean {
+    return kind === 'annotation' ? this.settings.annotationNoteModality === 'aggregate'
+      : kind === 'comment' && this.settings.commentNoteModality === 'aggregate';
+  }
 
   constructor(private readonly vault: VaultStore, private readonly settings: Settings, private readonly catalog: Catalog,
     private readonly dependencies: NoteOperationDependencies = {}) {
@@ -330,7 +351,10 @@ export class NoteOperations {
       const ordinary = plan.notes.filter(note => !note.metadata), paths = new Map<string, OperationNote>();
       for (const note of ordinary) {
         const previous = paths.get(note.path);
-        if (previous && previous.id !== note.id) throw new Error(`Multiple ${previous.kind === note.kind ? `${note.kind} notes` : 'note kinds'} render to ${note.path}. Choose distinct filenames.`);
+        if (previous && previous.id !== note.id && !(previous.kind === note.kind && this.isAggregate(note.kind)
+          && this.ownerID(previous.context as NoteLinkContext) === this.ownerID(note.context as NoteLinkContext))) {
+          throw new Error(`Multiple ${previous.kind === note.kind ? `${note.kind} notes` : 'note kinds'} render to ${note.path}. Choose distinct filenames.`);
+        }
         paths.set(note.path, note);
       }
       const primaryPaths = new Set(plan.roots.map(note => note.path));
@@ -373,7 +397,10 @@ export class NoteOperations {
   private async render(note: OperationNote, options: NoteOperationOptions, processing: PropertyProcessing, warnings: string[]): Promise<RenderedNote> {
     if (!note.primary && this.vault.exists(note.path) && (note.kind === 'annotation' || note.kind === 'comment' || note.kind === 'citation')) {
       return { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true,
-        properties: await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
+        properties: this.isAggregate(note.kind)
+          ? await this.templates.renderProperties(note.kind === 'annotation' ? this.settings.aggregateAnnotationProperties : this.settings.aggregateCommentProperties,
+            aggregateNoteScope(note.context as AnnotationContext | CommentContext), this.settings, processing)
+          : await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
     }
     if (note.kind === 'annotation') {
       const context = note.context as AnnotationContext;
@@ -389,12 +416,73 @@ export class NoteOperations {
       properties: await this.templates.noteProperties('citation', this.settings, context, processing), preserve: options.preserveUnmanagedFields ?? this.settings.citationNotePreserveUnmanagedFields };
   }
 
+  private async renderAggregate(notes: OperationNote[], options: NoteOperationOptions, processing: PropertyProcessing, warnings: string[], inlineImages = false): Promise<RenderedNote> {
+    const first = notes.find(note => note.primary) ?? notes[0]!;
+    const preserve = options.preserveUnmanagedFields ?? (first.kind === 'annotation' ? this.settings.preserveUnmanagedFields : this.settings.commentPreserveUnmanagedFields);
+    const properties = await this.aggregateProperties(notes, processing);
+    const files = new Map<string, Uint8Array>(), entries: string[] = [];
+    for (const note of notes) {
+      const context = note.context as AnnotationContext | CommentContext;
+      const entry = note.kind === 'annotation'
+        ? await this.annotationsExporter.renderEntry(context as AnnotationContext, (context as AnnotationContext).annotationsBase!, options.missingImagePolicy ?? this.settings.missingImagePolicy, warnings, first.path)
+        : await this.commentsExporter.renderEntry(context as CommentContext, inlineImages, warnings, first.path);
+      for (const [path, bytes] of entry.files) {
+        const previous = files.get(path);
+        if (previous && !Buffer.from(previous).equals(bytes)) throw new Error(`Different assets render to ${path}.`);
+        files.set(path, bytes);
+      }
+      const heading = note.kind === 'annotation' ? (context as AnnotationContext).annotation.heading : (context as CommentContext).comment.title;
+      entries.push(aggregateEntry(entry.body, heading));
+    }
+    return { body: `# ${first.title.replace(/\s+/g, ' ').trim()}\n\n${entries.join('\n\n')}`, files, properties, preserve,
+      replaceAssets: first.kind === 'annotation' };
+  }
+
+  private async aggregateProperties(notes: OperationNote[], processing: PropertyProcessing): Promise<Record<string, Json>> {
+    const first = notes.find(note => note.primary) ?? notes[0]!;
+    const mappings = first.kind === 'annotation' ? this.settings.aggregateAnnotationProperties : this.settings.aggregateCommentProperties;
+    let properties: Record<string, Json> | undefined;
+    for (const note of notes) {
+      const context = note.context as AnnotationContext | CommentContext;
+      if (note.title !== first.title) throw new Error(`Aggregate titles differ for ${first.path}. Include the distinguishing fields in the filename.`);
+      const fields = await this.templates.renderProperties(mappings, aggregateNoteScope(context), this.settings, processing);
+      if (properties && JSON.stringify(properties) !== JSON.stringify(fields)) throw new Error(`Aggregate properties differ for ${first.path}. Include the distinguishing fields in the filename.`);
+      properties = fields;
+    }
+    return properties ?? {};
+  }
+
+  /** Render selected aggregate notes for the clipboard without writing notes or assets. */
+  async renderClipboardAggregates(roots: NoteRoot[], processing: PropertyProcessing): Promise<{ notes: string[]; warnings: string[] }> {
+    const plan = await this.plan(roots, { relationships: this.settings.noteRelationships.map(row => ({ ...row, createDestination: false, backlink: false })) });
+    if (plan.cancelled) throw new NoteOperationCancelled();
+    if (plan.errors.length) throw new Error(plan.errors.join('\n'));
+    const groups = new Map<string, OperationNote[]>(), warnings = [...plan.warnings], notes: string[] = [];
+    for (const note of plan.roots) {
+      const group = groups.get(note.path) ?? []; group.push(note); groups.set(note.path, group);
+    }
+    for (const group of groups.values()) {
+      const content = await this.renderAggregate(group, {}, processing, warnings, true);
+      const properties = { ...content.properties };
+      for (const relation of plan.relationships) if (group.includes(relation.origin) && !relation.failed) for (const { forward } of relation.targets) if (forward) {
+        if (Object.hasOwn(content.properties, forward.property)) throw new Error(`Relationship property “${forward.property}” conflicts with a configured property in ${forward.path}.`);
+        properties[forward.property] = appendBacklinks(properties[forward.property], [forward.link], forward.property);
+      }
+      notes.push(renderNote(undefined, { body: content.body, properties }));
+    }
+    return { notes, warnings };
+  }
+
   async executePlan(plan: NoteOperationPlan, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ExportResult<OperationNote>> {
     const result: ExportResult<OperationNote> = { notes: [], created: 0, updated: 0, unchanged: 0, skipped: plan.skipped,
       errors: [...plan.errors], warnings: [...plan.warnings], cancelled: plan.cancelled };
     if (plan.errors.length || plan.cancelled) return result;
     const processing = new PropertyProcessing(this.settings.propertyErrorPolicy, result.warnings, this.dependencies.decidePropertyError);
     const rendered = new Map<string, RenderedNote>(), allAssets = new Map<string, Uint8Array>(), renderFailures = new Set<string>();
+    const aggregateGroups = new Map<string, OperationNote[]>(), aggregateRendered = new Map<string, RenderedNote>(), processedAssets = new Set<string>();
+    for (const note of plan.notes) if (this.isAggregate(note.kind)) {
+      const group = aggregateGroups.get(note.path) ?? []; group.push(note); aggregateGroups.set(note.path, group);
+    }
     const preserved = new Map<string, Set<string>>(), activeProperties = new Map<string, Set<string>>();
     const literalRelationshipProperties = (plan.options.relationships ?? []).flatMap(row => [row.forwardProperty, row.backlinkProperty])
       .map(name => name.trim()).filter(name => name && !name.includes('{{') && !name.includes('{%'));
@@ -411,7 +499,15 @@ export class NoteOperations {
         preserved.set(note.path, new Set([...names, ...literalRelationshipProperties]));
         if (note.metadata || note.primary && this.vault.exists(note.path) && plan.options.linksOnly) continue;
         let content: RenderedNote;
-        try { content = await this.render(note, plan.options, processing, result.warnings); }
+        try {
+          const group = aggregateGroups.get(note.path) ?? [];
+          const prior = aggregateRendered.get(note.path);
+          content = prior ?? (group.length && (group.some(other => other.primary) || !this.vault.exists(note.path))
+            ? await this.renderAggregate(group, plan.options, processing, result.warnings)
+            : group.length ? { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true, properties: await this.aggregateProperties(group, processing) }
+              : await this.render(note, plan.options, processing, result.warnings));
+          if (group.length) aggregateRendered.set(note.path, content);
+        }
         catch (error) {
           if (signal?.aborted || error instanceof NoteOperationCancelled || error instanceof PropertyProcessingStopped) throw error;
           const context = note.kind === 'annotation' ? note.context as AnnotationContext : undefined;
@@ -420,6 +516,8 @@ export class NoteOperations {
         }
         for (const name of names) if (Object.hasOwn(content.properties, name)) throw new Error(`Relationship property “${name}” conflicts with a configured property in ${note.path}.`);
         rendered.set(note.id, content);
+        if (processedAssets.has(note.path)) continue;
+        processedAssets.add(note.path);
         for (const [path, bytes] of content.files) {
           if (plan.notes.some(target => target.path === path)) throw new Error(`An asset collides with a generated note: ${path}`);
           const previous = allAssets.get(path);
@@ -549,6 +647,8 @@ export class NoteOperations {
         if (!candidates.length) continue;
         const origin = await this.resolve(request, false, {}, processing, signal);
         if (!origin || !this.vault.exists(origin.path)) continue;
+        // A regenerated aggregate contains only its selected records, even when other records share its path.
+        if (this.isAggregate(request.kind) && written.has(origin.path)) continue;
         const relation: PlannedRelationship = { origin, owner: origin, row, targets: [], failed: false };
         for (const candidate of candidates) await this.appendTarget(relation, targets.get(this.rootID(candidate.request))!, candidate.context, processing);
         if (!relation.failed) for (const { backward } of relation.targets) if (backward) add(backward);

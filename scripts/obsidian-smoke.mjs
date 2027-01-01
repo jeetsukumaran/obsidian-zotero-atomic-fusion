@@ -44,6 +44,12 @@ records.push({ ...structuredClone(records[0]), key: 'NOANNOT1', data: { itemType
 if (process.env.OBSIDIAN_RELATIONSHIPS_ONLY === '1') {
   records.push({ key: 'COMMENT1', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Research note</p>', tags: [] } });
 }
+if (process.env.OBSIDIAN_AGGREGATE_ONLY === '1') {
+  records.push(
+    { key: 'COMMENT1', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>First child note</p>', tags: [] } },
+    { key: 'COMMENT2', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Second child note</p>', tags: [] } },
+  );
+}
 if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAGS_ONLY === '1') {
   for (const record of records.slice(0, 4)) record.data.tags = [{ tag: 'Topic/A' }, { tag: 'topic/a', type: 1 }];
   const library = records[0].library;
@@ -454,6 +460,28 @@ try {
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'references-workbench-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_AGGREGATE_ONLY === '1') {
+    await page.evaluate(async id => {
+      const plugin = window.app.plugins.plugins[id];
+      Object.assign(plugin.settings, { annotationNoteModality: 'aggregate', commentNoteModality: 'aggregate',
+        autoCreateAnnotationNote: true, autoCreateCommentNote: true, importImages: false });
+      await plugin.session.ensure('comments');
+      const snapshot = plugin.session.snapshot;
+      await plugin.openAnnotationNotes(snapshot.catalog.annotations, snapshot);
+      await plugin.itemOperations.openComments(snapshot.catalog.comments, snapshot);
+    }, pluginID);
+    const base = join(vault, 'References/Sources/L/lovelace2024');
+    const annotations = await readFile(join(base, 'lovelace2024--Annotations.md'), 'utf8');
+    const comments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
+    expect(annotations).toContain('# lovelace2024--Annotations');
+    expect(annotations).toContain('Diversity depends on isolation.');
+    expect(annotations).toContain('Species richness across islands');
+    expect(comments).toContain('## First child note');
+    expect(comments).toContain('## Second child note');
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    await page.screenshot({ path: join(artifacts, 'aggregate-comment-note.png') });
+    checks.push('Opening selected Annotations and Child notes creates one aggregate file for each kind in the isolated vault.');
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_SETTINGS_ONLY === '1') {
     // Settings scenarios address fixture annotations in oldest-first order.
     await page.evaluate(id => { Object.assign(window.app.plugins.plugins[id].settings,
@@ -602,7 +630,7 @@ try {
   checks.push('The Template variables command opens a searchable non-modal window, reuses it, preserves the glossary after a failed refresh, and leaves workbench search usable.');
   await expect(workbench.getByLabel('Action target', { exact: true })).toHaveValue('all-filtered');
   expect(await workbench.getByLabel('Action target', { exact: true }).locator('option').allTextContents()).toEqual(['All filtered', 'Mouse-selected', 'Flagged', 'Unflagged']);
-  await action('Generate atomic annotation notes');
+  await action('Generate annotation notes');
   await expect(modal).toContainText('2 annotations · All filtered');
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   const rows = workbench.locator('.tabulator-row:not(.tabulator-group)');
@@ -1033,7 +1061,7 @@ try {
   await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.file?.path)).toContain('00014');
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   await closeOpenedAnnotationNote();
-  await rowAction('Generate atomic annotation notes');
+  await rowAction('Generate annotation notes');
   await expect(modal).toContainText(/mouse-selected/i);
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
@@ -1047,7 +1075,7 @@ try {
   await rowAction('Copy annotation notes to clipboard');
   await expect.poll(() => page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT002');
   expect(await page.evaluate(async () => await require('@electron/remote').clipboard.readText())).toContain('annotation-key: ANNOT001');
-  for (const label of ['Generate atomic annotation notes', 'Export annotations to file…', 'Edit descriptor tags…']) {
+  for (const label of ['Generate annotation notes', 'Export annotations to file…', 'Edit descriptor tags…']) {
     await rowAction(label); await expect(modal).toContainText(label === 'Edit descriptor tags…' ? /2 selected items · mouse-selected/i : /2 annotations · mouse-selected/i);
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
@@ -1204,7 +1232,7 @@ try {
   await popoutRow.locator('.zaf-flag-toggle').click();
   await expect(popoutStatus).toContainText('0 flagged');
   checks.push('A bounded workbench moves to a native popout window and continues filtering independently.');
-  await action('Generate atomic annotation notes');
+  await action('Generate annotation notes');
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const generated = await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path));
@@ -1213,10 +1241,10 @@ try {
   const first = await readFile(join(vault, annotationNotePath), 'utf8');
   expect(first).toContain('reference-authors:'); expect(first).toContain('Ada Lovelace'); expect(first).toContain('^zotero-12345-ANNOT001');
   expect(await readFile(join(vault, 'References/Sources/L/lovelace2024/_assets/lovelace2024-ANNOT002-image.png'))).toEqual(Buffer.from(png));
-  await action('Generate atomic annotation notes'); await modal.getByRole('button', { name: 'Generate', exact: true }).click();
+  await action('Generate annotation notes'); await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   await expect(page.locator('.notice').filter({ hasText: '2 unchanged' }).last()).toBeVisible();
-  await action('Generate atomic annotation notes');
+  await action('Generate annotation notes');
   await modal.getByLabel('Base directory', { exact: true }).fill('Batches/Reading');
   await page.screenshot({ path: join(artifacts, 'atomic-note-generation.png') });
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
@@ -1438,7 +1466,7 @@ try {
   await searchSettings(workbench, dialog => dialog.getByRole('button', { name: 'Clear filters', exact: true }).click());
   await expect(status).toContainText('3 filtered');
   checks.push('Library checkboxes include libraries without collections, survive restoration, scope actions, combine with collection selection, and reset with Clear filters.');
-  await action('Generate atomic annotation notes'); await modal.getByRole('button', { name: 'Generate', exact: true }).click();
+  await action('Generate annotation notes'); await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   expect(await readFile(join(vault, 'database-annotations/native2024/native2024__ATTACH01__00012-00001__Committed in WAL.md'), 'utf8')).toContain('Committed in WAL');
   expect(await readFile(join(vault, 'database-annotations/group2024/group2024__ATTACH01__00002-00001__Group text.md'), 'utf8')).toContain('zotero-77-ANNOT001');

@@ -201,8 +201,8 @@ try {
   await page.waitForFunction(count => window.__readmeView.mouseSelected.size === count, capture.flowKeys.length);
   await workbench.getByLabel('Action target', { exact: true }).selectOption('mouse-selected');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
-  await revealWorkbenchAction(page, 'Generate atomic annotation notes');
-  const generateAction = page.locator('.menu-item:visible').filter({ has: page.getByText('Generate atomic annotation notes', { exact: true }) });
+  await revealWorkbenchAction(page, 'Generate annotation notes');
+  const generateAction = page.locator('.menu-item:visible').filter({ has: page.getByText('Generate annotation notes', { exact: true }) });
   await generateAction.hover();
   flow.push([await frame('flow-menu', false), 2]);
   await generateAction.click();

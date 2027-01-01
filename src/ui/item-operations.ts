@@ -24,6 +24,8 @@ import { confirmBulkOpen } from './bulk-open';
 import type { NoteRelationship } from '../note-relationships';
 import type { Settings } from '../types';
 import { noteGenerationSummary } from './note-generation-summary';
+import { validateAggregateDestinations } from '../note-destinations';
+import { NoteOperations } from '../note-operations';
 
 function confirmCreation(app: App, paths: string[], contexts: CommentContext[], settings: Settings, snapshot: WorkbenchSnapshot): Promise<{ always: boolean; relationships: NoteRelationship[] } | undefined> {
   return new Promise(resolve => {
@@ -65,8 +67,9 @@ export class ItemOperations {
       this.owner.session.assertGlobalFilters(snapshot.settings);
       const exporter = this.exporter(snapshot), vault = new ObsidianStore(this.owner.app);
       const destinations = await Promise.all(contexts.map(context => exporter.destination(context)));
+      if (this.owner.settings.commentNoteModality === 'aggregate') validateAggregateDestinations(destinations);
       const paths = [...new Set(destinations.map(note => note.path))];
-      if (paths.length !== destinations.length) throw new Error('Multiple child notes render to the same path. Choose distinct filenames.');
+      if (paths.length !== destinations.length && this.owner.settings.commentNoteModality !== 'aggregate') throw new Error('Multiple child notes render to the same path. Choose distinct filenames.');
       if (!await confirmBulkOpen(this.owner.app, 'Open Comment notes', paths.length, this.owner.settings.bulkOpenWarningThreshold, `Open ${paths.length} Comment notes in Obsidian tabs.`)) return;
       const missing = destinations.filter(note => !vault.exists(note.path));
       let relationships = structuredClone(this.owner.settings.noteRelationships);
@@ -92,7 +95,11 @@ export class ItemOperations {
       this.owner.session.assertGlobalFilters(snapshot.settings);
       const exporter = this.exporter(snapshot), notes: string[] = [], warnings: string[] = [];
       const processing = exporter.propertyProcessing(warnings);
-      for (const context of contexts) { const result = fullNotes ? await exporter.renderMarkdown(context, processing) : await exporter.renderClipboardBody(context); notes.push(result.text); warnings.push(...result.warnings); }
+      if (fullNotes && this.owner.settings.commentNoteModality === 'aggregate') {
+        const operation = new NoteOperations(new ObsidianStore(this.owner.app), structuredClone(this.owner.settings), snapshot.catalog, { source: snapshot.source, decidePropertyError: propertyErrorDecision(this.owner.app) });
+        const result = await operation.renderClipboardAggregates(contexts.map(context => ({ kind: 'comment', context })), processing);
+        notes.push(...result.notes); warnings.push(...result.warnings);
+      } else for (const context of contexts) { const result = fullNotes ? await exporter.renderMarkdown(context, processing) : await exporter.renderClipboardBody(context); notes.push(result.text); warnings.push(...result.warnings); }
       clipboard.writeText(notes.join('\n\n---\n\n')); new Notice(`${notes.length} ${fullNotes ? 'Comment notes' : 'comments'} copied.`);
       if (warnings.length) this.owner.report('Comment clipboard details', warnings);
     });

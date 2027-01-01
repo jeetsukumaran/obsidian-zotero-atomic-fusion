@@ -60,6 +60,11 @@ export class AnnotationExporter {
 
   async renderMarkdown(context: AnnotationContext, operation?: PropertyProcessing): Promise<{ text: string; warnings: string[] }> {
     const warnings: string[] = [], processing = operation ?? this.propertyProcessing(warnings);
+    if (this.settings.annotationNoteModality === 'aggregate') {
+      const coordinator = new NoteOperations(this.vault, this.settings, catalogForContexts([context]), { loadAssets: this.loadAssets, decidePropertyError: this.decidePropertyError });
+      const result = await coordinator.renderClipboardAggregates([{ kind: 'annotation', context }], processing);
+      return { text: result.notes[0]!, warnings: [...warnings, ...result.warnings] };
+    }
     const destination = await this.destination(context);
     const entry = await this.renderEntry({ ...destination.context!, origin: noteOrigin(destination.context!, destination.path, 'annotation', destination.title) },
       destination.annotationsBase!, this.settings.missingImagePolicy, warnings);

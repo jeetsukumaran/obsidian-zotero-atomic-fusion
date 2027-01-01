@@ -37,6 +37,17 @@ function emojiHeader(value: string, headerDisplay: ColumnHeaderDisplay = 'text')
 
 export function defaultSettings(): Settings {
   return {
+    annotationNoteModality: 'atomic', commentNoteModality: 'atomic',
+    aggregateAnnotationFilenameSource: 'inline',
+    aggregateAnnotationFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Annotations',
+    aggregateAnnotationFilenameTemplatePath: '', aggregateAnnotationFilenameAutoSanitize: true,
+    aggregateAnnotationTitleSource: 'inline', aggregateAnnotationTitleTemplate: '{{ sourceKey }}--Annotations', aggregateAnnotationTitleTemplatePath: '',
+    aggregateCommentFilenameSource: 'inline',
+    aggregateCommentFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Comments',
+    aggregateCommentFilenameTemplatePath: '', aggregateCommentFilenameAutoSanitize: true,
+    aggregateCommentTitleSource: 'inline', aggregateCommentTitleTemplate: '{{ sourceKey }}--Comments', aggregateCommentTitleTemplatePath: '',
+    aggregateAnnotationProperties: aggregateProperties('Annotation'),
+    aggregateCommentProperties: aggregateProperties('Comment'),
     descriptorNotes: defaultMetadataNoteSettings('descriptor'),
     collectionNotes: defaultMetadataNoteSettings('collection'),
     noteRelationships: defaultNoteRelationships(),
@@ -224,6 +235,20 @@ export function defaultSettings(): Settings {
   };
 }
 
+function aggregateProperties(kind: 'Annotation' | 'Comment'): Settings['properties'] {
+  return [
+    { name: 'type', template: `Reference--${kind}`, type: 'text' },
+    { name: 'title', template: '{{ aggregateNote.title }}', type: 'text' },
+    { name: 'aliases', template: '{{ aggregateNote.title | compact }}', type: 'list' },
+    { name: 'reference-citation-key', template: '{{ reference.citationKey }}', type: 'text' },
+    { name: 'reference-citation-text', template: '{{ reference.citation.apaLong }}', type: 'text' },
+    { name: 'reference-authors', template: '{{ reference.authors.list | default: reference.creators.list }}', type: 'list' },
+    { name: 'reference-year', template: '{{ reference.date.year }}', type: 'number' },
+    { name: 'reference-title', template: '{{ reference.title }}', type: 'text' },
+    { name: 'descriptor-tags', template: '{{ reference.zoteroDescriptorTags.list }}', type: 'list' },
+  ];
+}
+
 export function migrateCitationName(value: string): string {
   return value.replace(/\breference\.citation\.(apa_long|apa_short|apa)\b/g,
     (_, name: string) => `reference.citation.${name === 'apa_long' ? 'apaLong' : 'apaShort'}`);
@@ -241,6 +266,8 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   saved = migrateCitationSettings(saved) as typeof saved;
   const defaults = defaultSettings();
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved?.[key as keyof Settings] ?? value])) as unknown as Settings;
+  if (!['atomic', 'aggregate'].includes(settings.annotationNoteModality)) settings.annotationNoteModality = 'atomic';
+  if (!['atomic', 'aggregate'].includes(settings.commentNoteModality)) settings.commentNoteModality = 'atomic';
   if (!['parent', 'vault'].includes(settings.assetLocation)) settings.assetLocation = defaults.assetLocation;
   if (!['auto', 'http'].includes(settings.connectionMethod)) settings.connectionMethod = defaults.connectionMethod;
   if (typeof settings.showSnapshotProgress !== 'boolean') settings.showSnapshotProgress = defaults.showSnapshotProgress;
@@ -253,6 +280,8 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   const filters = defaultGlobalFilters();
   settings.globalFilters = structuredClone(Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, settings.globalFilters[key as keyof typeof filters] ?? value])) as typeof filters);
   settings.commentProperties = structuredClone(settings.commentProperties);
+  settings.aggregateCommentProperties = structuredClone(settings.aggregateCommentProperties);
+  settings.aggregateAnnotationProperties = structuredClone(settings.aggregateAnnotationProperties);
   settings.renderMarkdown = settings.renderMarkdown !== false;
   if (!Number.isInteger(settings.maximumDefaultSidebarWidth) || settings.maximumDefaultSidebarWidth < 180 || settings.maximumDefaultSidebarWidth > 600) settings.maximumDefaultSidebarWidth = defaults.maximumDefaultSidebarWidth;
   if (!Object.hasOwn(workbenchSearchTargets('annotations'), settings.annotationWorkbenchSearchTarget)) settings.annotationWorkbenchSearchTarget = defaults.annotationWorkbenchSearchTarget;
