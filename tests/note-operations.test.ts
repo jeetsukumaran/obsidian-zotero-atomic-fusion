@@ -51,6 +51,18 @@ describe('one-hop note operations', () => {
       expect(summarizeNoteOperation(preview).content.map(note => note.path).sort())
         .toEqual(summarizeNoteOperation(full).content.map(note => note.path).sort());
       expect(content).toHaveBeenCalled();
+      expect(preview).not.toHaveProperty('relationships');
+      expect((await operation().executePlan(full)).errors).toEqual([]);
+      for (const options of [{}, { createOnly: true }, { updateOnly: true }, { linksOnly: true }]) {
+        const light = await planner.previewPlan([root], { ...options, relationships: rows });
+        const actual = await operation().plan([root], { ...options, relationships: rows });
+        expect(light.errors).toEqual([]); expect(actual.errors).toEqual([]);
+        expect(light.preview).toEqual(actual.preview);
+        expect(summarizeNoteOperation(light)).toMatchObject({
+          content: summarizeNoteOperation(actual).content.map(note => expect.objectContaining({ path: note.path })),
+          other: summarizeNoteOperation(actual).other.map(note => expect.objectContaining({ path: note.path })),
+        });
+      }
     } finally { destination.mockRestore(); content.mockRestore(); }
   });
 
@@ -369,6 +381,17 @@ describe('one-hop note operations', () => {
     settings.filenameTemplate = '/same'; settings.citationNoteFilenameTemplate = '/same';
     const result = await operation().execute([root]);
     expect(result.errors.join()).toContain('Multiple note kinds'); expect(vault.writes).toBe(0);
+  });
+
+  it('reports metadata and ordinary note path collisions in both previews and generation', async () => {
+    const { settings, vault, operation, root } = setup();
+    configure(settings, [['annotation', 'descriptor']]);
+    settings.filenameTemplate = '/same'; settings.descriptorNotes.filenameTemplate = '/same';
+    const preview = await operation().previewPlan([root]);
+    const result = await operation().execute([root]);
+    expect(preview.errors.join()).toContain('destination collides');
+    expect(result.errors.join()).toContain('destination collides');
+    expect(vault.writes).toBe(0);
   });
 
   it('leaves existing roots unchanged in links-only operations while creating requested destinations', async () => {

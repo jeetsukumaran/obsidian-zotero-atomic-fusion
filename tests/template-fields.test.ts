@@ -70,6 +70,15 @@ describe('LiquidJS variable glossary', () => {
     expect(new Set(fields.map(field => field.name)).size).toBe(fields.length);
   });
 
+  it('documents aggregate note fields with their actual types without requiring a loaded library', () => {
+    const fields = new Map(templateFields([]).map(field => [field.name, field.type]));
+    expect(fields.get('aggregateNote')).toBe('Object');
+    expect(fields.get('aggregateNote.zoteroDescriptorTagsCombined')).toBe('Object');
+    expect(fields.get('aggregateNote.zoteroDescriptorTagsCombined.raw')).toBe('List');
+    expect(fields.get('aggregateNote.zoteroDescriptorTagsCombined.list')).toBe('List');
+    expect(fields.get('aggregateNote.zoteroDescriptorTagsCombined.string')).toBe('Text');
+  });
+
   it('includes library-specific native and original-record fields without modifying contexts', () => {
     const contexts = fixture().catalog.annotations;
     contexts[0]!.reference.customField = 'A library-specific value';

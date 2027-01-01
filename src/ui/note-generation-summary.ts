@@ -32,17 +32,16 @@ export function noteGenerationSummary(app: App, settings: Settings, snapshot: Wo
       if (current !== revision || !status) return;
       if (plan.errors.length || plan.cancelled) { status.setText(`Unable to count notes: ${plan.errors.join(' ') || 'Planning stopped.'}`); return; }
       const kinds = [...new Set([...origins, ...relationships.filter(row => origins.includes(row.origin)).map(row => row.destination)])];
-      const describe = (notes: OperationNote[], includeZero: boolean) => kinds.flatMap(kind => {
+      const describe = (notes: OperationNote[]) => kinds.flatMap(kind => {
         const count = notes.filter(note => note.kind === kind).length;
-        if (!count && !includeZero) return [];
+        if (!count) return [];
         const label = NOTE_KIND_LABELS[kind].toLowerCase();
         return [`${count} ${count === 1 ? label.slice(0, -1) : label}`];
       }).join(', ');
       const { content, other } = summarizeNoteOperation(plan);
-      const subject = `${content.length} ${content.length === 1 ? 'note' : 'notes'}`;
-      const template = content.length === 1 ? 'its template' : 'their templates';
-      const extra = other.length ? ` ${other.length} other existing ${other.length === 1 ? 'note may' : 'notes may'} receive property or backlink updates: ${describe(other, false)}.` : '';
-      status.setText(`${subject} will be created or updated from ${template}: ${describe(content, true)}.${extra}`);
+      const generation = content.length ? `${content.length} ${content.length === 1 ? 'note' : 'notes'} to generate: ${describe(content)}.` : 'No notes to generate.';
+      const extra = other.length ? ` ${other.length} existing ${other.length === 1 ? 'note may' : 'notes may'} receive property or backlink updates: ${describe(other)}.` : '';
+      status.setText(`${generation}${extra}`);
     } catch (error) { if (current === revision && status) status.setText(`Unable to count notes: ${errorMessage(error)}`); }
   };
   return {

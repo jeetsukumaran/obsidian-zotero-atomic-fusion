@@ -75,8 +75,11 @@ export interface NoteOperationPlan {
   options: NoteOperationOptions;
 }
 
+/** A count preview does not contain the content and relationships required for execution. */
+export type NoteOperationPreview = Pick<NoteOperationPlan, 'notes' | 'preview' | 'errors' | 'cancelled' | 'options'>;
+
 /** Separate content generation from possible property or link updates, counting each file once. */
-export function summarizeNoteOperation(plan: NoteOperationPlan): { content: OperationNote[]; other: OperationNote[] } {
+export function summarizeNoteOperation(plan: Pick<NoteOperationPlan, 'notes' | 'options'>): { content: OperationNote[]; other: OperationNote[] } {
   const paths = new Map<string, { note: OperationNote; content: boolean }>();
   for (const note of plan.notes) {
     const content = note.regenerate && (!plan.options.linksOnly || !note.existedAtPlan);
@@ -335,8 +338,9 @@ export class NoteOperations {
   }
 
   /** Count scheduled destinations without preparing content or relationship properties. */
-  async previewPlan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
-    return this.buildPlan(roots, options, signal, true);
+  async previewPlan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPreview> {
+    const { notes, preview, errors, cancelled, options: resolvedOptions } = await this.buildPlan(roots, options, signal, true);
+    return { notes, preview, errors, cancelled, options: resolvedOptions };
   }
 
   private async buildPlan(roots: NoteRoot[], options: NoteOperationOptions, signal: AbortSignal | undefined, preview: boolean): Promise<NoteOperationPlan> {
@@ -406,6 +410,9 @@ export class NoteOperations {
         }
         paths.set(note.path, note);
       }
+      for (const note of plan.notes) if (note.metadata && paths.has(note.path)) {
+        throw new Error(`Metadata note ${note.path}: destination collides with another generated note or asset.`);
+      }
       if (!preview) {
         const regeneratePaths = new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.path));
         for (const note of plan.notes) if (note.metadata) {
@@ -448,10 +455,7 @@ export class NoteOperations {
   private async render(note: OperationNote, options: NoteOperationOptions, processing: PropertyProcessing, warnings: string[]): Promise<RenderedNote> {
     if ((!note.regenerate || options.linksOnly) && this.vault.exists(note.path) && (note.kind === 'annotation' || note.kind === 'comment' || note.kind === 'citation')) {
       return { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true,
-        properties: this.isAggregate(note.kind)
-          ? await this.templates.renderProperties(note.kind === 'annotation' ? this.settings.aggregateAnnotationProperties : this.settings.aggregateCommentProperties,
-            aggregateNoteScope(note.context as AnnotationContext | CommentContext), this.settings, processing)
-          : await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
+        properties: await this.templates.noteProperties(note.kind, this.settings, note.context as NoteLinkContext, processing) };
     }
     if (note.kind === 'annotation') {
       const context = note.context as AnnotationContext;

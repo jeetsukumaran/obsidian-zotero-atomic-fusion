@@ -35,7 +35,7 @@ function confirmCreation(app: App, paths: string[], contexts: CommentContext[], 
     new class extends Modal {
       override onOpen(): void {
         this.setTitle('Create missing Comment notes');
-        this.contentEl.createEl('p', { text: `Create ${paths.length} missing Comment notes. Existing notes will open without regeneration.` });
+        this.contentEl.createEl('p', { text: `Create ${paths.length} missing Comment ${paths.length === 1 ? 'note' : 'notes'}. Existing notes will open without regeneration.` });
         let always = false;
         preview.controls(this.contentEl);
         toggleField(this.contentEl, 'Always create missing Comment notes', false, value => { always = value; });
@@ -74,7 +74,7 @@ export class ItemOperations {
       const missing = destinations.filter(note => !vault.exists(note.path));
       let relationships = structuredClone(this.owner.settings.noteRelationships);
       if (missing.length && !this.owner.settings.autoCreateCommentNote) {
-        const choice = await confirmCreation(this.owner.app, missing.map(note => note.path), missing.map(note => note.context), this.owner.settings, snapshot); if (!choice) return;
+        const choice = await confirmCreation(this.owner.app, [...new Set(missing.map(note => note.path))], missing.map(note => note.context), this.owner.settings, snapshot); if (!choice) return;
         relationships = choice.relationships;
         if (choice.always) { this.owner.settings.autoCreateCommentNote = true; await this.owner.saveSettings(); }
       }

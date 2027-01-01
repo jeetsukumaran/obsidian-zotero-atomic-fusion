@@ -1,9 +1,8 @@
 # First-class Descriptor and Collection notes
 
-This design replaces shared link profiles. The owner approved implementation
-after reviewing the relationship table, three independent controls, no recursive
-creation and the `reference-descriptor-notes` and
-`reference-collection-notes` property names.
+This design replaces shared link profiles with a relationship table, three
+independent controls, and no recursive creation. Current default link properties
+include `descriptors` and `reference-collection-notes`.
 
 ## Scope and settled behavior
 
@@ -45,8 +44,8 @@ creation and the `reference-descriptor-notes` and
 - Several raw Zotero descriptor tags may resolve to one path. Titles and bodies must agree;
   conflicting output is reported before writes. Appendable properties and
   independent backlink labels can combine.
-- Existing dependent bodies remain intact. Configured properties and enabled
-  links update; missing-note creation controls only absent destinations.
+- Existing dependent bodies remain intact unless Generate is selected. Configured
+  properties and enabled links can update independently of that choice.
 - `reference-citation-note` remains the singular Citation-note link where
   applicable. `reference-citation-text` remains bibliographic content.
 - No shared-profile format, per-note profile bindings, compatibility aliases,

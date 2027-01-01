@@ -115,7 +115,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   const summary = modal.locator('.zaf-note-generation-summary');
   await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (2)');
   await expect(summary).toContainText('2 citation notes');
-  await expect(summary).toContainText('0 annotation notes');
+  await expect(summary).toHaveText('2 notes to generate: 2 citation notes.');
   await expect(modal.locator('.zaf-note-relationship-controls details')).toHaveCount(0);
   for (const relation of defaultsBeforeEditor.filter(relation => relation.origin === 'citation')) for (const key of Object.keys(choices)) {
     await expect(operationMatrix.getByLabel(label(relation, key), { exact: true })).toBeChecked({ checked: relation[key] });
@@ -129,7 +129,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await expect(selectAll).toBeFocused();
   await selectNone.press('Space');
   await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
-  await expect(summary).toContainText('0 annotation notes');
+  await expect(summary).toHaveText('2 notes to generate: 2 citation notes.');
   await expect(selectNone).toBeFocused();
   await selectAll.click();
   await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).uncheck();
@@ -213,7 +213,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await expect(operationMatrix.locator('tbody th').first()).toHaveText('Citation notes (1)');
   await expect(summary).toContainText('1 comment note');
   await modal.getByLabel('Update existing notes only').click();
-  await expect(summary).toContainText('0 comment notes');
+  await expect(summary).toContainText('No notes to generate.');
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   for (const [command, kind] of [['create-descriptor-note', 'descriptor'], ['create-collection-note', 'collection']]) {

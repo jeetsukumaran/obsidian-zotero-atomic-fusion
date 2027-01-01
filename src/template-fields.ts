@@ -10,7 +10,10 @@ const descriptions: Record<string, string> = {
   aggregateNote: 'The aggregate Annotation or Comment note, with its rendered title and configured destination.',
   'aggregateNote.title': 'Rendered title of the aggregate note.',
   'aggregateNote.vaultNotePath': 'Configured vault-relative aggregate note destination, including .md.',
+  'aggregateNote.zoteroDescriptorTagsCombined': 'Deduplicated Reference and selected annotation or child-note descriptor tags in aggregate note property templates.',
+  'aggregateNote.zoteroDescriptorTagsCombined.raw': 'Native descriptor tag records for the selected aggregate members.',
   'aggregateNote.zoteroDescriptorTagsCombined.list': 'Deduplicated Reference and selected annotation or child-note descriptor tags in aggregate note property templates.',
+  'aggregateNote.zoteroDescriptorTagsCombined.string': 'Deduplicated descriptor tag names joined with comma and space.',
   attachment: 'The attachment in an attachment table, or the attachment containing an annotation or child note.',
   comment: 'A separate Zotero child-note item. Annotation comments and attachment note fields are separate.',
   'comment.key': 'Zotero item key of the child note.',
@@ -135,6 +138,8 @@ const descriptions: Record<string, string> = {
 };
 
 const fieldTypes: Record<string, string> = {
+  aggregateNote: 'Object', 'aggregateNote.zoteroDescriptorTagsCombined': 'Object',
+  'aggregateNote.zoteroDescriptorTagsCombined.raw': 'List', 'aggregateNote.zoteroDescriptorTagsCombined.list': 'List',
   annotation: 'Object', reference: 'Object', attachment: 'Object', comment: 'Object', 'comment.version': 'Number', collections: 'List', zt: 'Object', raw: 'Object',
   'raw.annotation': 'Object', 'raw.attachment': 'Object', 'raw.reference': 'Object',
   'annotation.version': 'Number', 'annotation.page': 'Number or empty',

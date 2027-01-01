@@ -464,13 +464,19 @@ try {
     await page.evaluate(async id => {
       const plugin = window.app.plugins.plugins[id];
       Object.assign(plugin.settings, { annotationNoteModality: 'aggregate', commentNoteModality: 'aggregate',
-        autoCreateAnnotationNote: true, autoCreateCommentNote: true, importImages: false });
+        autoCreateAnnotationNote: true, autoCreateCommentNote: false, importImages: false });
       await plugin.session.ensure('comments');
       const snapshot = plugin.session.snapshot;
       await plugin.openAnnotationNotes(snapshot.catalog.annotations, snapshot);
-      await plugin.itemOperations.openComments(snapshot.catalog.comments, snapshot);
+      void plugin.itemOperations.openComments(snapshot.catalog.comments, snapshot);
     }, pluginID);
+    const missingComments = page.locator('.modal:visible').last();
+    await expect(missingComments).toContainText('Create 1 missing Comment note.');
+    await expect(missingComments.locator('.zaf-note-generation-summary')).toContainText('1 note to generate: 1 comment note.');
+    await missingComments.getByRole('button', { name: 'Create and open', exact: true }).click();
+    await expect(missingComments).toBeHidden();
     const base = join(vault, 'References/Sources/L/lovelace2024');
+    await expect.poll(async () => readFile(join(base, 'lovelace2024--Comments.md'), 'utf8').then(() => true, () => false)).toBe(true);
     const annotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01--Article PDF.md'), 'utf8');
     const comments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
     expect(annotations).toContain('# lovelace2024--Annotations--ATTACH01--Article PDF');
@@ -492,13 +498,13 @@ try {
     const aggregateDialog = page.locator('.modal:visible').last();
     await expect(aggregateDialog.getByRole('rowheader', { name: 'Annotation notes (1)' })).toBeVisible();
     await expect(aggregateDialog.getByRole('rowheader', { name: 'Comment notes (1)' })).toBeVisible();
-    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('1 note will be created or updated from its template: 1 citation note, 0 annotation notes, 0 comment notes');
-    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('2 other existing notes may receive property or backlink updates: 1 annotation note, 1 comment note.');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('1 note to generate: 1 citation note.');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('2 existing notes may receive property or backlink updates: 1 annotation note, 1 comment note.');
     await page.screenshot({ path: join(artifacts, 'aggregate-link-updates-dialog.png') });
     await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Annotation notes: Generate' }).check();
     await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Comment notes: Generate' }).check();
-    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('3 notes will be created or updated from their templates: 1 citation note, 1 annotation note, 1 comment note');
-    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).not.toContainText('other existing notes');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('3 notes to generate: 1 citation note, 1 annotation note, 1 comment note.');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).not.toContainText('existing notes may receive');
     await page.screenshot({ path: join(artifacts, 'aggregate-generation-dialog.png') });
     await aggregateDialog.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(aggregateDialog).toBeHidden();
