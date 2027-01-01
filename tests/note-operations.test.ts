@@ -133,7 +133,7 @@ describe('one-hop note operations', () => {
     expect(vault.markdownFiles()).toHaveLength(1);
     const fields = properties(vault, result.notes[0]!.path);
     expect(fields['reference-citation-note']).toBeDefined();
-    expect(fields['descriptors']).toBeDefined();
+    expect(fields['descriptor-notes']).toBeDefined();
     expect(fields['reference-collection-notes']).toBeUndefined();
   });
 
@@ -146,7 +146,7 @@ describe('one-hop note operations', () => {
     const descriptor = result.notes.find(note => note.kind === 'descriptor' && note.id.includes('theory'))!;
     expect(annotation).toBeDefined(); expect(descriptor).toBeDefined();
     expect(properties(vault, descriptor.path)['reference-annotations']).toContain(link(annotation.path));
-    expect(properties(vault, annotation.path)['descriptors']).toContain(link(descriptor.path));
+    expect(properties(vault, annotation.path)['descriptor-notes']).toContain(link(descriptor.path));
   });
 
   it('creates only direct destinations; a generated Tag cannot request a Citation through its defaults', async () => {
@@ -171,7 +171,7 @@ describe('one-hop note operations', () => {
     expect(result.errors).toEqual([]);
     const citation = result.notes.find(note => note.kind === 'citation')!, zoteroDescriptorTag = result.notes.find(note => note.kind === 'descriptor')!;
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, citation.path)['descriptors']).toEqual(result.notes.filter(note => note.kind === 'descriptor').map(note => link(note.path)));
+    expect(properties(vault, citation.path)['descriptor-notes']).toEqual(result.notes.filter(note => note.kind === 'descriptor').map(note => link(note.path)));
     expect(properties(vault, zoteroDescriptorTag.path)['reference-citations']).toEqual([link(citation.path)]);
     expect(properties(vault, annotation.path)).not.toHaveProperty('reference-citation-note');
     expect(properties(vault, citation.path)).not.toHaveProperty('reference-annotations');
@@ -227,9 +227,9 @@ describe('one-hop note operations', () => {
     const { settings, vault, operation, root } = setup();
     configure(settings, [['annotation', 'citation'], ['citation', 'descriptor']]);
     const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
-    vault.files.set(path, '---\ndescriptors: ["[[Other descriptor]]"]\n---\nCitation');
+    vault.files.set(path, '---\ndescriptor-notes: ["[[Other descriptor]]"]\n---\nCitation');
     expect((await operation().execute([root])).errors).toEqual([]);
-    expect(properties(vault, path)['descriptors']).toEqual(['[[Other descriptor]]']);
+    expect(properties(vault, path)['descriptor-notes']).toEqual(['[[Other descriptor]]']);
   });
 
   it('updates existing metadata properties when destination creation is off without replacing its body', async () => {
@@ -351,7 +351,7 @@ describe('one-hop note operations', () => {
     const result = await operation.execute([{ kind: 'annotation', context: catalog.annotations[0]! }]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(2);
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, annotation.path)['descriptors']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
+    expect(properties(vault, annotation.path)['descriptor-notes']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
     expect(properties(vault, 'Tags/islands.md')['reference-annotations']).toEqual([
       `[[${annotation.path.slice(0, -3)}|supports ANNOT001]]`, `[[${annotation.path.slice(0, -3)}|contradicts ANNOT001]]`,
     ]);
@@ -402,7 +402,7 @@ describe('one-hop note operations', () => {
     const result = await operation().execute([root], { linksOnly: true });
     expect(result.errors).toEqual([]); expect(result.created).toBe(3); expect(result.updated).toBe(1);
     expect(parseNote(await vault.read(path)).body.trim()).toBe('# My origin body');
-    expect(properties(vault, path)['descriptors']).toHaveLength(3);
+    expect(properties(vault, path)['descriptor-notes']).toHaveLength(3);
   });
 
   it('returns cancellation without writes and does not create dependents of a failed root', async () => {
@@ -481,7 +481,7 @@ describe('one-hop note operations', () => {
     settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
-    expect(properties(vault, result.notes[0]!.path)['descriptors']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/theory]]']);
+    expect(properties(vault, result.notes[0]!.path)['descriptor-notes']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/theory]]']);
   });
 
   it('does not evaluate an existing Tag dependency body and rejects a disappeared destination without creating it', async () => {

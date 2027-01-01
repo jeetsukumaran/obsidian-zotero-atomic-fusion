@@ -42,10 +42,17 @@ describe('aggregate notes', () => {
     expect(commentText).toContain('## Second hypothesis');
     expect(parseNote(annotationText).document.toJS()).not.toHaveProperty('annotation-key');
     expect(parseNote(commentText).document.toJS()).not.toHaveProperty('comment-key');
+    const annotationFields = parseNote(annotationText).document.toJS(), commentFields = parseNote(commentText).document.toJS();
+    expect(annotationFields['zotero-key']).toEqual(['ANNOT001', 'ANNOT002']);
+    expect(annotationFields['zotero-link']).toEqual(data.catalog.annotations.map(context => context.zt.annotationURI));
+    expect(commentFields['zotero-key']).toEqual(['COMMENT1', 'COMMENT2']);
+    expect(commentFields['zotero-link']).toEqual(data.comments.map(context => context.zt.itemURI));
     const subset = await operations.execute([roots[0]!, roots[2]!]);
     expect(subset.errors).toEqual([]); expect(subset.updated).toBe(2);
     expect(await vault.read(annotations.path)).not.toContain('Species richness across islands');
     expect(await vault.read(comments.path)).not.toContain('Second hypothesis');
+    expect(parseNote(await vault.read(annotations.path)).document.toJS()['zotero-key']).toEqual(['ANNOT001']);
+    expect(parseNote(await vault.read(comments.path)).document.toJS()['zotero-key']).toEqual(['COMMENT1']);
   });
 
   it('can split annotation destinations by attachment without exposing annotation fields to aggregate templates', async () => {
@@ -114,7 +121,7 @@ describe('aggregate notes', () => {
     const commentFields = parseNote(await vault.read(comment.path)).document.toJS();
     expect(annotationFields['descriptor-tags']).toEqual(['islands', 'evolution', 'theory', 'second-annotation']);
     expect(annotationFields).toMatchObject({ 'reference-attachment-key': 'ATTACH01', 'reference-attachment-title': 'Article PDF' });
-    expect(annotationFields.descriptors).toEqual(expect.arrayContaining(['[[References/Descriptors/islands]]', '[[References/Descriptors/theory]]', '[[References/Descriptors/second-annotation]]']));
+    expect(annotationFields['descriptor-notes']).toEqual(expect.arrayContaining(['[[References/Descriptors/islands]]', '[[References/Descriptors/theory]]', '[[References/Descriptors/second-annotation]]']));
     expect(commentFields['descriptor-tags']).toEqual(['question', 'islands', 'evolution', 'second-comment']);
     expect((await operations.execute([roots[0]!, roots[2]!])).errors).toEqual([]);
     expect(parseNote(await vault.read(annotation.path)).document.toJS()['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);

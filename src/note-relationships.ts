@@ -28,7 +28,7 @@ export function relationshipID(relationship: Pick<NoteRelationship, 'origin' | '
 
 export function relationshipProperty(kind: NoteKind, other: NoteKind): string {
   if (kind === 'citation') return other === 'annotation' || other === 'comment' ? 'reference-citation-note' : 'reference-citations';
-  return { annotation: 'reference-annotations', comment: 'reference-comments', descriptor: 'descriptors',
+  return { annotation: 'reference-annotations', comment: 'reference-comments', descriptor: 'descriptor-notes',
     collection: 'reference-collection-notes' }[kind];
 }
 

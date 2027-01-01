@@ -65,7 +65,10 @@ describe('first-class metadata notes', () => {
     expect(defaults.descriptorNotes.filenameTemplate).toContain('zoteroDescriptorTag.name');
     expect(defaults).not.toHaveProperty('tagNotes');
     expect(defaults.globalFilters).not.toHaveProperty('tags');
-    expect(defaults.noteRelationships.some(row => row.destination === 'descriptor' && row.forwardProperty === 'descriptors')).toBe(true);
+    for (const row of defaults.noteRelationships) {
+      if (row.destination === 'descriptor') expect(row.forwardProperty).toBe('descriptor-notes');
+      if (row.origin === 'descriptor') expect(row.backlinkProperty).toBe('descriptor-notes');
+    }
     expect(defaults.descriptorNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
     expect(defaults.descriptorNotes.filters).not.toBe(defaults.collectionNotes.filters);
     const loaded = loadSettings({ descriptorNotes: { ...defaultMetadataNoteSettings('descriptor'), baseDirectory: 'Topics' } });
@@ -127,7 +130,7 @@ describe('first-class metadata notes', () => {
     expect(dependent.errors).toEqual([]);
     expect(dependent.notes.map(note => note.kind)).toEqual(['citation']);
     expect(parseNote(await state.vault.read(dependent.notes[0]!.path)).document.toJS())
-      .not.toHaveProperty(kind === 'descriptor' ? 'descriptors' : 'reference-collection-notes');
+      .not.toHaveProperty(kind === 'descriptor' ? 'descriptor-notes' : 'reference-collection-notes');
     expect(buildMetadataNodes(state.catalog, state.settings)).toEqual(index);
   });
 
@@ -290,7 +293,7 @@ describe('first-class metadata notes', () => {
     await state.notes.write(write!);
     const result = parseNote(await state.vault.read(plan.path));
     expect(result.body).toBe('\nUser body\n');
-    expect(result.document.toJS()).toEqual({ aliases: ['Old', 'islands'], custom: 'kept', title: 'islands', type: 'Descriptor' });
+    expect(result.document.toJS()).toEqual({ aliases: ['Old', 'islands'], custom: 'kept', title: 'islands', type: 'Descriptor', 'zotero-key': 'islands', 'zotero-link': 'islands' });
   });
 
   it('updates primary bodies and applies append/skip policies before dropping unmanaged fields', async () => {
@@ -317,7 +320,7 @@ describe('first-class metadata notes', () => {
     const [write] = await state.notes.prepare([plan], { primaryIDs: new Set([node.id]) });
     write!.preservedProperties = new Set(['reference-citations']);
     await state.notes.write(write!);
-    expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toEqual({ title: 'islands', aliases: ['islands'], type: 'Descriptor', 'reference-citations': ['[[Manual]]'] });
+    expect(parseNote(await state.vault.read(plan.path)).document.toJS()).toEqual({ title: 'islands', aliases: ['islands'], type: 'Descriptor', 'zotero-key': 'islands', 'zotero-link': 'islands', 'reference-citations': ['[[Manual]]'] });
   });
 
   it('writes the captured metadata settings when live settings change after planning', async () => {

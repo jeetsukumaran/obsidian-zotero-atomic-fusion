@@ -76,7 +76,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
     .toEqual([firstPath, secondPath, citationPath].sort());
   const commentProperties = parse((await readFile(join(vault, firstPath), 'utf8')).split('---\n')[1]);
   expect(commentProperties['reference-citation-note']).toEqual([`[[${citationPath.slice(0, -3)}]]`]);
-  expect(commentProperties['descriptors']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/questions]]']);
+  expect(commentProperties['descriptor-notes']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/questions]]']);
   const zoteroDescriptorTagProperties = parse((await readFile(join(vault, 'References/Descriptors/questions.md'), 'utf8')).split('---\n')[1]);
   expect(zoteroDescriptorTagProperties['reference-comments']).toContain(`[[${firstPath.slice(0, -3)}]]`);
   checks.push('Comment generation creates its selected Citation and Descriptor notes with cross-links.');

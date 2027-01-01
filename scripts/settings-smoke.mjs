@@ -77,6 +77,8 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       await navigate(name);
       const properties = row('Note properties');
       await expect(properties).toContainText('Define frontmatter properties and values using templates. See here for syntax and available variables.');
+      await expect(properties.locator('.zaf-property-template').filter({ hasText: /^zotero-key$/ })).toHaveCount(1);
+      await expect(properties.locator('.zaf-property-template').filter({ hasText: /^zotero-link$/ })).toHaveCount(1);
       expect(await properties.evaluate(element => element.getBoundingClientRect().top)).toBeLessThan(await row('Preserve unmanaged fields').evaluate(element => element.getBoundingClientRect().top));
       const buttons = properties.locator('.zaf-property-table-buttons button');
       expect(await buttons.count()).toBe(2);
@@ -241,7 +243,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await selectPreviewInput(settingsPage, editor, relationshipInput.label);
     await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[References/Descriptors/${relationshipInput.tags[0]}]]`);
     expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
-      'descriptors': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
+      'descriptor-notes': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
     });
     expect(await editor.getByLabel('Forward link preview', { exact: true }).innerText()).toMatch(/\n *- /);
     await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
@@ -440,14 +442,14 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await settingsPage.screenshot({ path: join(artifacts, 'settings-citation-notes.png') });
     await navigate('Properties', 'Citation notes');
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toBeVisible();
-    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['type', 'citation-key', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
-    await edit('zaf-settings-properties', 3, 'property');
+    expect(await listRows('zaf-settings-properties').locator('td:first-child .zaf-property-template').allTextContents()).toEqual(['type', 'citation-key', 'zotero-key', 'zotero-link', 'authors', 'title', 'aliases', 'year', 'abstract', 'citation', 'descriptor-tags']);
+    await edit('zaf-settings-properties', 5, 'property');
     await editor.getByLabel('Value', { exact: true }).fill('{{ citationNote.title }}'); await saveEditor();
     await expect(settingsPage.getByRole('table', { name: 'Citation note properties' })).toHaveCount(1);
-    await expect(listRows('zaf-settings-properties')).toHaveCount(9);
-    expect((await saved()).citationNoteProperties[3].template).toBe('{{ citationNote.title }}');
+    await expect(listRows('zaf-settings-properties')).toHaveCount(11);
+    expect((await saved()).citationNoteProperties[5].template).toBe('{{ citationNote.title }}');
     expect((await saved()).properties).toEqual(originalReferences.properties);
-    await edit('zaf-settings-properties', 3, 'property');
+    await edit('zaf-settings-properties', 5, 'property');
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     await settingsPage.getByRole('button', { name: 'Restore defaults', exact: true }).click();
     await expect.poll(async () => (await saved()).citationNoteProperties).toEqual(originalReferences.citationNoteProperties);

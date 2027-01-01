@@ -215,7 +215,9 @@ Annotation and Comment notes default to **Atomic** modality. Select **Aggregate*
 
 ![Annotation note settings with Aggregate modality selected](docs/assets/settings-annotation-aggregate.png)
 
-The aggregate Annotation filename and title include the attachment key and its Zotero title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptors` relationship property links to Descriptor notes for those tags.
+The aggregate Annotation filename and title include the attachment key and its Zotero title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptor-notes` relationship property links to Descriptor notes for those tags.
+
+Default `zotero-key` and `zotero-link` properties identify the Zotero item and link to it in Citation, Annotation, and Comment notes. Aggregate notes contain lists for their selected items. Descriptor notes use the descriptor tag name for both properties; Collection notes use the Zotero collection key and full collection path, respectively. The latter values are text rather than Zotero links.
 
 Each aggregate note has a level-one title and renders the existing body template for each selected record beneath it. Regenerating an aggregate replaces its body with the records selected for that operation, so unselected records are omitted. Atomic and aggregate filename, title, and property settings remain separate when switching modality. Entry heading, body, image, and relationship settings remain shared.
 
@@ -417,23 +419,23 @@ property, separate from these note links.
 | Origin | Destination | Forward property | Backlink property |
 | --- | --- | --- | --- |
 | Annotation | Citation | `reference-citation-note` | `reference-annotations` |
-| Annotation | Descriptor | `descriptors` | `reference-annotations` |
+| Annotation | Descriptor | `descriptor-notes` | `reference-annotations` |
 | Annotation | Collection | `reference-collection-notes` | `reference-annotations` |
 | Comment | Citation | `reference-citation-note` | `reference-comments` |
-| Comment | Descriptor | `descriptors` | `reference-comments` |
+| Comment | Descriptor | `descriptor-notes` | `reference-comments` |
 | Comment | Collection | `reference-collection-notes` | `reference-comments` |
 | Citation | Annotation | `reference-annotations` | `reference-citation-note` |
 | Citation | Comment | `reference-comments` | `reference-citation-note` |
-| Citation | Descriptor | `descriptors` | `reference-citations` |
+| Citation | Descriptor | `descriptor-notes` | `reference-citations` |
 | Citation | Collection | `reference-collection-notes` | `reference-citations` |
-| Descriptor | Citation | `reference-citations` | `descriptors` |
-| Descriptor | Annotation | `reference-annotations` | `descriptors` |
-| Descriptor | Comment | `reference-comments` | `descriptors` |
-| Descriptor | Collection | `reference-collection-notes` | `descriptors` |
+| Descriptor | Citation | `reference-citations` | `descriptor-notes` |
+| Descriptor | Annotation | `reference-annotations` | `descriptor-notes` |
+| Descriptor | Comment | `reference-comments` | `descriptor-notes` |
+| Descriptor | Collection | `reference-collection-notes` | `descriptor-notes` |
 | Collection | Citation | `reference-citations` | `reference-collection-notes` |
 | Collection | Annotation | `reference-annotations` | `reference-collection-notes` |
 | Collection | Comment | `reference-comments` | `reference-collection-notes` |
-| Collection | Descriptor | `descriptors` | `reference-collection-notes` |
+| Collection | Descriptor | `descriptor-notes` | `reference-collection-notes` |
 
 ### Creation scope
 

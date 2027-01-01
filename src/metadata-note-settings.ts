@@ -59,6 +59,8 @@ export function defaultMetadataNoteSettings(kind: MetadataNoteKind): MetadataNot
       { name: 'title', type: 'text', template: `{{ ${note}.title }}`, ifExists: 'overwrite' },
       { name: 'aliases', type: 'list', template: `{{ ${note}.title | compact }}`, ifExists: 'append' },
       { name: 'type', type: 'text', template: kind === 'descriptor' ? 'Descriptor' : 'Reference--Collection', ifExists: 'overwrite' },
+      { name: 'zotero-key', type: 'text', template: kind === 'descriptor' ? '{{ zoteroDescriptorTag.name }}' : '{{ collection.key }}', ifExists: 'overwrite' },
+      { name: 'zotero-link', type: 'text', template: kind === 'descriptor' ? '{{ zoteroDescriptorTag.name }}' : '{{ collection.fullPathName }}', ifExists: 'overwrite' },
     ],
     preserveUnmanagedFields: true,
   };

@@ -387,12 +387,12 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await home(); await row('Relationship link property names').click();
   const rows = (await saved()).noteRelationships;
   expect(rows).toHaveLength(18);
-  for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([true, false, true]);
+  for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([entry.destination !== 'collection', false, entry.destination !== 'collection']);
   await relation('Annotation', 'Descriptor').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('descriptors');
+  await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('descriptor-notes');
   await editor().getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
   await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('[[Classifiers/Concept/islands]]');
-  expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'descriptors': ['[[Classifiers/Concept/islands]]'] });
+  expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'descriptor-notes': ['[[Classifiers/Concept/islands]]'] });
   await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Concept > islands : supports]]');
   await expect(editor().getByLabel('Example descriptor tag name', { exact: true })).toHaveCount(0);
   await selectPreview(editor(), 'Species richness across islands');
@@ -404,7 +404,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await save();
   await ui.screenshot({ path: join(artifacts, 'note-relationship-settings.png') });
   expect(await page.evaluate(() => window.app.vault.getMarkdownFiles().map(file => file.path).sort())).toEqual(initialNotes);
-  checks.push('All 18 relationships default to enabled links and disabled missing-note creation; central editors configure property names and display text while note-type settings control creation choices.');
+  checks.push('All 18 relationships default to disabled missing-note creation and enable links except to Collection notes; central editors configure property names and display text while note-type settings control creation choices.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   records.find(record => record.key === 'ANNOT001').data.tags.push({ tag: '~Concept > excluded-topic : omits' }, { tag: '~Other > outside-inclusions : omits' });
@@ -439,8 +439,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(await exists('Classifiers/Other/outside-inclusions.md')).toBe(false);
   expect(await exists('References/Sources/L/lovelace2024/@lovelace2024.md')).toBe(false);
   expect(await exists('References/Collections/Island biogeography.md')).toBe(false);
-  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptors']).toContain('[[Classifiers/Concept/islands]]');
-  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptors']).toHaveLength(1);
+  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptor-notes']).toContain('[[Classifiers/Concept/islands]]');
+  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptor-notes']).toHaveLength(1);
   expect(await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(item => item.zt.itemKey === 'ANNOT001').raw.annotation.data.tags.map(tag => tag.tag), pluginID))
     .toContain('~Concept > excluded-topic : omits');
   expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-annotations']).toContain('[[Annotations/ANNOT001|~Concept > islands : supports]]');

@@ -486,8 +486,12 @@ try {
     expect(comments).toContain('## Second child note');
     const frontmatter = text => parse(/^---\n([\s\S]*?)\n---/u.exec(text)[1]);
     expect(frontmatter(annotations)['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);
+    expect(frontmatter(annotations)['zotero-key']).toEqual(['ANNOT001', 'ANNOT002']);
+    expect(frontmatter(annotations)['zotero-link']).toEqual(['zotero://open/library/items/ATTACH01?annotation=ANNOT001&page=12', 'zotero://open/library/items/ATTACH01?annotation=ANNOT002&page=14']);
     expect(frontmatter(annotations)).toMatchObject({ 'reference-attachment-key': 'ATTACH01', 'reference-attachment-title': 'Article PDF' });
     expect(frontmatter(comments)['descriptor-tags']).toEqual(['first-note-tag', 'islands', 'evolution', 'second-note-tag']);
+    expect(frontmatter(comments)['zotero-key']).toEqual(['COMMENT1', 'COMMENT2']);
+    expect(frontmatter(comments)['zotero-link']).toEqual(['zotero://select/library/items/COMMENT1', 'zotero://select/library/items/COMMENT2']);
     await page.evaluate(async id => {
       const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
       for (const path of ['References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01--Article PDF.md', 'References/Sources/L/lovelace2024/lovelace2024--Comments.md']) {

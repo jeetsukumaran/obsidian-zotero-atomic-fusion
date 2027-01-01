@@ -11,6 +11,35 @@ import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
 
 describe('default note layout', () => {
+  it.each(['user', 'group'] as const)('renders Zotero identifiers for each atomic note type in a %s library', async libraryType => {
+    const input = itemFixture(), vault = new MemoryVault();
+    for (const record of [...input.records, ...input.collections]) record.library = { type: libraryType, id: 42 };
+    input.settings.importImages = false;
+    input.settings.noteRelationships.forEach(row => { row.forwardLink = false; row.createDestination = false; row.backlink = false; });
+    const catalog = buildCatalog(input.records, input.collections, input.settings);
+    const metadata = buildMetadataNodes(catalog, input.settings);
+    const annotation = catalog.annotations.find(context => context.zt.itemKey === 'ANNOT001')!;
+    const comment = projectItemContexts(catalog, input.settings).comments.find(context => context.zt.itemKey === 'COMMENT1')!;
+    const descriptor = metadata.descriptors.find(node => node.name === 'theory')!;
+    const collection = metadata.collections.find(node => node.key === 'COLLECT2')!;
+    const library = libraryType === 'group' ? 'groups/42' : 'library';
+    const cases: Array<{ root: NoteRoot; key: string; link: string }> = [
+      { root: { kind: 'citation', context: catalog.references.find(context => context.zt.referenceKey === 'PARENT01')! }, key: 'PARENT01', link: `zotero://select/${library}/items/PARENT01` },
+      { root: { kind: 'annotation', context: annotation }, key: 'ANNOT001', link: `zotero://open/${library}/items/ATTACH01?annotation=ANNOT001&page=12` },
+      { root: { kind: 'comment', context: comment }, key: 'COMMENT1', link: `zotero://select/${library}/items/COMMENT1` },
+      { root: { kind: 'descriptor', id: descriptor.id }, key: 'theory', link: 'theory' },
+      { root: { kind: 'collection', id: collection.id }, key: 'COLLECT2', link: 'Ecology/Island biogeography' },
+    ];
+    const operation = new NoteOperations(vault, input.settings, catalog, { source: input.source, loadAssets: async () => [] });
+    for (const { root, key, link } of cases) {
+      const result = await operation.execute([root]);
+      expect(result.errors).toEqual([]);
+      const fields = parseNote(await vault.read(result.notes[0]!.path)).document.toJS();
+      expect(fields['zotero-key']).toBe(key);
+      expect(fields['zotero-link']).toBe(link);
+    }
+  });
+
   it.each(['citation', 'annotation', 'comment', 'descriptor', 'collection'] as const)('starts default %s aliases with the exact title property', async kind => {
     const input = itemFixture(), vault = new MemoryVault();
     input.records[0]!.data.title = 'A title: "quoted", with commas\nand another line';

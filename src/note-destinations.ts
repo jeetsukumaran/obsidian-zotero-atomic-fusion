@@ -67,7 +67,11 @@ export function aggregateNoteScope(context: AnnotationContext | CommentContext, 
     }
   }
   const list = [...tags.keys()];
-  const aggregateNote = { ...context.aggregateNote, ...(members ? { zoteroDescriptorTagsCombined: { raw: [...tags.values()], list, string: list.join(', ') } } : {}) };
+  const aggregateNote = { ...context.aggregateNote, ...(members ? {
+    zoteroDescriptorTagsCombined: { raw: [...tags.values()], list, string: list.join(', ') },
+    zoteroKeys: members.map(member => member.zt.itemKey),
+    zoteroLinks: members.map(member => 'annotation' in member ? member.zt.annotationURI : member.zt.itemURI),
+  } : {}) };
   const common = { ...reference, citationNote: context.citationNote, citationNotesBase: context.citationNotesBase, aggregateNote };
   if (!('annotation' in context)) return common;
   return { ...common, attachment: context.attachment, raw: { ...reference.raw, attachment: context.raw.attachment },

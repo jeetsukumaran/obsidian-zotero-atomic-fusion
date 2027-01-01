@@ -168,7 +168,8 @@ describe('annotation export', () => {
     expect(properties['reference-authors']).toEqual(['Ada Lovelace']);
     expect(properties['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);
     expect(properties).not.toHaveProperty('reference-citation-note');
-    expect(Object.keys(properties).some(key => key.startsWith('zotero-'))).toBe(false);
+    expect(properties['zotero-key']).toBe('ANNOT001');
+    expect(properties['zotero-link']).toBe('zotero://open/library/items/ATTACH01?annotation=ANNOT001&page=12');
     expect(text).toContain('[Reference](zotero://select/library/items/PARENT01)');
     expect(text).toContain('[Attachment](zotero://open/library/items/ATTACH01)');
     expect(text).toContain('[Annotation](zotero://open/library/items/ATTACH01?annotation=ANNOT001&page=12)');
