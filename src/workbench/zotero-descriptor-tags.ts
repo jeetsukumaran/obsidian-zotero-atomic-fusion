@@ -107,6 +107,9 @@ function combine(members: ZoteroDescriptorTagRecord[], name: string, id: string)
     members, records, availableRecords, owners: unique(members.flatMap(zoteroDescriptorTag => zoteroDescriptorTag.owners)), group: '', columns: [],
     counts: Object.fromEntries(kinds.map(kind => [kind, records[kind].length])) as ZoteroDescriptorTagRow['counts'] };
 }
+export function zoteroDescriptorTagPreviewRow(record: ZoteroDescriptorTagRecord): ZoteroDescriptorTagRow {
+  return combine([record], record.name, record.id);
+}
 export function zoteroDescriptorTagScope(row: ZoteroDescriptorTagRow): object {
   return { zoteroDescriptorTag: { name: row.name, names: row.names, color: row.color, library: row.library, counts: row.counts,
     libraries: unique(row.members.map(zoteroDescriptorTag => libraryKey(zoteroDescriptorTag.library, '').slice(0, -1))),
@@ -120,22 +123,27 @@ export interface ZoteroDescriptorTagProjectionOptions {
   signal?: AbortSignal;
 }
 
+export async function zoteroDescriptorTagExpressionLabels(rows: ZoteroDescriptorTagRow[], expression: ZoteroDescriptorTagViewExpression | undefined,
+  templates: Templates, settings: Settings, options: ZoteroDescriptorTagProjectionOptions = {}): Promise<string[]> {
+  options.signal?.throwIfAborted();
+  if (!expression || !zoteroDescriptorTagExpressionActive(expression)) return rows.map(row => row.name);
+  if (expression.mode === 'regex') {
+    if (!options.regex) throw new Error('Descriptor tag regular expressions require a worker evaluator.');
+    return options.regex(rows.map(row => row.name), expression);
+  }
+  const values: string[] = [];
+  for (const [index, row] of rows.entries()) {
+    options.signal?.throwIfAborted();
+    values.push((await templates.renderText(expression.template, zoteroDescriptorTagScope(row), settings)).trim());
+    if (index % 100 === 99) await delay(0);
+  }
+  return values;
+}
+
 /** Conflation and grouping render labels only; original identities and assignments remain explicit. */
 export async function projectZoteroDescriptorTags(zoteroDescriptorTags: ZoteroDescriptorTagRecord[], templates: Templates, settings: Settings, options: ZoteroDescriptorTagProjectionOptions = {}): Promise<ZoteroDescriptorTagRow[]> {
   const labels = async (rows: ZoteroDescriptorTagRow[], expression?: ZoteroDescriptorTagViewExpression): Promise<string[]> => {
-    options.signal?.throwIfAborted();
-    if (!expression || !zoteroDescriptorTagExpressionActive(expression)) return rows.map(row => row.name);
-    if (expression.mode === 'regex') {
-      if (!options.regex) throw new Error('Descriptor tag regular expressions require a worker evaluator.');
-      return options.regex(rows.map(row => row.name), expression);
-    }
-    const values: string[] = [];
-    for (const [index, row] of rows.entries()) {
-      options.signal?.throwIfAborted();
-      values.push((await templates.renderText(expression.template, zoteroDescriptorTagScope(row), settings)).trim());
-      if (index % 100 === 99) await delay(0);
-    }
-    return values;
+    return zoteroDescriptorTagExpressionLabels(rows, expression, templates, settings, options);
   };
   const unions = new Map<string, { name: string; members: ZoteroDescriptorTagRecord[] }>();
   const names = settings.zoteroDescriptorTagWorkbenchColumns.map(column => column.name.trim().toLowerCase());

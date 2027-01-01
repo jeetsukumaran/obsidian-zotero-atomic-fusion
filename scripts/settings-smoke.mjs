@@ -115,7 +115,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     checks.push('Annotation and Comment modality settings persist and expose aggregate templates.');
     for (const [kind, name] of [['references', 'References'], ['comments', 'Child notes'], ['attachments', 'Attachments'], ['annotations', 'Annotations'], ['zoteroDescriptorTags', 'Descriptor tags']]) {
       await navigate(`${name} workbench`);
-      const headings = ['Display columns', 'Table organization', ...(kind === 'zoteroDescriptorTags' ? [] : ['Search', 'Additional hidden search fields', 'Opening and editing']), 'Shared workbench settings', 'Restore defaults'];
+      const headings = ['Display columns', 'Table organization', ...(kind === 'zoteroDescriptorTags' ? ['Saved groups', 'Saved conflations'] : ['Search', 'Additional hidden search fields', 'Opening and editing']), 'Shared workbench settings', 'Restore defaults'];
       let previousTop = -Infinity;
       for (const heading of headings) {
         const label = settingsPage.getByText(heading, { exact: true }).filter({ visible: true });
@@ -127,6 +127,24 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       await expect(settingsPage.locator('.setting-item:visible').first().locator('.setting-item-name')).toHaveText('Display columns');
       for (const label of ['Render Markdown and math', 'Maximum default sidebar width', 'Bulk opening warning threshold', 'Restore display columns']) await expect(row(label)).toHaveCount(1);
       if (kind !== 'zoteroDescriptorTags') for (const label of ['Default search mode', 'Default search target', 'Default reference fields', 'Default search engine', 'Include displayed columns in custom search', 'Include Liquid reference variables in custom search', 'Restore additional hidden search fields']) await expect(row(label)).toHaveCount(1);
+      if (kind === 'zoteroDescriptorTags') {
+        for (const [heading, noun, key] of [['Saved groups', 'group', 'zoteroDescriptorTagWorkbenchSavedGroups'], ['Saved conflations', 'conflation', 'zoteroDescriptorTagWorkbenchSavedConflations']]) {
+          const list = settingsPage.locator('.zaf-settings-expression-profiles:visible').filter({ hasText: heading });
+          await list.getByLabel(`Add ${noun}`, { exact: true }).click();
+          await editor.getByLabel('Profile name', { exact: true }).fill(`Test ${noun}`);
+          await editor.getByLabel('LiquidJS template', { exact: true }).fill('{{ zoteroDescriptorTag.name | downcase }}');
+          await saveEditor();
+          await expect.poll(async () => (await saved())[key].map(entry => entry.name)).toEqual([`Test ${noun}`]);
+          await list.locator('.zaf-settings-entry').getByLabel(`Edit ${noun}`, { exact: true }).click();
+          await editor.getByLabel('Profile name', { exact: true }).fill(`Edited ${noun}`);
+          await saveEditor();
+          await expect.poll(async () => (await saved())[key].map(entry => entry.name)).toEqual([`Edited ${noun}`]);
+          await list.locator('.zaf-settings-entry').getByLabel(`Delete ${noun}`, { exact: true }).click();
+          await expect.poll(async () => (await saved())[key]).toEqual([]);
+        }
+        await settingsPage.getByText('Table organization', { exact: true }).scrollIntoViewIfNeeded();
+        await settingsPage.screenshot({ path: join(artifacts, 'settings-descriptor-profiles.png') });
+      }
       await settingsPage.getByText('Display columns', { exact: true }).filter({ visible: true }).scrollIntoViewIfNeeded();
       await settingsPage.screenshot({ path: join(artifacts, `settings-${kind}-sections.png`) });
       await settingsPage.setViewportSize({ width: 780, height: 720 });
@@ -178,7 +196,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     checks.push('Shared settings persist across workbench pages; Child notes and Attachments restore columns and hidden search fields independently.');
 
     await navigate('Descriptor tags workbench');
-    await expect(listRows('zaf-settings-columns')).toHaveCount(6);
+    await expect(listRows('zaf-settings-columns')).toHaveCount(5);
     for (const name of ['Default grouping', 'Default conflation']) {
       await row(name).getByRole('button', { name: 'Edit', exact: true }).click();
       await editor.getByLabel('LiquidJS template').fill('{{ zoteroDescriptorTag.name | downcase }}');
@@ -186,9 +204,9 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     }
     expect((await saved()).zoteroDescriptorTagWorkbenchGrouping).toMatchObject({ mode: 'template', template: '{{ zoteroDescriptorTag.name | downcase }}' });
     expect((await saved()).zoteroDescriptorTagWorkbenchConflation).toMatchObject({ mode: 'template', template: '{{ zoteroDescriptorTag.name | downcase }}' });
-    await edit('zaf-settings-columns', 2, 'column');
+    await edit('zaf-settings-columns', 1, 'column');
     await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('References');
-    await expect(editor.getByLabel('Header display', { exact: true })).toHaveValue('icon');
+    await expect(editor.getByLabel('Header display', { exact: true })).toHaveValue('text');
     await expect(editor.getByLabel('Header emoji', { exact: true })).toHaveValue('📚');
     await editor.getByLabel('Header display', { exact: true }).selectOption('both');
     await editor.getByLabel('Header icon type', { exact: true }).selectOption('lucide');
@@ -207,14 +225,14 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(editor.locator('.zaf-column-heading-text')).toHaveText('References');
     await settingsPage.screenshot({ path: join(artifacts, 'settings-column-header.png') });
     await saveEditor();
-    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[2]).toMatchObject({ name: 'References', headerDisplay: 'both', headerIcon: { kind: 'lucide', value: 'lucide-book-open' } });
-    await edit('zaf-settings-columns', 2, 'column');
+    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[1]).toMatchObject({ name: 'References', headerDisplay: 'both', headerIcon: { kind: 'lucide', value: 'lucide-book-open' } });
+    await edit('zaf-settings-columns', 1, 'column');
     await expect(editor.getByLabel('Header display', { exact: true })).toHaveValue('both');
     await editor.getByLabel('Header icon type', { exact: true }).selectOption('none');
     await editor.getByLabel('Header display', { exact: true }).selectOption('icon');
     await expect(editor.locator('.zaf-column-heading')).toHaveText('References');
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[2].headerIcon.kind).toBe('lucide');
+    expect((await saved()).zoteroDescriptorTagWorkbenchColumns[1].headerIcon.kind).toBe('lucide');
     checks.push('Shared header editor selects emoji/Lucide and text/icon/both, previews safely, validates Lucide names, persists on Save, and discards Cancel.');
     await edit('zaf-settings-columns', 0, 'column');
     await editor.getByLabel('Name', { exact: true }).fill('Tag label'); await saveEditor();
@@ -222,7 +240,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await row('Restore display columns').getByRole('button', { name: 'Restore', exact: true }).click();
     await expect.poll(async () => (await saved()).zoteroDescriptorTagWorkbenchColumns[0].name).toBe('Name');
     await settingsPage.screenshot({ path: join(artifacts, 'settings-tags.png') });
-    checks.push('Descriptor tags settings edit and persist columns and virtual group/conflation defaults, and restore all six default columns.');
+    checks.push('Descriptor tags settings edit and persist columns and virtual group/conflation defaults, and restore all five default columns.');
     await navigate('Annotation notes');
     await expect(row('Filename template')).toBeVisible();
     await expect(settingsPage.getByText('Content', { exact: true })).toBeVisible();

@@ -1,6 +1,6 @@
 import type { SettingDefinition, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList, SettingDefinitionPage } from 'obsidian';
 import { defaultSettings } from '../../defaults';
-import type { ColumnContent, ColumnWidthPreference, WorkbenchColumn } from '../../types';
+import type { ColumnContent, ColumnWidthPreference, WorkbenchColumn, ZoteroDescriptorTagExpressionProfile } from '../../types';
 import { COLUMN_CONTENT, REFERENCE_COLUMN_CONTENT, COLUMN_WIDTH_PREFERENCES, DEFAULT_IMAGE_SIZE, displaysImages } from '../../workbench/columns';
 import { editableList, preview, run, toggle, type SettingsContext } from './context';
 import { SettingsEditor, selectField, textField, toggleField } from './editor';
@@ -8,7 +8,8 @@ import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX } from '../../workbench/
 import { workbenchTableConfiguration, workbenchSearchTargets, WORKBENCH_DEFINITIONS, WORKBENCH_PREFIXES, type WorkbenchTableKind, type WorkbenchViewKind } from '../../workbench/configuration';
 import { workbenchSortOptions, WORKBENCH_SORT_DIRECTIONS } from '../../workbench/sorting';
 import { columnRendersMarkdown } from '../../rich-content';
-import { editZoteroDescriptorTagExpression } from '../zotero-descriptor-tag-expression-editor';
+import { editZoteroDescriptorTagExpression, expressionProfilesKey, saveNewExpressionProfile, type ExpressionOperation } from '../zotero-descriptor-tag-expression-editor';
+import { zoteroDescriptorTagViewExpression } from '../../workbench/zotero-descriptor-tag-expression';
 import { columnHeaderFields, validateColumnHeader } from './column-header';
 
 function sidebarSettings(): SettingDefinition {
@@ -127,7 +128,8 @@ function tableOrganizationSettings(ctx: SettingsContext, kind: WorkbenchViewKind
         name: key === 'zoteroDescriptorTagWorkbenchGrouping' ? 'Default grouping' : 'Default conflation',
         desc: 'Use a regular expression or LiquidJS template. Defaults apply to new tabs; each tab can override them.',
         render: setting => { setting.addButton(button => button.setButtonText('Edit').onClick(() => {
-          editZoteroDescriptorTagExpression(ctx.owner.app, key === 'zoteroDescriptorTagWorkbenchGrouping' ? 'Group' : 'Conflate', ctx.owner.settings[key], async expression => { await ctx.patch({ [key]: expression }); });
+          const operation = key === 'zoteroDescriptorTagWorkbenchGrouping' ? 'Group' : 'Conflate';
+          editZoteroDescriptorTagExpression(ctx.owner, operation, { name: '', expression: ctx.owner.settings[key] }, async profile => { await saveNewExpressionProfile(ctx.owner, operation, profile); ctx.update(); }, async expression => { await ctx.patch({ [key]: expression }); ctx.update(); });
         })); },
       }))
     : sortSettings(ctx, kind);
@@ -137,6 +139,26 @@ function tableOrganizationSettings(ctx: SettingsContext, kind: WorkbenchViewKind
   });
   if (kind === 'zoteroDescriptorTags') items.push({ name: 'Membership and counts', desc: 'Counts use direct assignments in the current scope. A standalone attachment can appear in both References and Attachments. Rename and delete affect all records in each selected descriptor tag’s library, including trash.' });
   return { type: 'group', heading: 'Table organization', items };
+}
+
+function expressionProfiles(ctx: SettingsContext, operation: ExpressionOperation): SettingDefinitionList {
+  const key = expressionProfilesKey(operation);
+  return editableList<ZoteroDescriptorTagExpressionProfile>(ctx, {
+    heading: operation === 'Group' ? 'Saved groups' : 'Saved conflations', cls: 'zaf-settings-expression-profiles', noun: operation === 'Group' ? 'group' : 'conflation',
+    read: () => ctx.owner.settings[key], write: entries => {
+      const names = entries.map(entry => entry.name.trim().toLocaleLowerCase());
+      if (new Set(names).size !== names.length) throw new Error('A profile with this name already exists.');
+      return ctx.patch({ [key]: entries });
+    },
+    create: () => ({ name: '', expression: zoteroDescriptorTagViewExpression() }),
+    name: entry => entry.name, describe: entry => preview(entry.expression.mode === 'regex' ? entry.expression.pattern : entry.expression.template),
+    copy: entry => {
+      let name = `${entry.name} copy`;
+      for (let count = 2; ctx.owner.settings[key].some(other => other.name === name); count++) name = `${entry.name} copy ${count}`;
+      return { ...structuredClone(entry), name };
+    },
+    edit: (value, save) => editZoteroDescriptorTagExpression(ctx.owner, operation, value, save),
+  });
 }
 
 function restoreSettings(ctx: SettingsContext, keys: WorkbenchFieldsKey[]): SettingDefinitionGroup {
@@ -154,6 +176,7 @@ export function workbenchPage(ctx: SettingsContext, kind: WorkbenchViewKind): Se
   const columns = kind === 'zoteroDescriptorTags' ? 'zoteroDescriptorTagWorkbenchColumns' : `${WORKBENCH_PREFIXES[kind]}Columns` as const;
   const lists: WorkbenchFieldsKey[] = [columns];
   const items: SettingDefinitionItem[] = [fields(ctx, columns), tableOrganizationSettings(ctx, kind)];
+  if (kind === 'zoteroDescriptorTags') items.push(expressionProfiles(ctx, 'Group'), expressionProfiles(ctx, 'Conflate'));
   if (kind !== 'zoteroDescriptorTags') {
     const hidden = `${WORKBENCH_PREFIXES[kind]}SearchFields` as const;
     lists.push(hidden);

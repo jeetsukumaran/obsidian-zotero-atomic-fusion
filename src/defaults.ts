@@ -52,6 +52,7 @@ export function defaultSettings(): Settings {
     collectionNotes: defaultMetadataNoteSettings('collection'),
     noteRelationships: defaultNoteRelationships(),
     zoteroDescriptorTagWorkbenchGrouping: zoteroDescriptorTagViewExpression(), zoteroDescriptorTagWorkbenchConflation: zoteroDescriptorTagViewExpression(),
+    zoteroDescriptorTagWorkbenchSavedGroups: [], zoteroDescriptorTagWorkbenchSavedConflations: [],
     zoteroDescriptorTagWorkbenchColumns: [
       { ...emojiHeader('🏷️'), name: 'Name', template: '{{ zoteroDescriptorTag.name }}', content: 'text', widthPreference: 'extra-long', wrap: false },
       ...(['References', 'Child notes', 'Attachments', 'Annotations'] as const).map((name, index) => ({ ...emojiHeader(['📚', '📝', '📎', '🖍️'][index]!), name,
@@ -342,6 +343,9 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
     widthPreference: column.widthPreference && Object.hasOwn(COLUMN_WIDTH_PREFERENCES, column.widthPreference) ? column.widthPreference : 'default', wrap: column.wrap === true }));
   settings.zoteroDescriptorTagWorkbenchGrouping = zoteroDescriptorTagViewExpression(settings.zoteroDescriptorTagWorkbenchGrouping);
   settings.zoteroDescriptorTagWorkbenchConflation = zoteroDescriptorTagViewExpression(settings.zoteroDescriptorTagWorkbenchConflation);
+  for (const key of ['zoteroDescriptorTagWorkbenchSavedGroups', 'zoteroDescriptorTagWorkbenchSavedConflations'] as const) {
+    settings[key] = Array.isArray(settings[key]) ? settings[key].filter(profile => profile && typeof profile.name === 'string' && profile.name.trim()).map(profile => ({ name: profile.name, expression: zoteroDescriptorTagViewExpression(profile.expression) })) : [];
+  }
   const annotationSort = normalizeWorkbenchSort(settings.annotationWorkbenchDefaultSortField, settings.annotationWorkbenchDefaultSortDirection, settings.annotationWorkbenchColumns);
   settings.annotationWorkbenchDefaultSortField = annotationSort.field;
   settings.annotationWorkbenchDefaultSortDirection = annotationSort.direction;

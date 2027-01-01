@@ -12,10 +12,12 @@ export class SettingsEditor<T extends object> extends Modal {
     save: (draft: T, signal: AbortSignal) => Promise<void>;
     validate?: (draft: T) => void;
     defaults?: () => T;
+    defaultsLabel?: string;
     clear?: (signal: AbortSignal) => Promise<void>;
     saveLabel?: string;
     cancellable?: boolean;
     action?: { label: string; visible: (draft: T) => boolean; run: (draft: T) => void };
+    secondarySave?: { label: string; run: (draft: T, signal: AbortSignal) => Promise<void> };
   }) {
     super(app); this.setTitle(title); this.draft = structuredClone(value);
   }
@@ -31,23 +33,25 @@ export class SettingsEditor<T extends object> extends Modal {
     extra?.buttonEl.addClass('zaf-settings-editor-extra-action');
     const validate = (): boolean => {
       if (extra) extra.buttonEl.hidden = !this.options.action!.visible(this.draft);
-      try { this.options.validate?.(this.draft); error.empty(); save.setDisabled(saving); return true; }
-      catch (cause) { error.setText(errorMessage(cause)); save.setDisabled(true); return false; }
+      try { this.options.validate?.(this.draft); error.empty(); save.setDisabled(saving); secondary?.setDisabled(saving); return true; }
+      catch (cause) { error.setText(errorMessage(cause)); save.setDisabled(true); secondary?.setDisabled(true); return false; }
     };
-    const reset = this.options.defaults ? new ButtonComponent(actions).setButtonText('Restore defaults').onClick(() => {
+    const reset = this.options.defaults ? new ButtonComponent(actions).setButtonText(this.options.defaultsLabel ?? 'Restore defaults').onClick(() => {
       this.cleanup?.(); this.draft = this.options.defaults!(); fields.empty(); this.cleanup = this.options.render(fields, this.draft, validate) || undefined; validate();
     }) : undefined;
     const clear = this.options.clear ? new ButtonComponent(actions).setButtonText('Clear').onClick(() => apply(() => this.options.clear!(this.controller.signal), false)) : undefined;
     const cancel = new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
-    const apply = async (action: () => Promise<void>, check = true): Promise<void> => {
+    const secondary = this.options.secondarySave ? new ButtonComponent(actions).setButtonText(this.options.secondarySave.label)
+      .onClick(() => apply(() => this.options.secondarySave!.run(structuredClone(this.draft), this.controller.signal), true, this.options.secondarySave!.label)) : undefined;
+    const apply = async (action: () => Promise<void>, check = true, label = this.options.saveLabel ?? 'Save'): Promise<void> => {
       if (saving || check && !validate()) return;
       saving = true; save.setDisabled(true); cancel.setDisabled(!this.options.cancellable);
       if (this.options.cancellable) cancel.setButtonText('Stop');
-      reset?.setDisabled(true); clear?.setDisabled(true); extra?.setDisabled(true);
+      reset?.setDisabled(true); clear?.setDisabled(true); extra?.setDisabled(true); secondary?.setDisabled(true);
       try { await action(); this.close(); }
       catch (cause) {
-        error.setText(`Could not ${(this.options.saveLabel ?? 'Save').toLowerCase()}: ${errorMessage(cause)}`);
-        saving = false; save.setDisabled(false); cancel.setDisabled(false); cancel.setButtonText('Cancel'); reset?.setDisabled(false); clear?.setDisabled(false); extra?.setDisabled(false);
+        error.setText(`Could not ${label.toLowerCase()}: ${errorMessage(cause)}`);
+        saving = false; save.setDisabled(false); cancel.setDisabled(false); cancel.setButtonText('Cancel'); reset?.setDisabled(false); clear?.setDisabled(false); extra?.setDisabled(false); secondary?.setDisabled(false);
       }
     };
     const save = new ButtonComponent(actions).setButtonText(this.options.saveLabel ?? 'Save').setCta().onClick(() => apply(() => this.options.save(structuredClone(this.draft), this.controller.signal)));

@@ -153,6 +153,17 @@ matches the conditions. Its expanded tabs show matching enabled assignments and
 disabled-type assignments in the selected Reference families. The available
 counts include assignments hidden by these filters.
 
+Use the **Group** and **Conflate** selectors to apply saved descriptor tag
+profiles to the current tab. Grouping arranges rows under a virtual label;
+conflation combines matching descriptor tags within each library without
+changing Zotero. Choose **Create or edit** to enter a LiquidJS template or a
+regular expression, select a library record or custom text, and preview its
+label. **Apply** changes the current tab, while **Save** stores a named profile
+without applying it. **Clear** resets the draft; **Cancel** discards it. Select
+**None** to remove an applied expression. Manage, copy, reorder, or delete
+profiles under **Settings → Descriptor tags workbench → Table organization**.
+The default grouping and conflation settings apply to new tabs.
+
 Open workbenches share the library snapshot and search indexes. Refresh prepares
 only the workbench types currently open; closed types are prepared when reopened.
 The sidebar toggles sit at the left and right ends of the action toolbar, next

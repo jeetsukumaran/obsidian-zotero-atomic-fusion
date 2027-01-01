@@ -211,6 +211,11 @@ export interface ZoteroDescriptorTagViewExpression {
   flags: string;
 }
 
+export interface ZoteroDescriptorTagExpressionProfile {
+  name: string;
+  expression: ZoteroDescriptorTagViewExpression;
+}
+
 export interface Settings {
   annotationNoteModality: 'atomic' | 'aggregate';
   commentNoteModality: 'atomic' | 'aggregate';
@@ -236,6 +241,8 @@ export interface Settings {
   zoteroDescriptorTagWorkbenchColumns: WorkbenchColumn[];
   zoteroDescriptorTagWorkbenchGrouping: ZoteroDescriptorTagViewExpression;
   zoteroDescriptorTagWorkbenchConflation: ZoteroDescriptorTagViewExpression;
+  zoteroDescriptorTagWorkbenchSavedGroups: ZoteroDescriptorTagExpressionProfile[];
+  zoteroDescriptorTagWorkbenchSavedConflations: ZoteroDescriptorTagExpressionProfile[];
   propertyErrorPolicy: PropertyErrorPolicy;
   renderMarkdown: boolean;
   maximumDefaultSidebarWidth: number;

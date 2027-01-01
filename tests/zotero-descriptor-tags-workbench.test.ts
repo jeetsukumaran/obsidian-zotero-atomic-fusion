@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
-import { defaultSettings } from '../src/defaults';
+import { defaultSettings, loadSettings } from '../src/defaults';
 import { Templates } from '../src/templates';
-import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectZoteroDescriptorTags, zoteroDescriptorTagID, zoteroDescriptorTagMembers, zoteroDescriptorTagRecordIDs } from '../src/workbench/zotero-descriptor-tags';
+import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectZoteroDescriptorTags, zoteroDescriptorTagExpressionLabels, zoteroDescriptorTagID, zoteroDescriptorTagMembers, zoteroDescriptorTagPreviewRow, zoteroDescriptorTagRecordIDs } from '../src/workbench/zotero-descriptor-tags';
 import { buildZoteroDescriptorTagIndex, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, qualifyingZoteroDescriptorTagIDs, sidebarState } from '../src/workbench/scope';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
 import { MemoryVault, fixture } from './fixtures';
@@ -29,6 +29,23 @@ function taggedFixture() {
 }
 
 describe('Zotero descriptor tags workbench projection', () => {
+  it('persists independent saved profiles and uses the projection label evaluator for previews', async () => {
+    const { catalog, settings } = taggedFixture();
+    const group = zoteroDescriptorTagViewExpression({ mode: 'regex', pattern: '^([^/]+)/.*$', replacement: '$1' });
+    const conflate = template('{{ zoteroDescriptorTag.name | downcase }}');
+    settings.zoteroDescriptorTagWorkbenchSavedGroups = [{ name: 'Category', expression: group }];
+    settings.zoteroDescriptorTagWorkbenchSavedConflations = [{ name: 'Lowercase', expression: conflate }];
+    const loaded = loadSettings(JSON.parse(JSON.stringify(settings)));
+    expect(loaded.zoteroDescriptorTagWorkbenchSavedGroups).toEqual(settings.zoteroDescriptorTagWorkbenchSavedGroups);
+    expect(loaded.zoteroDescriptorTagWorkbenchSavedConflations).toEqual(settings.zoteroDescriptorTagWorkbenchSavedConflations);
+    const record = buildZoteroDescriptorTagRecords(catalog, settings).find(entry => entry.name === 'Topic/A')!;
+    const row = zoteroDescriptorTagPreviewRow(record);
+    expect(await zoteroDescriptorTagExpressionLabels([row], group, templates, settings, { regex })).toEqual(['Topic']);
+    expect(await zoteroDescriptorTagExpressionLabels([row], conflate, templates, settings, { regex })).toEqual(['topic/a']);
+    const projected = await projectZoteroDescriptorTags([record], templates, settings, { group, conflate, regex });
+    expect(projected[0]).toMatchObject({ name: 'topic/a', group: 'topic' });
+    expect(loadSettings({ zoteroDescriptorTagWorkbenchSavedGroups: null as never }).zoteroDescriptorTagWorkbenchSavedGroups).toEqual([]);
+  });
   it('filters individual assigned records while retaining out-of-scope assignments in qualifying families', async () => {
     const { catalog, settings, library } = taggedFixture();
     catalog.items.find(item => item.key === 'ANNOT001')!.data.tags = [{ tag: 'Topic/A' }, { tag: 'required' }];

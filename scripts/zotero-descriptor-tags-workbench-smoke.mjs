@@ -12,8 +12,9 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   const act = async title => { await root.getByRole('button', { name: 'Actions…', exact: true }).first().click(); await menu().getByText('Zotero', { exact: true }).hover(); await menu().getByText(title, { exact: true }).click(); };
   const closeResults = async () => { await expect(modal()).toContainText('Descriptor tag change results'); await modal().getByRole('button', { name: 'Close', exact: true }).click(); await ready(); };
   const commit = async () => { await modal().getByRole('button', { name: 'Apply', exact: true }).click(); await closeResults(); };
+  const editExpression = operation => root.getByLabel(`${operation} descriptor tags`, { exact: true }).selectOption('edit');
   const applyExpression = async (operation, input) => {
-    await root.getByRole('button', { name: `${operation} descriptor tags`, exact: true }).click();
+    await editExpression(operation);
     await modal().getByLabel('Expression type', { exact: true }).selectOption(input.mode);
     if (input.mode === 'regex') {
       await modal().getByLabel('Regex pattern', { exact: true }).fill(input.pattern);
@@ -24,9 +25,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
     await expect(modal()).toHaveCount(0); await ready();
   };
   const clearExpression = async operation => {
-    await root.getByRole('button', { name: `${operation} descriptor tags`, exact: true }).click();
-    await modal().getByRole('button', { name: 'Clear', exact: true }).click();
-    await expect(modal()).toHaveCount(0); await ready();
+    await root.getByLabel(`${operation} descriptor tags`, { exact: true }).selectOption('none'); await ready();
   };
   const verifyToolbarBounds = async () => {
     const body = await root.locator('.zaf-workbench-body').boundingBox();
@@ -40,6 +39,16 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   };
 
   await open(); await ready();
+  await page.evaluate(id => {
+    const owner = window.app.plugins.plugins[id];
+    owner.settings.zoteroDescriptorTagWorkbenchSavedGroups = [{ name: 'Added in settings', expression: { mode: 'template', template: '{{ zoteroDescriptorTag.name }}', pattern: '', replacement: '$1', flags: '' } }];
+  }, pluginID);
+  await root.getByLabel('Group descriptor tags', { exact: true }).focus();
+  await expect(root.getByLabel('Group descriptor tags', { exact: true }).locator('option')).toContainText(['Group: Added in settings']);
+  await page.evaluate(id => { window.app.plugins.plugins[id].settings.zoteroDescriptorTagWorkbenchSavedGroups = []; }, pluginID);
+  await root.getByLabel('Group descriptor tags', { exact: true }).blur();
+  await root.getByLabel('Group descriptor tags', { exact: true }).focus();
+  await expect(root.getByLabel('Group descriptor tags', { exact: true }).locator('option')).not.toContainText(['Group: Added in settings']);
   await expect(tableRows()).toHaveCount(2);
   await expect(root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-header input')).toHaveCount(0);
   await verifyToolbarBounds();
@@ -206,6 +215,44 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await expect(modal()).toContainText('references:>=3'); await page.keyboard.press('Escape');
   checks.push('Shared query/text modes, numeric descriptor tag fields, invalid-query protection, completion, clear shortcuts, and descriptor tag-specific help work without header filters.');
 
+  await editExpression('Group');
+  await modal().getByLabel('Profile name', { exact: true }).fill('By category');
+  await modal().getByLabel('LiquidJS template', { exact: true }).fill('{{ zoteroDescriptorTag.name | split: "/" | first }}');
+  await modal().getByRole('button', { name: 'Custom text…', exact: true }).click();
+  await modal().getByLabel('Custom descriptor tag text', { exact: true }).fill('Topic/Example');
+  await expect(modal().getByLabel('Preview label', { exact: true })).toHaveText('Topic');
+  await page.screenshot({ path: join(artifacts, 'tags-group-profile-preview.png') });
+  await modal().getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(modal()).toHaveCount(0); await ready();
+  await expect(root.locator('.zaf-zotero-descriptor-tags-table .zaf-group-title')).toHaveCount(0);
+  await root.getByLabel('Group descriptor tags', { exact: true }).selectOption({ label: 'Group: By category' }); await ready();
+  await expect(root.locator('.zaf-zotero-descriptor-tags-table .zaf-group-title')).toHaveCount(2);
+  await editExpression('Group');
+  await modal().getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(modal().getByLabel('Profile name', { exact: true })).toHaveValue('');
+  await expect(modal().getByLabel('LiquidJS template', { exact: true })).toHaveValue('');
+  await modal().getByLabel('Load saved profile', { exact: true }).selectOption({ label: 'By category' });
+  await expect(modal().getByLabel('Profile name', { exact: true })).toHaveValue('By category');
+  await modal().getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(modal()).toContainText('A profile with this name already exists');
+  await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(root.locator('.zaf-zotero-descriptor-tags-table .zaf-group-title')).toHaveCount(2);
+  await clearExpression('Group');
+  await editExpression('Conflate');
+  await modal().getByLabel('Profile name', { exact: true }).fill('Case insensitive');
+  await modal().getByLabel('Expression type', { exact: true }).selectOption('regex');
+  await modal().getByLabel('Regex pattern', { exact: true }).fill('^topic/a$');
+  await modal().getByLabel('Replacement label', { exact: true }).fill('topic/a');
+  await modal().getByLabel('Regex flags', { exact: true }).fill('i');
+  await modal().getByRole('button', { name: 'Custom text…', exact: true }).click();
+  await modal().getByLabel('Custom descriptor tag text', { exact: true }).fill('Topic/A');
+  await expect(modal().getByLabel('Preview label', { exact: true })).toHaveText('topic/a');
+  await modal().getByRole('button', { name: 'Save', exact: true }).click(); await expect(modal()).toHaveCount(0); await ready();
+  await root.getByLabel('Conflate descriptor tags', { exact: true }).selectOption({ label: 'Conflate: Case insensitive' }); await ready();
+  await expect(tableRows()).toHaveCount(1);
+  await clearExpression('Conflate'); await expect(tableRows()).toHaveCount(2);
+  checks.push('Saved grouping and conflation profiles preview templates and regexes, apply from selectors, reject duplicate names, and keep Clear and Cancel within the draft.');
+
   await applyExpression('Group', { mode: 'regex', pattern: '^([^/]+).*$', replacement: '$1' });
   await expect(root.locator('.zaf-zotero-descriptor-tags-table .zaf-group-title')).toHaveCount(2);
   await applyExpression('Conflate', { mode: 'regex', pattern: '^topic/a$', replacement: 'topic/a', flags: 'i' });
@@ -216,7 +263,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await clearExpression('Conflate'); await expect(tableRows()).toHaveCount(2);
   await expect(root.locator('.zaf-zotero-descriptor-tags-table .zaf-group-title')).toHaveCount(2);
   await applyExpression('Conflate', { mode: 'template', template: '{{ zoteroDescriptorTag.name | downcase }}' });
-  await root.getByRole('button', { name: 'Conflate descriptor tags', exact: true }).click();
+  await editExpression('Conflate');
   await modal().getByLabel('Expression type', { exact: true }).selectOption('regex');
   await modal().getByLabel('Regex pattern', { exact: true }).fill('[');
   await expect(modal().getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
@@ -300,7 +347,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await search.fill('/^(a+)+$/');
   await expect(root.locator('.zaf-workbench-status')).toContainText('exceeded 3 seconds', { timeout: 7000 });
   await search.fill(''); await ready(); await expect(tableRows()).toHaveCount(3);
-  await root.getByRole('button', { name: 'Group descriptor tags', exact: true }).click();
+  await editExpression('Group');
   await modal().getByLabel('Expression type', { exact: true }).selectOption('regex');
   await modal().getByLabel('Regex pattern', { exact: true }).fill('^(a+)+$');
   await modal().getByRole('button', { name: 'Apply', exact: true }).click();

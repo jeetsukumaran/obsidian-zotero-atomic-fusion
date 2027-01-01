@@ -1,6 +1,6 @@
 import { isZoteroDescriptorTagField, renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 import { workbenchActionControls, workbenchSearchControls, workbenchToolbars } from './workbench-controls';
-import { ButtonComponent, DropdownComponent, ItemView, Menu, Modal, Setting, setIcon, type WorkspaceLeaf, type ViewStateResult } from 'obsidian';
+import { ButtonComponent, DropdownComponent, ItemView, Menu, Modal, Notice, Setting, setIcon, type WorkspaceLeaf, type ViewStateResult } from 'obsidian';
 import type { ColumnDefinition, RowComponent } from 'tabulator-tables';
 import { Tabulator } from './tabulator';
 import { workbenchSelectAll } from './workbench-selection';
@@ -13,7 +13,7 @@ import { renderRichContent } from './rich-content';
 import { workbenchIndexes } from '../workbench/indexes';
 import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectZoteroDescriptorTags, zoteroDescriptorTagMembers, zoteroDescriptorTagRecordIDs, type ZoteroDescriptorTagRow } from '../workbench/zotero-descriptor-tags';
 import { zoteroDescriptorTagExpressionActive, zoteroDescriptorTagViewExpression } from '../workbench/zotero-descriptor-tag-expression';
-import { editZoteroDescriptorTagExpression } from './zotero-descriptor-tag-expression-editor';
+import { editZoteroDescriptorTagExpression, expressionProfilesKey, saveNewExpressionProfile } from './zotero-descriptor-tag-expression-editor';
 import { runZoteroDescriptorTagWorker } from './zotero-descriptor-tag-worker';
 import { ZOTERO_DESCRIPTOR_TAG_SEARCH_FIELDS, zoteroDescriptorTagSearchRecords } from '../workbench/zotero-descriptor-tag-search';
 import { SEARCH_SYNTAX, type SearchSyntax } from '../workbench/reference-search';
@@ -71,6 +71,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   private grouping: ZoteroDescriptorTagViewExpression;
   private conflation: ZoteroDescriptorTagViewExpression;
   private expressionController?: AbortController;
+  private expressionSelectionController?: AbortController;
   private target: ActionTarget = 'all-filtered';
   private assignment: 'all' | 'manual' | 'automatic' = 'all';
   private flagVisibility: FlagVisibility = 'all';
@@ -129,7 +130,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     });
   }
   override async onClose(): Promise<void> {
-    this.closed = true; this.generation++; this.searchDialog?.close(); this.expressionController?.abort(); window.clearTimeout(this.timer); this.unsubscribe?.(); this.release?.(); this.disposeTable(); this.sidebar?.dispose(); this.resizer?.dispose(); this.resize?.disconnect(); this.renderer.clear();
+    this.closed = true; this.generation++; this.searchDialog?.close(); this.expressionController?.abort(); this.expressionSelectionController?.abort(); window.clearTimeout(this.timer); this.unsubscribe?.(); this.release?.(); this.disposeTable(); this.sidebar?.dispose(); this.resizer?.dispose(); this.resize?.disconnect(); this.renderer.clear();
   }
   private save(): void { this.app.workspace.requestSaveLayout(); }
   private available(): boolean { return this.valid && this.ready && !this.closed && this.snapshot === this.owner.session.snapshot && !this.owner.session.busy && !this.owner.session.refreshing && !this.owner.session.needsRefresh; }
@@ -173,9 +174,28 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       },
       afterSettings: container => {
         for (const [operation, key] of [['Group', 'grouping'], ['Conflate', 'conflation']] as const) {
-          const button = new ButtonComponent(container).setButtonText(`${operation}…`).onClick(() => this.expression(key));
-          button.buttonEl.toggleClass('is-active', zoteroDescriptorTagExpressionActive(this[key]));
-          button.buttonEl.setAttribute('aria-label', `${operation} descriptor tags`);
+          let profiles = this.owner.settings[expressionProfilesKey(operation)], current = 'none';
+          const dropdown = new DropdownComponent(container);
+          const updateOptions = (): void => {
+            profiles = this.owner.settings[expressionProfilesKey(operation)];
+            const selected = profiles.findIndex(profile => JSON.stringify(profile.expression) === JSON.stringify(this[key]));
+            current = zoteroDescriptorTagExpressionActive(this[key]) ? selected < 0 ? 'current' : `profile:${selected}` : 'none';
+            dropdown.selectEl.empty();
+            dropdown.addOptions({ none: `${operation}: None`, ...(current === 'current' ? { current: `${operation}: Custom` } : {}),
+              ...Object.fromEntries(profiles.map((profile, index) => [`profile:${index}`, `${operation}: ${profile.name}`])), edit: `${operation}: Create or edit…` }).setValue(current);
+          };
+          updateOptions();
+          dropdown.selectEl.addEventListener('focus', updateOptions);
+          dropdown.selectEl.setAttribute('aria-label', `${operation} descriptor tags`);
+          dropdown.onChange(value => {
+            this.expressionSelectionController?.abort();
+            if (value === 'edit') { dropdown.setValue(current); this.expression(key); return; }
+            if (value === 'current') return;
+            const expression = value === 'none' ? zoteroDescriptorTagViewExpression() : profiles[Number(value.slice(8))]?.expression;
+            if (!expression) { dropdown.setValue(current); return; }
+            const controller = this.expressionSelectionController = new AbortController();
+            void this.applyExpression(key, expression, controller.signal).catch(error => { if (!controller.signal.aborted) { dropdown.setValue(current); new Notice(`Could not apply expression: ${errorMessage(error)}`); } });
+          });
         }
       },
       help: () => {
@@ -327,16 +347,20 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   }
   private fail(error: unknown): void { this.valid = false; this.status?.setText(errorMessage(error)); }
   private expression(key: 'grouping' | 'conflation'): void {
+    const operation = key === 'grouping' ? 'Group' : 'Conflate';
+    editZoteroDescriptorTagExpression(this.owner, operation, { name: '', expression: this[key] },
+      async profile => { await saveNewExpressionProfile(this.owner, operation, profile); this.shell(); this.renderSidebar(); this.schedule(); },
+      (expression, signal) => this.applyExpression(key, expression, signal));
+  }
+  private async applyExpression(key: 'grouping' | 'conflation', expression: ZoteroDescriptorTagViewExpression, signal: AbortSignal): Promise<void> {
     const snapshot = this.snapshot; if (!snapshot) return;
-    editZoteroDescriptorTagExpression(this.app, key === 'grouping' ? 'Group' : 'Conflate', this[key], async (expression, signal) => {
-      await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(snapshot.catalog, snapshot.settings), new Templates(new ObsidianStore(this.app)), snapshot.settings, {
-        conflate: key === 'conflation' ? expression : this.conflation, group: key === 'grouping' ? expression : this.grouping,
-        signal, regex: (names, input) => runZoteroDescriptorTagWorker({ operation: 'labels', names, expression: input }, signal),
-      });
-      signal.throwIfAborted();
-      if (this.closed || this.snapshot !== snapshot) throw new Error('Descriptor tags changed while applying. Reopen the expression editor.');
-      this[key] = expression; this.collapsedGroups.clear(); this.shell(); this.renderSidebar(); this.schedule();
+    await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(snapshot.catalog, snapshot.settings), new Templates(new ObsidianStore(this.app)), snapshot.settings, {
+      conflate: key === 'conflation' ? expression : this.conflation, group: key === 'grouping' ? expression : this.grouping,
+      signal, regex: (names, input) => runZoteroDescriptorTagWorker({ operation: 'labels', names, expression: input }, signal),
     });
+    signal.throwIfAborted();
+    if (this.closed || this.snapshot !== snapshot) throw new Error('Descriptor tags changed while applying. Reopen the expression editor.');
+    this[key] = structuredClone(expression); this.collapsedGroups.clear(); this.shell(); this.renderSidebar(); this.schedule();
   }
   private expansionState(): { available: boolean; expanded: boolean } {
     const rows = this.activeRows(), groups = zoteroDescriptorTagExpressionActive(this.grouping) ? this.table?.getGroups() ?? [] : [];
