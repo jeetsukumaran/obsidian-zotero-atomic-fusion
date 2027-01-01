@@ -176,6 +176,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
         for (const [operation, key] of [['Group', 'grouping'], ['Conflate', 'conflation']] as const) {
           let profiles = this.owner.settings[expressionProfilesKey(operation)], current = 'none';
           const dropdown = new DropdownComponent(container);
+          dropdown.selectEl.addClass('zaf-zotero-descriptor-tag-profile-select');
           const updateOptions = (): void => {
             profiles = this.owner.settings[expressionProfilesKey(operation)];
             const selected = profiles.findIndex(profile => JSON.stringify(profile.expression) === JSON.stringify(this[key]));
@@ -183,6 +184,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
             dropdown.selectEl.empty();
             dropdown.addOptions({ none: `${operation}: None`, ...(current === 'current' ? { current: `${operation}: Custom` } : {}),
               ...Object.fromEntries(profiles.map((profile, index) => [`profile:${index}`, `${operation}: ${profile.name}`])), edit: `${operation}: Create or edit…` }).setValue(current);
+            dropdown.selectEl.title = dropdown.selectEl.selectedOptions[0]?.textContent ?? '';
           };
           updateOptions();
           dropdown.selectEl.addEventListener('focus', updateOptions);
