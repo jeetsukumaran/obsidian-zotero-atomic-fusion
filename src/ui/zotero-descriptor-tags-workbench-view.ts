@@ -382,7 +382,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     add(menu, 'Clear color…', () => this.owner.zoteroDescriptorTagOperations.clearColor(zoteroDescriptorTags));
     add(menu, 'Delete descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.delete(zoteroDescriptorTags));
     menu.addSeparator();
-    workbenchSubmenu(menu, 'Open Zotero workbench for', !!zoteroDescriptorTags.length && available(), child => {
+    workbenchSubmenu(menu, 'Open workbench for', !!zoteroDescriptorTags.length && available(), child => {
       add(child, 'Selected descriptor tags', () => this.owner.openWorkbench({ pool: zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.id) }, 'tab', 'zoteroDescriptorTags'));
       for (const kind of Object.keys(RECORD_WORKBENCH_DEFINITIONS) as WorkbenchKind[]) {
         const ids = new Set(zoteroDescriptorTagRecordIDs(rows, kind));

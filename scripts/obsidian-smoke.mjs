@@ -977,11 +977,11 @@ try {
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   const menuLabels = [
     'Flag', 'Unflag',
-    'Annotation notes', 'Associated citation notes', 'Create and link descriptor notes', 'Create and link collection notes', 'Export annotations to file…', 'Open Zotero workbench for', 'Zotero', 'Close workbench',
+    'Annotation notes', 'Associated citation notes', 'Create and link descriptor notes', 'Create and link collection notes', 'Export annotations to file…', 'Open workbench for', 'Zotero', 'Close workbench',
   ];
   expect(await page.locator('.menu-item-title').allTextContents()).toEqual(['0 annotations · Flagged', ...menuLabels]);
   expect(await page.locator('.menu-item').filter({ hasText: 'Associated citation notes' }).evaluate(element => element.closest('.menu-group')?.querySelectorAll('.menu-item').length)).toBe(2);
-  await expect(page.locator('.menu-item').filter({ has: page.getByText('Open Zotero workbench for', { exact: true }) })).toHaveClass(/is-disabled/);
+  await expect(page.locator('.menu-item').filter({ has: page.getByText('Open workbench for', { exact: true }) })).toHaveClass(/is-disabled/);
   await expect(page.locator('.menu-item').filter({ hasText: 'Close workbench' })).not.toHaveClass(/is-disabled/);
   await expect(page.locator('.menu-item').filter({ has: page.getByText('Annotation notes', { exact: true }) })).toHaveClass(/is-disabled/);
   await page.screenshot({ path: join(artifacts, 'actions-menu.png') });

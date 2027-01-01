@@ -36,7 +36,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     await expect(menu('Open annotation notes')).toHaveCount(0);
     await expect(menu('Open citation notes')).toHaveCount(0);
     await expect(menu('Add tags in Zotero…')).toHaveCount(0);
-    await expect(menu('Open Zotero workbench for')).toBeVisible();
+    await expect(menu('Open workbench for')).toBeVisible();
     await expect(menu('Associated References')).toHaveCount(0);
     expect(await page.locator('.menu:visible').last().locator('.menu-item').count()).toBeLessThanOrEqual(13);
     if (kind === 'references') await expect(menu('Citations and bibliography')).toBeVisible();
@@ -52,7 +52,7 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
       await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);
       await page.screenshot({ path: join(artifacts, `${kind}-${group.toLowerCase().replaceAll(' ', '-')}.png`) });
     }
-    await menu('Open Zotero workbench for').hover();
+    await menu('Open workbench for').hover();
     await expect(menu(kind === 'references' ? 'Associated Annotations' : 'Associated References')).toBeVisible();
     await menu('Zotero').hover();
     await expect(menu('Edit fields…')).toBeVisible();
@@ -84,6 +84,8 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   workbench = await open('zoteroDescriptorTags');
   await workbench.getByLabel('Action target', { exact: true }).selectOption('all-filtered');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
+  await expect(menu('Open workbench for')).toBeVisible();
+  await page.screenshot({ path: join(artifacts, 'tags-action-menu.png') });
   for (const [group, expected] of [
     ['Associated citation notes', ['Open citation notes', 'Generate citation notes']],
     ['Associated comment notes', ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard']],

@@ -67,7 +67,7 @@ export function associatedWorkbenchActions(menu: Menu, owner: AtomicFusionPlugin
   associated: ReturnType<typeof associatedItems>, available: () => boolean, subset: (replace: boolean) => void, embedded = false): void {
   const selected = associated[kind];
   const add = workbenchMenuActions(owner, selected.length > 0, available);
-  workbenchSubmenu(menu, 'Open Zotero workbench for', selected.length > 0 && available(), child => {
+  workbenchSubmenu(menu, 'Open workbench for', selected.length > 0 && available(), child => {
     add(child, `Selected ${WORKBENCH_DEFINITIONS[kind].title}`, () => subset(false));
     child.addSeparator();
     for (const type of ['references', 'comments', 'attachments', 'annotations'] as const) {
