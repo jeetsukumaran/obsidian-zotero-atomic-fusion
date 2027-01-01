@@ -65,7 +65,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await menu('Comment notes').hover(); await menu('Generate comment notes').click();
   await expect(modal).toContainText('2 child notes selected');
-  for (const destination of ['Citation', 'Descriptor']) for (const action of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
+  for (const destination of ['Citation', 'Descriptor']) for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
     await modal.getByRole('checkbox', { name: `Comment notes → ${destination} notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'comment-note-generation.png') });
@@ -76,7 +76,7 @@ export async function verifyItemWorkbenches({ page, context, pluginID, vault, ar
     .toEqual([firstPath, secondPath, citationPath].sort());
   const commentProperties = parse((await readFile(join(vault, firstPath), 'utf8')).split('---\n')[1]);
   expect(commentProperties['reference-citation-note']).toEqual([`[[${citationPath.slice(0, -3)}]]`]);
-  expect(commentProperties['reference-descriptor-notes']).toEqual(['[[References/Descriptors/questions]]']);
+  expect(commentProperties['descriptors']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/questions]]']);
   const zoteroDescriptorTagProperties = parse((await readFile(join(vault, 'References/Descriptors/questions.md'), 'utf8')).split('---\n')[1]);
   expect(zoteroDescriptorTagProperties['reference-comments']).toContain(`[[${firstPath.slice(0, -3)}]]`);
   checks.push('Comment generation creates its selected Citation and Descriptor notes with cross-links.');

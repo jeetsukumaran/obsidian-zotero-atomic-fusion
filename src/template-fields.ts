@@ -10,6 +10,7 @@ const descriptions: Record<string, string> = {
   aggregateNote: 'The aggregate Annotation or Comment note, with its rendered title and configured destination.',
   'aggregateNote.title': 'Rendered title of the aggregate note.',
   'aggregateNote.vaultNotePath': 'Configured vault-relative aggregate note destination, including .md.',
+  'aggregateNote.zoteroDescriptorTagsCombined.list': 'Deduplicated Reference and selected annotation or child-note descriptor tags in aggregate note property templates.',
   attachment: 'The attachment in an attachment table, or the attachment containing an annotation or child note.',
   comment: 'A separate Zotero child-note item. Annotation comments and attachment note fields are separate.',
   'comment.key': 'Zotero item key of the child note.',

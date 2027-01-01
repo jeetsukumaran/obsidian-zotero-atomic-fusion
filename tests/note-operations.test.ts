@@ -29,15 +29,31 @@ function setup() {
 }
 
 describe('one-hop note operations', () => {
-  it('counts distinct related records independently of selected relationship choices', () => {
+  it('counts distinct related note destinations independently of selected relationship choices', async () => {
     const { settings, data, operation } = setup();
     const rows = settings.noteRelationships.filter(row => row.origin === 'citation');
     const root: NoteRoot = { kind: 'citation', context: data.catalog.references[0]! };
-    const count = operation().relationshipCounts([root, root], rows);
+    const count = await operation().relationshipCounts([root, root], rows);
     const annotations = rows.find(row => row.destination === 'annotation')!;
     expect(count.get(relationshipID(annotations))).toBe(2);
     annotations.createDestination = true;
-    expect(operation().relationshipCounts([root, root], rows)).toEqual(count);
+    expect(await operation().relationshipCounts([root, root], rows)).toEqual(count);
+    settings.annotationNoteModality = 'aggregate'; settings.commentNoteModality = 'aggregate';
+    const aggregated = await operation().relationshipCounts([root, root], rows);
+    expect(aggregated.get(relationshipID(annotations))).toBe(1);
+    expect(aggregated.get(relationshipID(rows.find(row => row.destination === 'comment')!))).toBe(1);
+  });
+
+  it('leaves a related count unavailable when its destination is invalid without blocking disabled relationships', async () => {
+    const { settings, data, operation } = setup();
+    settings.annotationNoteModality = 'aggregate'; settings.aggregateAnnotationFilenameTemplate = '{{ aggregateNote.vaultNotePath }}';
+    for (const row of settings.noteRelationships) if (row.origin === 'citation' && row.destination === 'annotation') {
+      row.forwardLink = false; row.backlink = false; row.createDestination = false;
+    }
+    const root: NoteRoot = { kind: 'citation', context: data.catalog.references[0]! };
+    const rows = settings.noteRelationships.filter(row => row.origin === 'citation');
+    expect((await operation().relationshipCounts([root], rows)).get('citation:annotation')).toBeNull();
+    expect((await operation().plan([root])).errors).toEqual([]);
   });
 
   it('defaults to links without creating missing notes', () => {
@@ -56,7 +72,7 @@ describe('one-hop note operations', () => {
     expect(vault.markdownFiles()).toHaveLength(1);
     const fields = properties(vault, result.notes[0]!.path);
     expect(fields['reference-citation-note']).toBeDefined();
-    expect(fields['reference-descriptor-notes']).toBeDefined();
+    expect(fields['descriptors']).toBeDefined();
     expect(fields['reference-collection-notes']).toBeDefined();
   });
 
@@ -69,7 +85,7 @@ describe('one-hop note operations', () => {
     const descriptor = result.notes.find(note => note.kind === 'descriptor' && note.id.includes('theory'))!;
     expect(annotation).toBeDefined(); expect(descriptor).toBeDefined();
     expect(properties(vault, descriptor.path)['reference-annotations']).toContain(link(annotation.path));
-    expect(properties(vault, annotation.path)['reference-descriptor-notes']).toContain(link(descriptor.path));
+    expect(properties(vault, annotation.path)['descriptors']).toContain(link(descriptor.path));
   });
 
   it('creates only direct destinations; a generated Tag cannot request a Citation through its defaults', async () => {
@@ -77,10 +93,10 @@ describe('one-hop note operations', () => {
     configure(settings, [['annotation', 'descriptor'], ['descriptor', 'citation']]);
     const plan = await operation().plan([root]);
     expect(plan.errors).toEqual([]);
-    expect(plan.preview).toMatchObject({ annotation: 1, descriptor: 1, citation: 0, roots: 1, destinations: 1 });
+    expect(plan.preview).toMatchObject({ annotation: 1, descriptor: 3, citation: 0, roots: 1, destinations: 3 });
     const result = await operation().executePlan(plan);
     expect(result.errors).toEqual([]);
-    expect(vault.markdownFiles()).toHaveLength(2);
+    expect(vault.markdownFiles()).toHaveLength(4);
     const citation = await new Templates(vault, settings).citationNoteDestination(data.catalog.references[0]!, settings);
     expect(vault.exists(citation.path)).toBe(false);
   });
@@ -94,7 +110,7 @@ describe('one-hop note operations', () => {
     expect(result.errors).toEqual([]);
     const citation = result.notes.find(note => note.kind === 'citation')!, zoteroDescriptorTag = result.notes.find(note => note.kind === 'descriptor')!;
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, citation.path)['reference-descriptor-notes']).toEqual([link(zoteroDescriptorTag.path)]);
+    expect(properties(vault, citation.path)['descriptors']).toEqual(result.notes.filter(note => note.kind === 'descriptor').map(note => link(note.path)));
     expect(properties(vault, zoteroDescriptorTag.path)['reference-citations']).toEqual([link(citation.path)]);
     expect(properties(vault, annotation.path)).not.toHaveProperty('reference-citation-note');
     expect(properties(vault, citation.path)).not.toHaveProperty('reference-annotations');
@@ -150,9 +166,9 @@ describe('one-hop note operations', () => {
     const { settings, vault, operation, root } = setup();
     configure(settings, [['annotation', 'citation'], ['citation', 'descriptor']]);
     const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
-    vault.files.set(path, '---\nreference-descriptor-notes: ["[[Other descriptor]]"]\n---\nCitation');
+    vault.files.set(path, '---\ndescriptors: ["[[Other descriptor]]"]\n---\nCitation');
     expect((await operation().execute([root])).errors).toEqual([]);
-    expect(properties(vault, path)['reference-descriptor-notes']).toEqual(['[[Other descriptor]]']);
+    expect(properties(vault, path)['descriptors']).toEqual(['[[Other descriptor]]']);
   });
 
   it('updates existing metadata properties when destination creation is off without replacing its body', async () => {
@@ -170,12 +186,13 @@ describe('one-hop note operations', () => {
     expect(parseNote(await vault.read(target)).body).toBe('# Handwritten Tag body');
   });
 
-  it('preserves existing dependent bodies but refreshes them when selected explicitly', async () => {
+  it('regenerates existing dependent bodies when creation or update is selected', async () => {
     const { settings, vault, operation, root } = setup();
     configure(settings, [['annotation', 'citation']]);
     const path = 'References/Sources/L/lovelace2024/@lovelace2024.md'; vault.files.set(path, '# Personal citation body');
+    settings.citationNoteBodyTemplate = 'Related citation body';
     expect((await operation().execute([root])).errors).toEqual([]);
-    expect(parseNote(await vault.read(path)).body.trim()).toBe('# Personal citation body');
+    expect(parseNote(await vault.read(path)).body.trim()).toBe('Related citation body');
     settings.citationNoteBodyTemplate = 'New explicit citation body';
     const citation = (await operation().plan([root])).notes.find(note => note.kind === 'citation')!;
     expect((await operation().execute([citation.request])).errors).toEqual([]);
@@ -214,7 +231,7 @@ describe('one-hop note operations', () => {
     expect(plan.notes.find(note => note.kind === 'citation')).toMatchObject({ path: citation.path, primary: false });
     const result = await coordinator.executePlan(plan);
     expect(result.errors).toEqual([]); expect(vault.exists(skipped.path)).toBe(false);
-    expect(parseNote(await vault.read(citation.path)).body.trim()).toBe('# Handwritten citation');
+    expect(parseNote(await vault.read(citation.path)).body.trim()).toBe('');
     expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([link(citation.path)]);
   });
 
@@ -267,12 +284,13 @@ describe('one-hop note operations', () => {
     const row = settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor')!;
     row.forwardTitle = '{{ zoteroDescriptorTag.name }}'; row.backlinkTitle = "{{ zoteroDescriptorTag.name | split: '.' | first }} {{ zt.itemKey }}";
     const records = fixture(settings).records; records[2]!.data.tags = [{ tag: 'supports.islands' }, { tag: 'contradicts.islands' }];
+    records[0]!.data.tags = [];
     const catalog = buildCatalog(records, [], settings), vault = new MemoryVault();
     const operation = new NoteOperations(vault, settings, catalog, { loadAssets: async () => [] });
     const result = await operation.execute([{ kind: 'annotation', context: catalog.annotations[0]! }]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(2);
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, annotation.path)['reference-descriptor-notes']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
+    expect(properties(vault, annotation.path)['descriptors']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
     expect(properties(vault, 'Tags/islands.md')['reference-annotations']).toEqual([
       `[[${annotation.path.slice(0, -3)}|supports ANNOT001]]`, `[[${annotation.path.slice(0, -3)}|contradicts ANNOT001]]`,
     ]);
@@ -289,7 +307,7 @@ describe('one-hop note operations', () => {
     await vault.processFrontMatter(annotation.path, properties => { (properties['reference-citation-note'] as string[]).push('[[Manual]]'); });
     await vault.processFrontMatter(citation.path, properties => { (properties['reference-annotations'] as string[]).push('[[Another manual]]'); });
     row.forwardTitle = 'New'; row.backlink = false;
-    result = await operation().execute([root]); expect(result.errors).toEqual([]); expect(result.updated).toBe(1);
+    result = await operation().execute([root]); expect(result.errors).toEqual([]); expect(result.updated).toBe(2);
     expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([`[[${citation.path.slice(0, -3)}|New]]`]);
     expect(properties(vault, citation.path)['reference-annotations']).toEqual([`[[${annotation.path.slice(0, -3)}|Old backlink]]`, '[[Another manual]]']);
     expect((await operation().execute([citation.request])).errors).toEqual([]);
@@ -310,9 +328,9 @@ describe('one-hop note operations', () => {
     const path = (await operation().plan([root])).roots[0]!.path;
     vault.files.set(path, '# My origin body');
     const result = await operation().execute([root], { linksOnly: true });
-    expect(result.errors).toEqual([]); expect(result.created).toBe(1); expect(result.updated).toBe(1);
+    expect(result.errors).toEqual([]); expect(result.created).toBe(3); expect(result.updated).toBe(1);
     expect(parseNote(await vault.read(path)).body.trim()).toBe('# My origin body');
-    expect(properties(vault, path)['reference-descriptor-notes']).toHaveLength(1);
+    expect(properties(vault, path)['descriptors']).toHaveLength(3);
   });
 
   it('returns cancellation without writes and does not create dependents of a failed root', async () => {
@@ -391,7 +409,7 @@ describe('one-hop note operations', () => {
     settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
-    expect(properties(vault, result.notes[0]!.path)['reference-descriptor-notes']).toEqual(['[[References/Descriptors/theory]]']);
+    expect(properties(vault, result.notes[0]!.path)['descriptors']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/theory]]']);
   });
 
   it('does not evaluate an existing Tag dependency body and rejects a disappeared destination without creating it', async () => {

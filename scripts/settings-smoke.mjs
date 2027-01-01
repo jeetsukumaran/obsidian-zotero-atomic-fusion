@@ -215,7 +215,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(settingsPage.getByText('Content', { exact: true })).toBeVisible();
     await expect(settingsPage.getByText('Properties', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(settingsPage.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-    await expect(settingsPage.getByRole('checkbox', { name: 'Annotation notes → Descriptor notes: Create if required', exact: true })).not.toBeChecked();
+    await expect(settingsPage.getByRole('checkbox', { name: 'Annotation notes → Descriptor notes: Create or update', exact: true })).not.toBeChecked();
     for (const name of ['Tags and collections', 'Backlinks']) await expect(row(name)).toHaveCount(0);
     await settingsPage.screenshot({ path: join(artifacts, 'settings-annotation-notes.png') });
     await navigate('Relationship link property names');
@@ -225,12 +225,12 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
       const session = window.app.plugins.plugins[id].settingsTab.context.previews;
       await session.ensure();
       const context = session.catalog.annotations.find(context => context.annotation.zoteroDescriptorTags.list.includes('theory'));
-      return { label: session.options('annotation').find(option => option.id === context.zt.stableID).label, tags: context.annotation.zoteroDescriptorTags.list, key: context.zt.itemKey };
+      return { label: session.options('annotation').find(option => option.id === context.zt.stableID).label, tags: context.annotation.zoteroDescriptorTagsCombined.list, key: context.zt.itemKey };
     }, pluginID);
     await selectPreviewInput(settingsPage, editor, relationshipInput.label);
     await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[References/Descriptors/${relationshipInput.tags[0]}]]`);
     expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
-      'reference-descriptor-notes': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
+      'descriptors': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
     });
     expect(await editor.getByLabel('Forward link preview', { exact: true }).innerText()).toMatch(/\n *- /);
     await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');

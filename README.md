@@ -203,13 +203,15 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Citation note | `References/Sources/<initial>/<source-key>/@<source-key>.md` |
 | Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
 | Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
-| Aggregate Annotation note | `References/Sources/<initial>/<source-key>/<source-key>--<attachment-key>--Annotations.md` |
+| Aggregate Annotation note | `References/Sources/<initial>/<source-key>/<source-key>--Annotations--<attachment-key>--<attachment-title>.md` |
 | Aggregate Comment note | `References/Sources/<initial>/<source-key>/<source-key>--Comments.md` |
 | Imported Annotation and Comment assets | `References/Sources/<initial>/<source-key>/_assets/` |
 
 Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Forward links and backlinks are enabled initially, while creation of missing related notes is disabled.
 
 Annotation and Comment notes default to **Atomic** modality. Select **Aggregate** in either settings page to group the records actioned in an operation by their rendered destination. The default aggregate Annotation filename groups them by attachment; the default aggregate Comment filename groups them by Reference. Aggregate Comment destination, title, and property templates use Reference data; aggregate Annotation templates also have attachment data. Neither exposes individual `comment.*` or `annotation.*` fields. Use `aggregateNote.title` and `aggregateNote.vaultNotePath` for the aggregate note. When records sharing a destination produce different aggregate titles or properties, generation reports an error; include the distinguishing fields in the filename to separate them.
+
+The aggregate Annotation filename and title include the attachment key and its Zotero title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptors` relationship property links to Descriptor notes for those tags.
 
 Each aggregate note has a level-one title and renders the existing body template for each selected record beneath it. Regenerating an aggregate replaces its body with the records selected for that operation, so unselected records are omitted. Atomic and aggregate filename, title, and property settings remain separate when switching modality. Entry heading, body, image, and relationship settings remain shared.
 
@@ -370,7 +372,7 @@ Open a note type's settings and find **Links and related notes** to set its
 creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. The table lists the related note
 types with three checkboxes per row. Forward links and backlinks are enabled by default; creating missing notes is disabled by default:
 
-- **Create if required** creates the destination note when absent.
+- **Create or update** creates a missing destination note or regenerates an existing destination's body and configured properties.
 - **Forward link** creates or updates the destination link on the origin.
 - **Backlink** creates or updates the origin link on an existing destination.
 
@@ -379,17 +381,17 @@ Use **All** or **None** to select or clear every checkbox in the displayed rows,
 then adjust individual choices as needed. Settings choices are saved for that
 note type; existing saved choices remain in effect.
 Other note dialogs' choices apply only to that operation and do not change the saved defaults.
-In generation dialogs, each row shows the number of distinct related records
-available, regardless of the selected checkboxes or whether their notes already
-exist. The summary shows the notes whose bodies will be generated with the
-current choices. It includes selected notes being regenerated and missing related
-notes being created, but excludes existing related notes that receive only
-property or link updates. Counts are a preview; changes to the vault or errors
-during generation can change the result.
+In generation dialogs, each row shows the number of distinct related note
+destinations, regardless of the selected checkboxes or whether those notes exist.
+Aggregate records sharing a destination count as one note. The summary counts
+all notes that will be created or updated with the current choices, including
+existing notes receiving property or link updates. Counts are a preview; changes
+to the vault or errors during generation can change the result.
 Turning off destination creation can leave a
 forward link unresolved. A backlink does not create its destination by itself.
-Existing dependent notes retain their bodies; their configured properties and
-links can update. Explicitly selected notes follow normal regeneration settings.
+When **Create or update** is off, existing dependent notes retain their bodies;
+their configured properties and links can update. Explicitly selected notes
+follow normal regeneration settings.
 Turning off forward-link or backlink updates leaves that direction's existing
 links untouched. Enabled directions reconcile previously generated links while
 preserving manual links.
@@ -408,23 +410,23 @@ property, separate from these note links.
 | Origin | Destination | Forward property | Backlink property |
 | --- | --- | --- | --- |
 | Annotation | Citation | `reference-citation-note` | `reference-annotations` |
-| Annotation | Descriptor | `reference-descriptor-notes` | `reference-annotations` |
+| Annotation | Descriptor | `descriptors` | `reference-annotations` |
 | Annotation | Collection | `reference-collection-notes` | `reference-annotations` |
 | Comment | Citation | `reference-citation-note` | `reference-comments` |
-| Comment | Descriptor | `reference-descriptor-notes` | `reference-comments` |
+| Comment | Descriptor | `descriptors` | `reference-comments` |
 | Comment | Collection | `reference-collection-notes` | `reference-comments` |
 | Citation | Annotation | `reference-annotations` | `reference-citation-note` |
 | Citation | Comment | `reference-comments` | `reference-citation-note` |
-| Citation | Descriptor | `reference-descriptor-notes` | `reference-citations` |
+| Citation | Descriptor | `descriptors` | `reference-citations` |
 | Citation | Collection | `reference-collection-notes` | `reference-citations` |
-| Descriptor | Citation | `reference-citations` | `reference-descriptor-notes` |
-| Descriptor | Annotation | `reference-annotations` | `reference-descriptor-notes` |
-| Descriptor | Comment | `reference-comments` | `reference-descriptor-notes` |
-| Descriptor | Collection | `reference-collection-notes` | `reference-descriptor-notes` |
+| Descriptor | Citation | `reference-citations` | `descriptors` |
+| Descriptor | Annotation | `reference-annotations` | `descriptors` |
+| Descriptor | Comment | `reference-comments` | `descriptors` |
+| Descriptor | Collection | `reference-collection-notes` | `descriptors` |
 | Collection | Citation | `reference-citations` | `reference-collection-notes` |
 | Collection | Annotation | `reference-annotations` | `reference-collection-notes` |
 | Collection | Comment | `reference-comments` | `reference-collection-notes` |
-| Collection | Descriptor | `reference-descriptor-notes` | `reference-collection-notes` |
+| Collection | Descriptor | `descriptors` | `reference-collection-notes` |
 
 ### Creation scope
 

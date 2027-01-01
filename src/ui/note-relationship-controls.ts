@@ -9,7 +9,7 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
 type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';
 
 const CHOICES: { key: RelationshipChoice; label: string; title: string; description: string }[] = [
-  { key: 'createDestination', label: 'Create if required', title: 'Create if required', description: 'Create the related note if missing. Existing bodies are preserved; configured properties and links are updated.' },
+  { key: 'createDestination', label: 'Create or update', title: 'Create or update', description: 'Create the related note if missing, or regenerate its body and configured properties if it exists.' },
   { key: 'forwardLink', label: 'Forward link', title: 'Create/update forward link', description: 'Create or update the link from this note to the related note.' },
   { key: 'backlink', label: 'Backlink', title: 'Create/update backlink', description: 'Create or update the link from the related note back to this note.' },
 ];
@@ -28,7 +28,7 @@ export function noteRelationshipSelection(container: HTMLElement, select: (value
 }
 
 /** The caller owns updates so settings and operation drafts never share mutations. */
-export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void, counts?: ReadonlyMap<string, number>): { refresh(): void } {
+export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void, counts?: ReadonlyMap<string, number | null>): { refresh(): void } {
   const inputs: { input: HTMLInputElement; relation: NoteRelationship; key: RelationshipChoice }[] = [];
   const origins = new Set(relationships.map(row => row.origin));
   const table = container.createEl('table', { cls: 'zaf-note-relationship-matrix', attr: { 'aria-label': 'Links and related notes' } });
@@ -40,7 +40,7 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
     const label = `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`;
     const row = body.createEl('tr', { cls: 'zaf-note-relationship-row' });
     const name = origins.size > 1 ? label : NOTE_KIND_LABELS[relation.destination];
-    row.createEl('th', { text: counts ? `${name} (${counts.get(relationshipID(relation)) ?? 0})` : name, attr: { scope: 'row' } });
+    row.createEl('th', { text: counts ? `${name} (${counts.get(relationshipID(relation)) ?? '?'})` : name, attr: { scope: 'row' } });
     for (const choice of CHOICES) {
       const target = row.createEl('td').createEl('label', { cls: 'zaf-note-relationship-choice', attr: { title: choice.description } });
       const input = target.createEl('input', { type: 'checkbox', attr: { 'aria-label': `${label}: ${choice.title}` } });
@@ -53,7 +53,7 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
 }
 
 /** Operation drafts contain only temporary choices; property names remain central settings. */
-export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void, counts?: ReadonlyMap<string, number>): void {
+export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void, counts?: ReadonlyMap<string, number | null>): void {
   const section = container.createDiv({ cls: 'zaf-note-relationship-controls' });
   const visible = relationships.filter(row => origins.includes(row.origin));
   const header = section.createDiv({ cls: 'zaf-note-relationship-header' });
@@ -62,7 +62,7 @@ export function noteRelationshipControls(container: HTMLElement, relationships: 
     for (const relation of visible) setRelationshipChoices(relation, value);
     matrix.refresh(); changed?.();
   });
-  section.createEl('p', { cls: 'setting-item-description', text: 'For this operation only. Each row is independent; related notes do not create further notes.' });
+  section.createEl('p', { cls: 'setting-item-description', text: 'For this operation only. Each row is independent; related notes do not create further notes. A ? count means a destination could not be resolved.' });
   const matrix = noteRelationshipMatrix(section, visible, (relation, key, value) => {
     relation[key] = value; changed?.();
   }, counts);

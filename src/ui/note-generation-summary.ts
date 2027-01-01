@@ -23,19 +23,21 @@ export function noteGenerationSummary(app: App, settings: Settings, snapshot: Wo
       const selected = await roots(), planner = operation();
       if (current !== revision) return;
       if (matrixContainer && !matrixContainer.hasChildNodes()) {
-        noteRelationshipControls(matrixContainer, relationships, origins, () => { void refresh(); }, planner.relationshipCounts(selected, relationships));
+        const counts = await planner.relationshipCounts(selected, relationships, controller.signal);
+        if (current !== revision) return;
+        noteRelationshipControls(matrixContainer, relationships, origins, () => { void refresh(); }, counts);
       }
       const plan = await planner.plan(selected, { ...options(), relationships: structuredClone(relationships) }, controller.signal);
       if (current !== revision || !status) return;
       if (plan.errors.length || plan.cancelled) { status.setText(`Unable to count notes: ${plan.errors.join(' ') || 'Planning stopped.'}`); return; }
-      const byPath = new Map(plan.notes.filter(note => note.primary && !plan.options.linksOnly || !vault.exists(note.path)).map(note => [note.path, note]));
       const kinds = [...new Set([...origins, ...relationships.filter(row => origins.includes(row.origin)).map(row => row.destination)])];
       const detail = kinds.map(kind => {
-        const count = [...byPath.values()].filter(note => note.kind === kind).length;
+        const count = plan.preview[kind];
         const label = NOTE_KIND_LABELS[kind].toLowerCase();
         return `${count} ${count === 1 ? label.slice(0, -1) : label}`;
       }).join(', ');
-      status.setText(`${byPath.size} ${byPath.size === 1 ? 'note' : 'notes'} will be generated: ${detail}.`);
+      const total = plan.preview.roots + plan.preview.destinations;
+      status.setText(`${total} ${total === 1 ? 'note' : 'notes'} will be created or updated: ${detail}.`);
     } catch (error) { if (current === revision && status) status.setText(`Unable to count notes: ${errorMessage(error)}`); }
   };
   return {

@@ -39,9 +39,9 @@ export function defaultSettings(): Settings {
   return {
     annotationNoteModality: 'atomic', commentNoteModality: 'atomic',
     aggregateAnnotationFilenameSource: 'inline',
-    aggregateAnnotationFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--{{ zt.attachmentKey }}--Annotations',
+    aggregateAnnotationFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Annotations--{{ zt.attachmentKey }}{% if attachment.title != blank %}--{{ attachment.title | sanitizeFilename: null }}{% endif %}',
     aggregateAnnotationFilenameTemplatePath: '', aggregateAnnotationFilenameAutoSanitize: true,
-    aggregateAnnotationTitleSource: 'inline', aggregateAnnotationTitleTemplate: '{{ sourceKey }}--{{ zt.attachmentKey }}--Annotations', aggregateAnnotationTitleTemplatePath: '',
+    aggregateAnnotationTitleSource: 'inline', aggregateAnnotationTitleTemplate: '{{ sourceKey }}--Annotations--{{ zt.attachmentKey }}{% if attachment.title != blank %}--{{ attachment.title | single_line }}{% endif %}', aggregateAnnotationTitleTemplatePath: '',
     aggregateCommentFilenameSource: 'inline',
     aggregateCommentFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Comments',
     aggregateCommentFilenameTemplatePath: '', aggregateCommentFilenameAutoSanitize: true,
@@ -220,6 +220,8 @@ export function defaultSettings(): Settings {
       { name: 'reference-authors', template: '{{ reference.authors.list | default: reference.creators.list }}', type: 'list' },
       { name: 'reference-year', template: '{{ reference.date.year }}', type: 'number' },
       { name: 'reference-title', template: '{{ reference.title }}', type: 'text' },
+      { name: 'reference-attachment-key', template: '{{ zt.attachmentKey }}', type: 'text' },
+      { name: 'reference-attachment-title', template: '{{ attachment.title | default: "" }}', type: 'text' },
       { name: 'title', template: '{{ annotation.heading }}', type: 'text' },
       { name: 'aliases', template: '{{ annotation.heading | compact }}', type: 'list' },
       { name: 'annotation-key', template: '{{ annotation.key }}', type: 'text' },
@@ -245,7 +247,11 @@ function aggregateProperties(kind: 'Annotation' | 'Comment'): Settings['properti
     { name: 'reference-authors', template: '{{ reference.authors.list | default: reference.creators.list }}', type: 'list' },
     { name: 'reference-year', template: '{{ reference.date.year }}', type: 'number' },
     { name: 'reference-title', template: '{{ reference.title }}', type: 'text' },
-    { name: 'descriptor-tags', template: '{{ reference.zoteroDescriptorTags.list }}', type: 'list' },
+    ...(kind === 'Annotation' ? [
+      { name: 'reference-attachment-key', template: '{{ zt.attachmentKey }}', type: 'text' as const },
+      { name: 'reference-attachment-title', template: '{{ attachment.title | default: "" }}', type: 'text' as const },
+    ] : []),
+    { name: 'descriptor-tags', template: '{{ aggregateNote.zoteroDescriptorTagsCombined.list }}', type: 'list' },
   ];
 }
 

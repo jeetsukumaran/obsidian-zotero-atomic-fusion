@@ -20,7 +20,10 @@ export function propertiesGroup(ctx: SettingsContext, kind: 'annotation' | 'cita
         return propertyTable(ctx.owner.app, setting.controlEl.createDiv({ cls: 'zaf-settings-properties' }), {
           read, write, label: `${kind === 'comment' ? 'Comment' : kind === 'citation' ? 'Citation' : 'Annotation'} note properties`,
           openTemplateFields: () => { void ctx.owner.openTemplateFields(); },
-          preview: propertyPreview(ctx, kind, aggregate ? async () => aggregateNoteScope(await ctx.previews.scope(kind) as AnnotationContext | CommentContext) : undefined), defaults: () => defaultSettings()[key],
+          preview: propertyPreview(ctx, kind, aggregate ? async () => {
+            const context = await ctx.previews.scope(kind) as AnnotationContext | CommentContext;
+            return aggregateNoteScope(context, [context]);
+          } : undefined), defaults: () => defaultSettings()[key],
         });
       } },
     ],

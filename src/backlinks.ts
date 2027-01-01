@@ -5,7 +5,7 @@ import type { Backlink } from './note';
 
 export const BACKLINK_PROPERTIES: Record<NoteOrigin['kind'], string> = {
   annotation: 'reference-annotations', comment: 'reference-comments', citation: 'reference-citations',
-  descriptor: 'reference-descriptor-notes', collection: 'reference-collection-notes',
+  descriptor: 'descriptors', collection: 'reference-collection-notes',
 };
 
 /** Describe the actual generated note, independently of the linked destination. */

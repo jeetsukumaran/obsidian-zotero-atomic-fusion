@@ -40,7 +40,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const relation = (origin, destination) => row(`${origin} notes → ${destination} notes`);
   const frontmatter = async path => parse((await readFile(join(vault, path), 'utf8')).split('---\n')[1]);
   const exists = path => page.evaluate(path => !!window.app.vault.getAbstractFileByPath(path), path);
-  const selectPreview = (container, name) => selectPreviewInput(ui, container, name);
+  const selectPreview = (container, name, query = name) => selectPreviewInput(ui, container, name, query);
   const verifyNoteSettings = async (name, key) => {
     await home(); await row(name).click();
     const before = await page.evaluate(({ id, key }) => window.app.plugins.plugins[id].settings[key], { id: pluginID, key });
@@ -222,15 +222,15 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
     await customButton.click(); await expect(custom).toHaveValue(text);
     await selectPreview(ui, original);
   }
-  for (const [kind, name] of [['citation', 'Citation notes'], ['annotation', 'Annotation notes'], ['comment', 'Comment notes'], ['annotation', 'Images and attachments']]) {
+  for (const [kind, name] of [['citation', 'Citation notes'], ['annotation', 'Annotation notes'], ['comment', 'Comment notes'], ['citation', 'Images and attachments']]) {
     await home(); await row(name).click();
     await expect(ui.getByRole('button', { name: 'Custom text…', exact: true })).toHaveCount(0);
     const choices = await page.evaluate(({ id, kind }) => window.app.plugins.plugins[id].settingsTab.context.previews.options(kind), { id: pluginID, kind });
     if (choices.length) {
       const original = await previewInput().getByRole('status').innerText();
-      await selectPreview(ui, choices.at(-1).label);
+      await selectPreview(ui, choices.at(-1).label, choices.at(-1).label.split(' · ').at(-1));
       await expect(previewInput().getByRole('status')).toHaveText(choices.at(-1).label);
-      await selectPreview(ui, original);
+      await selectPreview(ui, original, original.split(' · ').at(-1));
     } else await expect(ui.getByRole('button', { name: 'Find record…', exact: true })).toBeDisabled();
   }
   await home(); await row('Relationship link property names').click();
@@ -389,10 +389,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(rows).toHaveLength(18);
   for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([true, false, true]);
   await relation('Annotation', 'Descriptor').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('reference-descriptor-notes');
+  await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('descriptors');
   await editor().getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
   await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('[[Classifiers/Concept/islands]]');
-  expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'reference-descriptor-notes': ['[[Classifiers/Concept/islands]]'] });
+  expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'descriptors': ['[[Classifiers/Concept/islands]]'] });
   await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Concept > islands : supports]]');
   await expect(editor().getByLabel('Example descriptor tag name', { exact: true })).toHaveCount(0);
   await selectPreview(editor(), 'Species richness across islands');
@@ -423,10 +423,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(relationships).toBeVisible();
   await expect(relationships.getByRole('rowheader')).toHaveText([/Citation notes \(\d+\)/, /Descriptor notes \(\d+\)/, /Collection notes \(\d+\)/]);
   for (const destination of ['Citation', 'Descriptor', 'Collection']) {
-    const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Create if required`, exact: true });
+    const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Create or update`, exact: true });
     await expect(control).not.toBeChecked();
   }
-  for (const action of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
     await relationships.getByRole('checkbox', { name: `Annotation notes → Descriptor notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'annotation-direct-relationships.png') });
@@ -439,8 +439,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(await exists('Classifiers/Other/outside-inclusions.md')).toBe(false);
   expect(await exists('References/Sources/L/lovelace2024/@lovelace2024.md')).toBe(false);
   expect(await exists('References/Collections/Island biogeography.md')).toBe(false);
-  expect((await frontmatter('Annotations/ANNOT001.md'))['reference-descriptor-notes']).toContain('[[Classifiers/Concept/islands]]');
-  expect((await frontmatter('Annotations/ANNOT001.md'))['reference-descriptor-notes']).toHaveLength(1);
+  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptors']).toContain('[[Classifiers/Concept/islands]]');
+  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptors']).toHaveLength(1);
   expect(await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(item => item.zt.itemKey === 'ANNOT001').raw.annotation.data.tags.map(tag => tag.tag), pluginID))
     .toContain('~Concept > excluded-topic : omits');
   expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-annotations']).toContain('[[Annotations/ANNOT001|~Concept > islands : supports]]');
@@ -453,7 +453,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   }, pluginID);
   const zoteroDescriptorTagDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(zoteroDescriptorTagDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-  for (const action of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
     await zoteroDescriptorTagDialog.getByRole('checkbox', { name: `Descriptor notes → Citation notes: ${action}`, exact: true }).check();
   }
   await zoteroDescriptorTagDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
@@ -486,7 +486,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const attachmentDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(attachmentDialog).toContainText('1 selected notes');
   await expect(attachmentDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-  for (const action of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
     await attachmentDialog.getByRole('checkbox', { name: `Descriptor notes → Citation notes: ${action}`, exact: true }).check();
   }
   await attachmentDialog.getByRole('button', { name: 'Create notes', exact: true }).click();

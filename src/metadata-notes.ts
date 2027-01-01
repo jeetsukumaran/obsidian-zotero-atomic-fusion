@@ -141,7 +141,7 @@ function validateTitle(title: string): void {
   if (!title || /[\x00-\x1f\x7f[\]|]/.test(title)) throw new Error('Note titles must contain text without line breaks, control characters, brackets, or |.');
 }
 
-/** Plan destinations once, merge intentional shared files, and preserve existing dependency bodies. */
+/** Plan destinations once and merge intentional shared files. */
 export class MetadataNotes {
   constructor(private readonly vault: VaultStore, private readonly templates: Templates, private readonly settings: Settings,
     private readonly replacement: MetadataNoteReplacement = (_node, _field, text, expression, signal) => evaluateNoteReplacement(text, expression, signal)) {}
@@ -235,7 +235,7 @@ export class MetadataNotes {
     return { read, input, noteField };
   }
 
-  /** Resolve content only for scheduled writes; existing dependencies do not need a body template. */
+  /** Resolve properties and, when requested, the body for a scheduled write. */
   async content(plan: MetadataNotePlan, processing = new PropertyProcessing(this.settings.propertyErrorPolicy), signal?: AbortSignal,
     options: { body?: boolean } = {}): Promise<MetadataNotePlan> {
     return withNoteContext(this.description(plan.node), () => this.renderContent(plan, processing, signal, options));

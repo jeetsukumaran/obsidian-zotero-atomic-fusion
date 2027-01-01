@@ -46,8 +46,8 @@ if (process.env.OBSIDIAN_RELATIONSHIPS_ONLY === '1') {
 }
 if (process.env.OBSIDIAN_AGGREGATE_ONLY === '1') {
   records.push(
-    { key: 'COMMENT1', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>First child note</p>', tags: [] } },
-    { key: 'COMMENT2', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Second child note</p>', tags: [] } },
+    { key: 'COMMENT1', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>First child note</p>', tags: [{ tag: 'first-note-tag' }] } },
+    { key: 'COMMENT2', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Second child note</p>', tags: [{ tag: 'second-note-tag' }] } },
   );
 }
 if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAGS_ONLY === '1') {
@@ -471,16 +471,43 @@ try {
       await plugin.itemOperations.openComments(snapshot.catalog.comments, snapshot);
     }, pluginID);
     const base = join(vault, 'References/Sources/L/lovelace2024');
-    const annotations = await readFile(join(base, 'lovelace2024--ATTACH01--Annotations.md'), 'utf8');
+    const annotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01--Article PDF.md'), 'utf8');
     const comments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
-    expect(annotations).toContain('# lovelace2024--ATTACH01--Annotations');
+    expect(annotations).toContain('# lovelace2024--Annotations--ATTACH01--Article PDF');
     expect(annotations).toContain('Diversity depends on isolation.');
     expect(annotations).toContain('Species richness across islands');
     expect(comments).toContain('## First child note');
     expect(comments).toContain('## Second child note');
+    const frontmatter = text => parse(/^---\n([\s\S]*?)\n---/u.exec(text)[1]);
+    expect(frontmatter(annotations)['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);
+    expect(frontmatter(annotations)).toMatchObject({ 'reference-attachment-key': 'ATTACH01', 'reference-attachment-title': 'Article PDF' });
+    expect(frontmatter(comments)['descriptor-tags']).toEqual(['first-note-tag', 'islands', 'evolution', 'second-note-tag']);
+    await page.evaluate(async id => {
+      const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
+      for (const path of ['References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01--Article PDF.md', 'References/Sources/L/lovelace2024/lovelace2024--Comments.md']) {
+        await window.app.vault.modify(window.app.vault.getAbstractFileByPath(path), '---\npersonal: keep\n---\nOld body');
+      }
+      plugin.referenceOperations.generate([snapshot.catalog.references.find(reference => reference.zt.referenceKey === 'PARENT01')], 'Selected');
+    }, pluginID);
+    const aggregateDialog = page.locator('.modal:visible').last();
+    await expect(aggregateDialog.getByRole('rowheader', { name: 'Annotation notes (1)' })).toBeVisible();
+    await expect(aggregateDialog.getByRole('rowheader', { name: 'Comment notes (1)' })).toBeVisible();
+    await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Annotation notes: Create or update' }).check();
+    await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Comment notes: Create or update' }).check();
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('3 notes will be created or updated: 1 citation note, 1 annotation note, 1 comment note');
+    await page.screenshot({ path: join(artifacts, 'aggregate-generation-dialog.png') });
+    await aggregateDialog.getByRole('button', { name: 'Generate', exact: true }).click();
+    await expect(aggregateDialog).toBeHidden();
+    const updatedAnnotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01--Article PDF.md'), 'utf8');
+    const updatedComments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
+    expect(updatedAnnotations).toContain('Diversity depends on isolation.');
+    expect(updatedComments).toContain('Second child note');
+    expect(frontmatter(updatedAnnotations).personal).toBe('keep');
+    expect(frontmatter(updatedComments).personal).toBe('keep');
+    expect(frontmatter(await readFile(join(base, '@lovelace2024.md'), 'utf8')).type).toBe('Reference--Citation');
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await page.screenshot({ path: join(artifacts, 'aggregate-comment-note.png') });
-    checks.push('Opening selected Annotations and Child notes creates one aggregate file for each kind in the isolated vault.');
+    checks.push('Aggregate counts match note destinations; generation updates existing related bodies and combines descriptor tags.');
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_SETTINGS_ONLY === '1') {
     // Settings scenarios address fixture annotations in oldest-first order.

@@ -70,7 +70,7 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   const relationships = modal.getByRole('table', { name: 'Links and related notes', exact: true });
   await expect(relationships).toBeVisible();
   await expect(relationships.getByRole('rowheader')).toHaveText([/Citation notes \(\d+\)/, /Descriptor notes \(\d+\)/, /Collection notes \(\d+\)/]);
-  for (const action of ['Create/update forward link', 'Create if required', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
     await relationships.getByRole('checkbox', { name: `Annotation notes → Citation notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'standalone-citation-relationship.png') });

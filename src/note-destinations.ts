@@ -55,10 +55,20 @@ export function referenceContext(context: NoteLinkContext): ReferenceContext | u
 }
 
 /** Aggregate note metadata excludes the individual annotation or child note. */
-export function aggregateNoteScope(context: AnnotationContext | CommentContext): object {
+export function aggregateNoteScope(context: AnnotationContext | CommentContext, members?: readonly (AnnotationContext | CommentContext)[]): object {
   const reference = referenceContext(context);
   if (!reference) throw new Error('An aggregate note requires a parent Reference.');
-  const common = { ...reference, citationNote: context.citationNote, citationNotesBase: context.citationNotesBase, aggregateNote: context.aggregateNote };
+  const tags = new Map<string, Record<string, unknown>>();
+  for (const member of members ?? []) {
+    const combined = 'annotation' in member ? member.annotation.zoteroDescriptorTagsCombined : member.comment.zoteroDescriptorTagsCombined;
+    for (const tag of combined.raw) {
+      const name = stringValue(tag.tag);
+      if (name && !tags.has(name)) tags.set(name, tag);
+    }
+  }
+  const list = [...tags.keys()];
+  const aggregateNote = { ...context.aggregateNote, ...(members ? { zoteroDescriptorTagsCombined: { raw: [...tags.values()], list, string: list.join(', ') } } : {}) };
+  const common = { ...reference, citationNote: context.citationNote, citationNotesBase: context.citationNotesBase, aggregateNote };
   if (!('annotation' in context)) return common;
   return { ...common, attachment: context.attachment, raw: { ...reference.raw, attachment: context.raw.attachment },
     zt: { ...reference.zt, attachmentKey: context.zt.attachmentKey, attachmentURI: context.zt.attachmentURI, attachmentID: context.zt.attachmentID } };

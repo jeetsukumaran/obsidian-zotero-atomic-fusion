@@ -65,7 +65,7 @@ describe('first-class metadata notes', () => {
     expect(defaults.descriptorNotes.filenameTemplate).toContain('zoteroDescriptorTag.name');
     expect(defaults).not.toHaveProperty('tagNotes');
     expect(defaults.globalFilters).not.toHaveProperty('tags');
-    expect(defaults.noteRelationships.some(row => row.destination === 'descriptor' && row.forwardProperty === 'reference-descriptor-notes')).toBe(true);
+    expect(defaults.noteRelationships.some(row => row.destination === 'descriptor' && row.forwardProperty === 'descriptors')).toBe(true);
     expect(defaults.descriptorNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
     expect(defaults.descriptorNotes.filters).not.toBe(defaults.collectionNotes.filters);
     const loaded = loadSettings({ descriptorNotes: { ...defaultMetadataNoteSettings('descriptor'), baseDirectory: 'Topics' } });
@@ -127,7 +127,7 @@ describe('first-class metadata notes', () => {
     expect(dependent.errors).toEqual([]);
     expect(dependent.notes.map(note => note.kind)).toEqual(['citation']);
     expect(parseNote(await state.vault.read(dependent.notes[0]!.path)).document.toJS())
-      .not.toHaveProperty(kind === 'descriptor' ? 'reference-descriptor-notes' : 'reference-collection-notes');
+      .not.toHaveProperty(kind === 'descriptor' ? 'descriptors' : 'reference-collection-notes');
     expect(buildMetadataNodes(state.catalog, state.settings)).toEqual(index);
   });
 

@@ -45,6 +45,8 @@ export interface OperationNote extends NoteDestination {
   origin: NoteOrigin;
   primary: boolean;
   canCreate: boolean;
+  regenerate: boolean;
+  existedAtPlan: boolean;
   request: NoteRoot;
   metadata?: MetadataNotePlan;
   requiredBy: Set<string>;
@@ -152,15 +154,27 @@ export class NoteOperations {
 
   metadataNodesFor(kind: MetadataNode['kind']): readonly MetadataNode[] { return this.metadataByKind[kind]; }
 
-  /** Count distinct related records for each row, independently of its choices. */
-  relationshipCounts(roots: readonly NoteRoot[], rows: readonly NoteRelationship[]): Map<string, number> {
-    return new Map(rows.map(row => {
-      const ids = new Set<string>();
-      for (const root of roots) if (root.kind === row.origin) {
-        for (const candidate of this.candidates(root, row.destination)) ids.add(this.rootID(candidate.request));
+  /** Count distinct related note destinations for each row, independently of its choices. */
+  async relationshipCounts(roots: readonly NoteRoot[], rows: readonly NoteRelationship[], signal?: AbortSignal): Promise<Map<string, number | null>> {
+    const counts = new Map<string, number | null>(), resolved = new Map<string, OperationNote | undefined>();
+    const processing = new PropertyProcessing('stop');
+    for (const row of rows) {
+      const paths = new Set<string>(); let unavailable = false;
+      for (const root of roots) if (root.kind === row.origin) for (const candidate of this.candidates(root, row.destination)) {
+        this.checkCancelled(signal);
+        const id = this.rootID(candidate.request);
+        try {
+          if (!resolved.has(id)) resolved.set(id, await this.resolve(candidate.request, false, {}, processing, signal));
+          const target = resolved.get(id);
+          if (target) paths.add(target.path);
+        } catch (error) {
+          if (signal?.aborted || error instanceof NoteOperationCancelled) throw error;
+          unavailable = true;
+        }
       }
-      return [relationshipID(row), ids.size];
-    }));
+      counts.set(relationshipID(row), unavailable ? null : paths.size);
+    }
+    return counts;
   }
 
   /** Inspect the same destination fields when a root cannot produce a complete plan. */
@@ -200,7 +214,8 @@ export class NoteOperations {
     const origin: NoteOrigin = root.kind === 'annotation' || root.kind === 'comment' || root.kind === 'citation'
       ? noteOrigin(context as NoteLinkContext, destination.path, root.kind, destination.title)
       : { id, recordID: id, kind: root.kind, title: destination.title, vaultNotePath: destination.path, backlinkProperty: BACKLINK_PROPERTIES[root.kind] };
-    return { ...destination, id, kind: root.kind, context: { ...context, origin }, origin, primary, canCreate: primary, request: root, metadata, requiredBy: new Set() };
+    return { ...destination, id, kind: root.kind, context: { ...context, origin }, origin, primary, canCreate: primary, regenerate: primary,
+      existedAtPlan: this.vault.exists(destination.path), request: root, metadata, requiredBy: new Set() };
   }
 
   private recordID(context: NoteLinkContext, kind: 'citation' | 'annotation' | 'comment'): string {
@@ -246,9 +261,11 @@ export class NoteOperations {
       const node = this.metadataByID.get(root.id)!;
       if (destination === 'citation') return this.referencesForOwners(node.ownerIDs)
         .map(context => ({ request: { kind: 'citation', context }, context }));
-      if (destination === 'annotation') return this.annotations.filter(context => node.memberIDs.annotations.includes(this.recordID(context, 'annotation')))
+      if (destination === 'annotation') return this.annotations.filter(context => node.memberIDs.annotations.includes(this.recordID(context, 'annotation'))
+        || root.kind === 'descriptor' && node.memberIDs.references.includes(this.ownerID(context)))
         .map(context => ({ request: { kind: 'annotation', context }, context }));
-      if (destination === 'comment') return this.comments.filter(context => node.memberIDs.comments.includes(this.recordID(context, 'comment')))
+      if (destination === 'comment') return this.comments.filter(context => node.memberIDs.comments.includes(this.recordID(context, 'comment'))
+        || root.kind === 'descriptor' && node.memberIDs.references.includes(this.ownerID(context)))
         .map(context => ({ request: { kind: 'comment', context }, context }));
       const references = this.referencesForOwners(node.ownerIDs);
       return this.metadataForOwners(destination, node.ownerIDs).flatMap(other => references
@@ -266,7 +283,8 @@ export class NoteOperations {
       .map(comment => ({ request: { kind: 'comment', context: comment }, context: comment }));
     const memberKind = root.kind === 'annotation' ? 'annotations' : root.kind === 'comment' ? 'comments' : 'references';
     const metadata = destination === 'collection' || root.kind === 'citation' ? this.metadataForOwners(destination, [owner])
-      : this.metadataByKind[destination].filter(node => node.memberIDs[memberKind].includes(this.recordID(context, root.kind)));
+      : this.metadataByKind[destination].filter(node => node.memberIDs[memberKind].includes(this.recordID(context, root.kind))
+        || node.memberIDs.references.includes(owner));
     return metadata.map(node => ({ request: { kind: node.kind, id: node.id }, context }));
   }
 
@@ -329,7 +347,9 @@ export class NoteOperations {
           }
           if (!target) continue;
           if (row.createDestination || this.vault.exists(target.path)) {
-            target.canCreate ||= row.createDestination; target.requiredBy.add(root.id); scheduled.set(target.id, target);
+            target.canCreate ||= row.createDestination;
+            target.regenerate ||= row.createDestination && (!options.createOnly || !this.vault.exists(target.path));
+            target.requiredBy.add(root.id); scheduled.set(target.id, target);
           }
           await this.appendTarget(relation, target, candidate.context, processing);
         }
@@ -357,12 +377,12 @@ export class NoteOperations {
         }
         paths.set(note.path, note);
       }
-      const primaryPaths = new Set(plan.roots.map(note => note.path));
+      const regeneratePaths = new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.path));
       for (const note of plan.notes) if (note.metadata) {
-        note.metadata = await this.metadata.content(note.metadata, processing, signal, { body: !options.linksOnly && primaryPaths.has(note.path) || !this.vault.exists(note.path) });
+        note.metadata = await this.metadata.content(note.metadata, processing, signal, { body: regeneratePaths.has(note.path) || !this.vault.exists(note.path) });
       }
       plan.metadataWrites = await this.metadata.prepare(plan.notes.flatMap(note => note.metadata ? [note.metadata] : []),
-        { primaryIDs: new Set(plan.roots.filter(note => !options.linksOnly || !this.vault.exists(note.path)).map(note => note.id)), reservedPaths: new Set(paths.keys()) });
+        { primaryIDs: new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.id)), reservedPaths: new Set(paths.keys()) });
       const unique = new Map(plan.notes.map(note => [note.path, note]));
       for (const note of unique.values()) plan.preview[note.kind]++;
       plan.preview.roots = new Set(plan.roots.map(note => note.path)).size;
@@ -395,7 +415,7 @@ export class NoteOperations {
   }
 
   private async render(note: OperationNote, options: NoteOperationOptions, processing: PropertyProcessing, warnings: string[]): Promise<RenderedNote> {
-    if (!note.primary && this.vault.exists(note.path) && (note.kind === 'annotation' || note.kind === 'comment' || note.kind === 'citation')) {
+    if ((!note.regenerate || options.linksOnly) && this.vault.exists(note.path) && (note.kind === 'annotation' || note.kind === 'comment' || note.kind === 'citation')) {
       return { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true,
         properties: this.isAggregate(note.kind)
           ? await this.templates.renderProperties(note.kind === 'annotation' ? this.settings.aggregateAnnotationProperties : this.settings.aggregateCommentProperties,
@@ -405,20 +425,20 @@ export class NoteOperations {
     if (note.kind === 'annotation') {
       const context = note.context as AnnotationContext;
       const entry = await this.annotationsExporter.renderEntry(context, context.annotationsBase!, options.missingImagePolicy ?? this.settings.missingImagePolicy, warnings, note.path);
-      return { body: entry.body, files: entry.files, replaceAssets: true, properties: await this.templates.properties(this.settings, entry.scope, processing), preserve: options.preserveUnmanagedFields ?? this.settings.preserveUnmanagedFields };
+      return { body: entry.body, files: entry.files, replaceAssets: true, properties: await this.templates.properties(this.settings, entry.scope, processing), preserve: (note.primary ? options.preserveUnmanagedFields : undefined) ?? this.settings.preserveUnmanagedFields };
     }
     if (note.kind === 'comment') {
       const entry = await this.commentsExporter.renderEntry(note.context as CommentContext, false, warnings, note.path);
-      return { body: entry.body, files: entry.files, properties: await this.templates.noteProperties('comment', this.settings, entry.scope, processing), preserve: options.preserveUnmanagedFields ?? this.settings.commentPreserveUnmanagedFields };
+      return { body: entry.body, files: entry.files, properties: await this.templates.noteProperties('comment', this.settings, entry.scope, processing), preserve: (note.primary ? options.preserveUnmanagedFields : undefined) ?? this.settings.commentPreserveUnmanagedFields };
     }
     const context = note.context as ReferenceContext;
     return { body: await this.templates.renderTextTemplate('citationNoteBody', this.settings, context), files: new Map<string, Uint8Array>(),
-      properties: await this.templates.noteProperties('citation', this.settings, context, processing), preserve: options.preserveUnmanagedFields ?? this.settings.citationNotePreserveUnmanagedFields };
+      properties: await this.templates.noteProperties('citation', this.settings, context, processing), preserve: (note.primary ? options.preserveUnmanagedFields : undefined) ?? this.settings.citationNotePreserveUnmanagedFields };
   }
 
   private async renderAggregate(notes: OperationNote[], options: NoteOperationOptions, processing: PropertyProcessing, warnings: string[], inlineImages = false): Promise<RenderedNote> {
     const first = notes.find(note => note.primary) ?? notes[0]!;
-    const preserve = options.preserveUnmanagedFields ?? (first.kind === 'annotation' ? this.settings.preserveUnmanagedFields : this.settings.commentPreserveUnmanagedFields);
+    const preserve = (first.primary ? options.preserveUnmanagedFields : undefined) ?? (first.kind === 'annotation' ? this.settings.preserveUnmanagedFields : this.settings.commentPreserveUnmanagedFields);
     const properties = await this.aggregateProperties(notes, processing);
     const files = new Map<string, Uint8Array>(), entries: string[] = [];
     for (const note of notes) {
@@ -441,11 +461,12 @@ export class NoteOperations {
   private async aggregateProperties(notes: OperationNote[], processing: PropertyProcessing): Promise<Record<string, Json>> {
     const first = notes.find(note => note.primary) ?? notes[0]!;
     const mappings = first.kind === 'annotation' ? this.settings.aggregateAnnotationProperties : this.settings.aggregateCommentProperties;
+    const members = notes.map(note => note.context as AnnotationContext | CommentContext);
     let properties: Record<string, Json> | undefined;
     for (const note of notes) {
       const context = note.context as AnnotationContext | CommentContext;
       if (note.title !== first.title) throw new Error(`Aggregate titles differ for ${first.path}. Include the distinguishing fields in the filename.`);
-      const fields = await this.templates.renderProperties(mappings, aggregateNoteScope(context), this.settings, processing);
+      const fields = await this.templates.renderProperties(mappings, aggregateNoteScope(context, members), this.settings, processing);
       if (properties && JSON.stringify(properties) !== JSON.stringify(fields)) throw new Error(`Aggregate properties differ for ${first.path}. Include the distinguishing fields in the filename.`);
       properties = fields;
     }
@@ -502,9 +523,10 @@ export class NoteOperations {
         try {
           const group = aggregateGroups.get(note.path) ?? [];
           const prior = aggregateRendered.get(note.path);
-          content = prior ?? (group.length && (group.some(other => other.primary) || !this.vault.exists(note.path))
-            ? await this.renderAggregate(group, plan.options, processing, result.warnings)
-            : group.length ? { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true, properties: await this.aggregateProperties(group, processing) }
+          const regenerating = group.filter(other => other.regenerate && (!plan.options.linksOnly || !this.vault.exists(other.path)));
+          content = prior ?? (regenerating.length
+            ? await this.renderAggregate(regenerating, plan.options, processing, result.warnings)
+            : group.length ? { body: '', files: new Map<string, Uint8Array>(), preserve: true, propertiesOnly: true, properties: {} }
               : await this.render(note, plan.options, processing, result.warnings));
           if (group.length) aggregateRendered.set(note.path, content);
         }
@@ -549,11 +571,12 @@ export class NoteOperations {
         if (!existed && !note.canCreate) throw new Error(`Destination disappeared during this operation: ${note.path}. Run the note operation again.`);
         if (note.metadata) {
           const write = plan.metadataWrites.find(write => write.path === note.path)!;
+          if (!note.primary && write.create && existed) write.primary = false;
           await this.metadata.write(write, signal);
         } else {
           const content = rendered.get(note.id);
           if (content?.propertiesOnly && !existed) throw new Error(`Destination disappeared during this operation: ${note.path}. Run the note operation again.`);
-          if (content && (content.propertiesOnly || !note.primary && existed)) {
+          if (content && (content.propertiesOnly || !note.primary && !note.existedAtPlan && existed)) {
             if (updateNoteProperties(before!, content.properties) !== before) await this.vault.processFrontMatter(note.path, properties => {
               updateProperties(properties, content.properties);
             });

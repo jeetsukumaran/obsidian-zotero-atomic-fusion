@@ -208,7 +208,7 @@ try {
   await generateAction.click();
   const modal = page.locator('.modal:visible').last();
   await expect(modal).toContainText(`${capture.flowKeys.length} annotations`);
-  const corresponding = modal.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Create if required', exact: true });
+  const corresponding = modal.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Create or update', exact: true });
   await corresponding.check();
   await shot('generate-notes');
   flow.push([await frame('flow-generate'), 3]);
