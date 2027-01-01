@@ -50,7 +50,7 @@ describe('Zotero descriptor tags workbench projection', () => {
     const row = rows.find(row => row.id === zoteroDescriptorTagID({ name: 'Topic/A', library }))!;
     expect(row.counts).toEqual({ references: 2, comments: 1, attachments: 2, annotations: 2 });
     expect(row.color).toBe('#ff0000');
-    expect(row.columns).toEqual(['Topic/A', '#ff0000', '2', '1', '2', '2']);
+    expect(row.columns).toEqual(['Topic/A', '2', '1', '2', '2']);
     expect(rows.filter(row => row.name === 'Topic/A')).toHaveLength(2);
     expect(rows.find(row => row.name === 'unused')!.counts).toEqual({ references: 0, comments: 0, attachments: 0, annotations: 0 });
     expect(rows.some(row => ['trash', 'orphan', 'image'].includes(row.name))).toBe(false);

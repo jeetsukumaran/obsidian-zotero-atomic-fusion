@@ -54,9 +54,8 @@ export function defaultSettings(): Settings {
     zoteroDescriptorTagWorkbenchGrouping: zoteroDescriptorTagViewExpression(), zoteroDescriptorTagWorkbenchConflation: zoteroDescriptorTagViewExpression(),
     zoteroDescriptorTagWorkbenchColumns: [
       { ...emojiHeader('🏷️'), name: 'Name', template: '{{ zoteroDescriptorTag.name }}', content: 'text', widthPreference: 'extra-long', wrap: false },
-      { ...emojiHeader('🎨'), name: 'Color', template: '{{ zoteroDescriptorTag.color }}', content: 'color', widthPreference: 'compact', wrap: false },
-      ...(['References', 'Child notes', 'Attachments', 'Annotations'] as const).map((name, index) => ({ ...emojiHeader(['📚', '📝', '📎', '🖍️'][index]!, 'icon'), name,
-        template: `{{ zoteroDescriptorTag.counts.${['references', 'comments', 'attachments', 'annotations'][index]} }}`, content: 'number' as const, widthPreference: 'compact' as const, wrap: false })),
+      ...(['References', 'Child notes', 'Attachments', 'Annotations'] as const).map((name, index) => ({ ...emojiHeader(['📚', '📝', '📎', '🖍️'][index]!), name,
+        template: `{{ zoteroDescriptorTag.counts.${['references', 'comments', 'attachments', 'annotations'][index]} }}`, content: 'number' as const, widthPreference: 'short' as const, wrap: false })),
     ],
     propertyErrorPolicy: 'skip-warn',
     commentsBase: 'References/Sources',

@@ -43,18 +43,17 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await expect(tableRows()).toHaveCount(2);
   await expect(root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-header input')).toHaveCount(0);
   await verifyToolbarBounds();
-  for (const field of ['c1', 'c2', 'c3', 'c4', 'c5']) {
-    expect((await root.locator(`.zaf-zotero-descriptor-tags-table > .tabulator-header [tabulator-field="${field}"]`).boundingBox()).width).toBe(64);
-  }
   expect((await root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-header [tabulator-field="c0"]').boundingBox()).width).toBe(540);
-  for (const [index, name, icon] of [[2, 'References', '📚'], [3, 'Child notes', '📝'], [4, 'Attachments', '📎'], [5, 'Annotations', '🖍️']]) {
+  await expect(root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-header [tabulator-field="c0"] .zaf-column-heading-text')).toHaveText('Name');
+  await expect(root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-header [tabulator-field="c5"]')).toHaveCount(0);
+  for (const [index, name] of [[1, 'References'], [2, 'Child notes'], [3, 'Attachments'], [4, 'Annotations']]) {
     const header = root.locator(`.zaf-zotero-descriptor-tags-table > .tabulator-header [tabulator-field="c${index}"]`);
     await expect(header).toHaveAttribute('aria-label', name); await expect(header).toHaveAttribute('title', name);
-    await expect(header.locator('.zaf-column-heading')).toHaveText(icon);
-    await expect(header.locator('.zaf-column-heading-text')).toHaveCount(0);
+    await expect(header.locator('.zaf-column-heading-text')).toHaveText(name);
+    expect(await header.locator('.zaf-column-heading-text').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   }
   await root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-tableholder').evaluate(element => { element.scrollLeft = element.scrollWidth; });
-  await page.screenshot({ path: join(artifacts, 'tags-header-icons.png') });
+  await page.screenshot({ path: join(artifacts, 'tags-header-labels.png') });
   await root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-tableholder').evaluate(element => { element.scrollLeft = 0; });
   await page.screenshot({ path: join(artifacts, 'tags-toolbar.png') });
   await page.setViewportSize({ width: 1100, height: 1000 }); await verifyToolbarBounds();
@@ -72,7 +71,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await expect(modal().getByLabel('Document title', { exact: true })).toHaveValue('Descriptor tags');
   await expect(modal().getByLabel('column.References', { exact: true })).toBeChecked();
   await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
-  checks.push('Descriptor tag CSV export uses the shared field-selection editor and keeps text column names despite icon-only headers.');
+  checks.push('Descriptor tag CSV export uses the shared field-selection editor and the displayed column names.');
 
   const originalColumns = await page.evaluate(async id => {
     const owner = window.app.plugins.plugins[id], settings = owner.settings;
@@ -189,7 +188,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   await root.getByRole('button', { name: 'Collapse all', exact: true }).click();
   await expect(tableRows().locator('.zaf-zotero-descriptor-tag-details')).toHaveCount(0);
   await page.evaluate(async ({ id, columns }) => { const owner = window.app.plugins.plugins[id]; Object.assign(owner.settings, columns); await owner.session.refresh(); }, { id: pluginID, columns: originalColumns }); await ready();
-  checks.push('Both toolbars span the whole workbench above its body, targets stay right aligned, columns use the shared Compact/Extra long bins, and the single expand/collapse toggle follows row state.');
+  checks.push('Both toolbars span the whole workbench above its body, targets stay right aligned, default count headings are readable, and the single expand/collapse toggle follows row state.');
 
   const search = root.getByLabel('Search Zotero', { exact: true });
   await search.fill('references:>=2 childNotes:>0'); await expect(tableRows()).toHaveCount(1);
