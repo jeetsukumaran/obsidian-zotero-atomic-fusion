@@ -39,9 +39,9 @@ export function defaultSettings(): Settings {
   return {
     annotationNoteModality: 'atomic', commentNoteModality: 'atomic',
     aggregateAnnotationFilenameSource: 'inline',
-    aggregateAnnotationFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Annotations--{{ zt.attachmentKey }}{% if attachment.title != blank %}--{{ attachment.title | sanitizeFilename: null }}{% endif %}',
+    aggregateAnnotationFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Annotations--{{ zt.attachmentKey }}',
     aggregateAnnotationFilenameTemplatePath: '', aggregateAnnotationFilenameAutoSanitize: true,
-    aggregateAnnotationTitleSource: 'inline', aggregateAnnotationTitleTemplate: '{{ sourceKey }}--Annotations--{{ zt.attachmentKey }}{% if attachment.title != blank %}--{{ attachment.title | single_line }}{% endif %}', aggregateAnnotationTitleTemplatePath: '',
+    aggregateAnnotationTitleSource: 'inline', aggregateAnnotationTitleTemplate: '[{{ sourceKey }}]{% if attachment.title != blank %} {{ attachment.title | single_line }}{% endif %}', aggregateAnnotationTitleTemplatePath: '',
     aggregateCommentFilenameSource: 'inline',
     aggregateCommentFilenameTemplate: '{{ sourceKey | first | upcase }}/{{ sourceKey }}/{{ sourceKey }}--Comments',
     aggregateCommentFilenameTemplatePath: '', aggregateCommentFilenameAutoSanitize: true,

@@ -31,10 +31,10 @@ describe('aggregate notes', () => {
     const result = await operations.execute(roots);
     expect(result.errors).toEqual([]); expect(result.created).toBe(2);
     const annotations = result.notes.find(note => note.kind === 'annotation')!, comments = result.notes.find(note => note.kind === 'comment')!;
-    expect(annotations.path).toBe('References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01--Article PDF.md');
+    expect(annotations.path).toBe('References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01.md');
     expect(comments.path).toBe('References/Sources/L/lovelace2024/lovelace2024--Comments.md');
     const annotationText = await vault.read(annotations.path), commentText = await vault.read(comments.path);
-    expect(annotationText).toContain('# lovelace2024--Annotations--ATTACH01--Article PDF');
+    expect(annotationText).toContain('# [lovelace2024] Article PDF');
     expect(annotationText).toContain('## Diversity depends on isolation.');
     expect(annotationText).toContain('Species richness across islands');
     expect(commentText).toContain('# lovelace2024--Comments');
@@ -43,6 +43,8 @@ describe('aggregate notes', () => {
     expect(parseNote(annotationText).document.toJS()).not.toHaveProperty('annotation-key');
     expect(parseNote(commentText).document.toJS()).not.toHaveProperty('comment-key');
     const annotationFields = parseNote(annotationText).document.toJS(), commentFields = parseNote(commentText).document.toJS();
+    expect(annotationFields.title).toBe('[lovelace2024] Article PDF');
+    expect(annotationFields.aliases).toEqual(['[lovelace2024] Article PDF']);
     expect(annotationFields['zotero-key']).toEqual(['ANNOT001', 'ANNOT002']);
     expect(annotationFields['zotero-link']).toEqual(data.catalog.annotations.map(context => context.zt.annotationURI));
     expect(commentFields['zotero-key']).toEqual(['COMMENT1', 'COMMENT2']);
@@ -83,27 +85,27 @@ describe('aggregate notes', () => {
     const key = hasCitationKey ? 'lovelace2024' : 'PARENT01';
     const base = `References/Sources/${key[0]!.toUpperCase()}/${key}`;
     expect(result.notes.map(note => note.path).sort()).toEqual([
-      `${base}/${key}--Annotations--ATTACH01--Article PDF.md`, `${base}/${key}--Annotations--ATTACH02--Supplement.md`,
+      `${base}/${key}--Annotations--ATTACH01.md`, `${base}/${key}--Annotations--ATTACH02.md`,
     ]);
-    expect(await vault.read(`${base}/${key}--Annotations--ATTACH01--Article PDF.md`)).toContain(`# ${key}--Annotations--ATTACH01--Article PDF`);
-    expect(await vault.read(`${base}/${key}--Annotations--ATTACH01--Article PDF.md`)).not.toContain('Supplement annotation');
-    expect(await vault.read(`${base}/${key}--Annotations--ATTACH02--Supplement.md`)).toContain(`# ${key}--Annotations--ATTACH02--Supplement`);
-    expect(await vault.read(`${base}/${key}--Annotations--ATTACH02--Supplement.md`)).toContain('Supplement annotation');
+    expect(await vault.read(`${base}/${key}--Annotations--ATTACH01.md`)).toContain(`# [${key}] Article PDF`);
+    expect(await vault.read(`${base}/${key}--Annotations--ATTACH01.md`)).not.toContain('Supplement annotation');
+    expect(await vault.read(`${base}/${key}--Annotations--ATTACH02.md`)).toContain(`# [${key}] Supplement`);
+    expect(await vault.read(`${base}/${key}--Annotations--ATTACH02.md`)).toContain('Supplement annotation');
   });
 
-  it('omits an empty attachment title and sanitizes a title in the filename', async () => {
+  it('uses the attachment title only in the title and keeps the filename stable', async () => {
     const settings = defaultSettings(); settings.annotationNoteModality = 'aggregate';
     const data = itemFixture(settings), vault = new MemoryVault();
     data.records[1]!.data.title = '';
     let catalog = buildCatalog(data.records, data.collections, settings);
     let destination = await new Templates(vault, settings).annotationDestination(catalog.annotations[0]!, settings);
     expect(destination.path).toMatch(/lovelace2024--Annotations--ATTACH01\.md$/);
-    expect(destination.title).toBe('lovelace2024--Annotations--ATTACH01');
+    expect(destination.title).toBe('[lovelace2024]');
     data.records[1]!.data.title = 'Appendix: Model?';
     catalog = buildCatalog(data.records, data.collections, settings);
     destination = await new Templates(vault, settings).annotationDestination(catalog.annotations[0]!, settings);
-    expect(destination.path).toMatch(/lovelace2024--Annotations--ATTACH01--Appendix- Model-\.md$/);
-    expect(destination.title).toBe('lovelace2024--Annotations--ATTACH01--Appendix: Model?');
+    expect(destination.path).toMatch(/lovelace2024--Annotations--ATTACH01\.md$/);
+    expect(destination.title).toBe('[lovelace2024] Appendix: Model?');
   });
 
   it('includes inherited and selected descriptor tags in aggregate notes and attachment properties in Annotation notes', async () => {
@@ -263,7 +265,7 @@ describe('aggregate notes', () => {
     expect(result.errors).toEqual([]); expect(result.created).toBe(3);
     const citation = result.notes.find(note => note.kind === 'citation')!;
     const fields = parseNote(await vault.read(citation.path)).document.toJS();
-    expect(fields['reference-annotations']).toEqual(['[[References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01--Article PDF]]']);
+    expect(fields['reference-annotations']).toEqual(['[[References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01]]']);
     expect(fields['reference-comments']).toEqual(['[[References/Sources/L/lovelace2024/lovelace2024--Comments]]']);
     expect(await vault.read(result.notes.find(note => note.kind === 'comment')!.path)).toContain('Second hypothesis');
   });

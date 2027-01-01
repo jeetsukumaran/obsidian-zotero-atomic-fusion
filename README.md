@@ -205,7 +205,7 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Citation note | `References/Sources/<initial>/<source-key>/@<source-key>.md` |
 | Annotation note | `References/Sources/<initial>/<source-key>/<source-key>__<attachment-key>__<sort-index>__<heading>.md` |
 | Comment note | `References/Sources/<initial>/<source-key>/<source-key>--YYYYMMDDHHmmss__<title>.md` |
-| Aggregate Annotation note | `References/Sources/<initial>/<source-key>/<source-key>--Annotations--<attachment-key>--<attachment-title>.md` |
+| Aggregate Annotation note | `References/Sources/<initial>/<source-key>/<source-key>--Annotations--<attachment-key>.md` |
 | Aggregate Comment note | `References/Sources/<initial>/<source-key>/<source-key>--Comments.md` |
 | Imported Annotation and Comment assets | `References/Sources/<initial>/<source-key>/_assets/` |
 
@@ -215,7 +215,7 @@ Annotation and Comment notes default to **Atomic** modality. Select **Aggregate*
 
 ![Annotation note settings with Aggregate modality selected](docs/assets/settings-annotation-aggregate.png)
 
-The aggregate Annotation filename and title include the attachment key and its Zotero title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptor-notes` relationship property links to Descriptor notes for those tags.
+The aggregate Annotation filename includes the attachment key; its title uses `[source-key]` followed by the attachment title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptor-notes` relationship property links to Descriptor notes for those tags.
 
 Default `zotero-key` and `zotero-link` properties identify the Zotero item and link to it in Citation, Annotation, and Comment notes. Aggregate notes contain lists for their selected items. Descriptor notes use the descriptor tag name for both properties; Collection notes use the Zotero collection key and full collection path, respectively. The latter values are text rather than Zotero links.
 

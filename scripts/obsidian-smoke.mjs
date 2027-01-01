@@ -477,9 +477,9 @@ try {
     await expect(missingComments).toBeHidden();
     const base = join(vault, 'References/Sources/L/lovelace2024');
     await expect.poll(async () => readFile(join(base, 'lovelace2024--Comments.md'), 'utf8').then(() => true, () => false)).toBe(true);
-    const annotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01--Article PDF.md'), 'utf8');
+    const annotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01.md'), 'utf8');
     const comments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
-    expect(annotations).toContain('# lovelace2024--Annotations--ATTACH01--Article PDF');
+    expect(annotations).toContain('# [lovelace2024] Article PDF');
     expect(annotations).toContain('Diversity depends on isolation.');
     expect(annotations).toContain('Species richness across islands');
     expect(comments).toContain('## First child note');
@@ -494,7 +494,7 @@ try {
     expect(frontmatter(comments)['zotero-link']).toEqual(['zotero://select/library/items/COMMENT1', 'zotero://select/library/items/COMMENT2']);
     await page.evaluate(async id => {
       const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
-      for (const path of ['References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01--Article PDF.md', 'References/Sources/L/lovelace2024/lovelace2024--Comments.md']) {
+      for (const path of ['References/Sources/L/lovelace2024/lovelace2024--Annotations--ATTACH01.md', 'References/Sources/L/lovelace2024/lovelace2024--Comments.md']) {
         await window.app.vault.modify(window.app.vault.getAbstractFileByPath(path), '---\npersonal: keep\n---\nOld body');
       }
       plugin.referenceOperations.generate([snapshot.catalog.references.find(reference => reference.zt.referenceKey === 'PARENT01')], 'Selected');
@@ -512,7 +512,7 @@ try {
     await page.screenshot({ path: join(artifacts, 'aggregate-generation-dialog.png') });
     await aggregateDialog.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(aggregateDialog).toBeHidden();
-    const updatedAnnotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01--Article PDF.md'), 'utf8');
+    const updatedAnnotations = await readFile(join(base, 'lovelace2024--Annotations--ATTACH01.md'), 'utf8');
     const updatedComments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
     expect(updatedAnnotations).toContain('Diversity depends on isolation.');
     expect(updatedComments).toContain('Second child note');
