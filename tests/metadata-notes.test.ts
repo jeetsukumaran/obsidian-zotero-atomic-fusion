@@ -66,8 +66,8 @@ describe('first-class metadata notes', () => {
     expect(defaults).not.toHaveProperty('tagNotes');
     expect(defaults.globalFilters).not.toHaveProperty('tags');
     for (const row of defaults.noteRelationships) {
-      if (row.destination === 'descriptor') expect(row.forwardProperty).toBe('descriptor-notes');
-      if (row.origin === 'descriptor') expect(row.backlinkProperty).toBe('descriptor-notes');
+      if (row.destination === 'descriptor') expect(row.forwardProperty).toBe('semantic-descriptors');
+      if (row.origin === 'descriptor') expect(row.backlinkProperty).toBe('semantic-descriptors');
     }
     expect(defaults.descriptorNotes.filters).toEqual({ inclusions: { enabled: true, rules: [] }, exclusions: { enabled: true, rules: [] } });
     expect(defaults.descriptorNotes.filters).not.toBe(defaults.collectionNotes.filters);
@@ -130,7 +130,7 @@ describe('first-class metadata notes', () => {
     expect(dependent.errors).toEqual([]);
     expect(dependent.notes.map(note => note.kind)).toEqual(['citation']);
     expect(parseNote(await state.vault.read(dependent.notes[0]!.path)).document.toJS())
-      .not.toHaveProperty(kind === 'descriptor' ? 'descriptor-notes' : 'reference-collection-notes');
+      .not.toHaveProperty(kind === 'descriptor' ? 'semantic-descriptors' : 'reference-collections');
     expect(buildMetadataNodes(state.catalog, state.settings)).toEqual(index);
   });
 

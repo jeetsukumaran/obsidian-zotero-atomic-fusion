@@ -111,7 +111,7 @@ describe('citation notes for every reference', () => {
     expect(result.errors).toEqual([]);
     const path = 'References/Sources/A/ATTACH01/@ATTACH01.md';
     for (const note of result.notes) {
-      expect(properties(await vault.read(note.path))['reference-citation-note']).toEqual([`[[${path.replace(/\.md$/, '')}]]`]);
+      expect(properties(await vault.read(note.path))['reference-citation']).toEqual([`[[${path.replace(/\.md$/, '')}]]`]);
       expect(properties(await vault.read(note.path))['reference-title']).toBe('Article PDF');
     }
     expect(properties(await vault.read(path))['reference-annotations']).toEqual(result.notes.map(note => `[[${note.path.slice(0, -3)}]]`));
@@ -161,7 +161,7 @@ describe('citation notes for every reference', () => {
     const column = { ...settings.annotationWorkbenchColumns[1]!, name: 'My annotation', imageSize: 160, wrap: true };
     expect(loadSettings({ annotationWorkbenchColumns: [column] }).annotationWorkbenchColumns).toEqual([column]);
     expect(loadSettings({ annotationWorkbenchColumns: [{ ...column, imageSize: -1 }] }).annotationWorkbenchColumns[0]!.imageSize).toBe(96);
-    expect(settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
+    expect(settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation');
   });
 
   it('does not send unsupported title updates for standalone Zotero notes', async () => {

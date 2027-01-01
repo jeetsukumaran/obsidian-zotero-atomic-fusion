@@ -36,7 +36,7 @@ describe('citation notes', () => {
     expect(vault.exists(citation)).toBe(true);
     expect(vault.exists(annotation)).toBe(true);
     expect(properties(await vault.read(citation))['reference-annotations']).toContain(`[[${annotation.slice(0, -3)}]]`);
-    expect(properties(await vault.read(annotation))['reference-citation-note']).toContain(`[[${citation.slice(0, -3)}]]`);
+    expect(properties(await vault.read(annotation))['reference-citation']).toContain(`[[${citation.slice(0, -3)}]]`);
   });
 
   it('identifies the related annotation, mapping, and rendered path when a custom filename is invalid', async () => {

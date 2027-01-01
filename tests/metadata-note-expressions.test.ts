@@ -70,7 +70,7 @@ describe.each(['descriptor', 'collection'] as const)('%s note field expressions'
     const path = `Regex/${state.category}/${state.name}.md`;
     expect(result.notes.find(note => note.kind === kind)).toMatchObject({ path, title: `${state.category}: ${state.name}` });
     const citation = result.notes.find(note => note.kind === 'citation')!;
-    expect(parseNote(await state.vault.read(citation.path)).document.get(kind === 'descriptor' ? 'descriptor-notes' : 'reference-collection-notes')).toBeDefined();
+    expect(parseNote(await state.vault.read(citation.path)).document.get(kind === 'descriptor' ? 'semantic-descriptors' : 'reference-collections')).toBeDefined();
     expect(await state.vault.read(citation.path)).toContain(`[[${path.slice(0, -3)}]]`);
   });
 

@@ -121,7 +121,7 @@ describe('one-hop note operations', () => {
     const rows = defaultNoteRelationships();
     expect(rows).toHaveLength(18);
     expect(rows.every(row => row.forwardLink === (row.destination !== 'collection') && !row.createDestination && row.backlink === (row.destination !== 'collection') && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
-    expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
+    expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation');
     expect(rows.find(row => row.origin === 'descriptor' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
   });
 
@@ -132,9 +132,9 @@ describe('one-hop note operations', () => {
     expect(result.notes.map(note => note.kind)).toEqual(['annotation']);
     expect(vault.markdownFiles()).toHaveLength(1);
     const fields = properties(vault, result.notes[0]!.path);
-    expect(fields['reference-citation-note']).toBeDefined();
-    expect(fields['descriptor-notes']).toBeDefined();
-    expect(fields['reference-collection-notes']).toBeUndefined();
+    expect(fields['reference-citation']).toBeDefined();
+    expect(fields['semantic-descriptors']).toBeDefined();
+    expect(fields['reference-collections']).toBeUndefined();
   });
 
   it('links generated Annotation and Descriptor notes by default when both are selected from a Citation note', async () => {
@@ -146,7 +146,7 @@ describe('one-hop note operations', () => {
     const descriptor = result.notes.find(note => note.kind === 'descriptor' && note.id.includes('theory'))!;
     expect(annotation).toBeDefined(); expect(descriptor).toBeDefined();
     expect(properties(vault, descriptor.path)['reference-annotations']).toContain(link(annotation.path));
-    expect(properties(vault, annotation.path)['descriptor-notes']).toContain(link(descriptor.path));
+    expect(properties(vault, annotation.path)['semantic-descriptors']).toContain(link(descriptor.path));
   });
 
   it('creates only direct destinations; a generated Tag cannot request a Citation through its defaults', async () => {
@@ -171,9 +171,9 @@ describe('one-hop note operations', () => {
     expect(result.errors).toEqual([]);
     const citation = result.notes.find(note => note.kind === 'citation')!, zoteroDescriptorTag = result.notes.find(note => note.kind === 'descriptor')!;
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, citation.path)['descriptor-notes']).toEqual(result.notes.filter(note => note.kind === 'descriptor').map(note => link(note.path)));
+    expect(properties(vault, citation.path)['semantic-descriptors']).toEqual(result.notes.filter(note => note.kind === 'descriptor').map(note => link(note.path)));
     expect(properties(vault, zoteroDescriptorTag.path)['reference-citations']).toEqual([link(citation.path)]);
-    expect(properties(vault, annotation.path)).not.toHaveProperty('reference-citation-note');
+    expect(properties(vault, annotation.path)).not.toHaveProperty('reference-citation');
     expect(properties(vault, citation.path)).not.toHaveProperty('reference-annotations');
     expect(result.notes.filter(note => note.kind === 'annotation')).toHaveLength(1);
   });
@@ -186,7 +186,7 @@ describe('one-hop note operations', () => {
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]);
     const annotation = result.notes.find(note => note.kind === 'annotation')!, citation = result.notes.find(note => note.kind === 'citation')!;
-    expect(properties(vault, annotation.path)['reference-citation-note']).toEqual(forward ? [link(citation.path)] : undefined);
+    expect(properties(vault, annotation.path)['reference-citation']).toEqual(forward ? [link(citation.path)] : undefined);
     expect(properties(vault, citation.path)['reference-annotations']).toEqual(forward ? undefined : [link(annotation.path)]);
   });
 
@@ -197,7 +197,7 @@ describe('one-hop note operations', () => {
     let result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
     const annotation = result.notes[0]!, target = 'References/Sources/L/lovelace2024/@lovelace2024.md';
-    expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([link(target)]);
+    expect(properties(vault, annotation.path)['reference-citation']).toEqual([link(target)]);
     vault.files.set(target, '# Personal citation body');
     result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(result.updated).toBe(1);
@@ -227,9 +227,9 @@ describe('one-hop note operations', () => {
     const { settings, vault, operation, root } = setup();
     configure(settings, [['annotation', 'citation'], ['citation', 'descriptor']]);
     const path = 'References/Sources/L/lovelace2024/@lovelace2024.md';
-    vault.files.set(path, '---\ndescriptor-notes: ["[[Other descriptor]]"]\n---\nCitation');
+    vault.files.set(path, '---\nsemantic-descriptors: ["[[Other descriptor]]"]\n---\nCitation');
     expect((await operation().execute([root])).errors).toEqual([]);
-    expect(properties(vault, path)['descriptor-notes']).toEqual(['[[Other descriptor]]']);
+    expect(properties(vault, path)['semantic-descriptors']).toEqual(['[[Other descriptor]]']);
   });
 
   it('updates existing metadata properties when destination creation is off without replacing its body', async () => {
@@ -293,7 +293,7 @@ describe('one-hop note operations', () => {
     const result = await coordinator.executePlan(plan);
     expect(result.errors).toEqual([]); expect(vault.exists(skipped.path)).toBe(false);
     expect(parseNote(await vault.read(citation.path)).body.trim()).toBe('');
-    expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([link(citation.path)]);
+    expect(properties(vault, annotation.path)['reference-citation']).toEqual([link(citation.path)]);
   });
 
   it('uses Tag direct members for Annotation/Comment rows and owning References for Citation rows', async () => {
@@ -351,7 +351,7 @@ describe('one-hop note operations', () => {
     const result = await operation.execute([{ kind: 'annotation', context: catalog.annotations[0]! }]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(2);
     const annotation = result.notes.find(note => note.kind === 'annotation')!;
-    expect(properties(vault, annotation.path)['descriptor-notes']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
+    expect(properties(vault, annotation.path)['semantic-descriptors']).toEqual(['[[Tags/islands|supports.islands]]', '[[Tags/islands|contradicts.islands]]']);
     expect(properties(vault, 'Tags/islands.md')['reference-annotations']).toEqual([
       `[[${annotation.path.slice(0, -3)}|supports ANNOT001]]`, `[[${annotation.path.slice(0, -3)}|contradicts ANNOT001]]`,
     ]);
@@ -365,11 +365,11 @@ describe('one-hop note operations', () => {
     row.forwardTitle = 'Old'; row.backlinkTitle = 'Old backlink';
     let result = await operation().execute([root]); expect(result.errors).toEqual([]);
     const annotation = result.notes.find(note => note.kind === 'annotation')!, citation = result.notes.find(note => note.kind === 'citation')!;
-    await vault.processFrontMatter(annotation.path, properties => { (properties['reference-citation-note'] as string[]).push('[[Manual]]'); });
+    await vault.processFrontMatter(annotation.path, properties => { (properties['reference-citation'] as string[]).push('[[Manual]]'); });
     await vault.processFrontMatter(citation.path, properties => { (properties['reference-annotations'] as string[]).push('[[Another manual]]'); });
     row.forwardTitle = 'New'; row.backlink = false;
     result = await operation().execute([root]); expect(result.errors).toEqual([]); expect(result.updated).toBe(2);
-    expect(properties(vault, annotation.path)['reference-citation-note']).toEqual([`[[${citation.path.slice(0, -3)}|New]]`]);
+    expect(properties(vault, annotation.path)['reference-citation']).toEqual([`[[${citation.path.slice(0, -3)}|New]]`]);
     expect(properties(vault, citation.path)['reference-annotations']).toEqual([`[[${annotation.path.slice(0, -3)}|Old backlink]]`, '[[Another manual]]']);
     expect((await operation().execute([citation.request])).errors).toEqual([]);
     expect(properties(vault, citation.path)['reference-annotations']).toContain('[[Another manual]]');
@@ -402,7 +402,7 @@ describe('one-hop note operations', () => {
     const result = await operation().execute([root], { linksOnly: true });
     expect(result.errors).toEqual([]); expect(result.created).toBe(3); expect(result.updated).toBe(1);
     expect(parseNote(await vault.read(path)).body.trim()).toBe('# My origin body');
-    expect(properties(vault, path)['descriptor-notes']).toHaveLength(3);
+    expect(properties(vault, path)['semantic-descriptors']).toHaveLength(3);
   });
 
   it('returns cancellation without writes and does not create dependents of a failed root', async () => {
@@ -431,7 +431,7 @@ describe('one-hop note operations', () => {
 
   it('rejects competing custom property writers consistently in clipboard and note generation', async () => {
     const { settings, data, vault } = setup(); configure(settings, [['annotation', 'citation']]);
-    settings.properties = [{ name: 'reference-citation-note', type: 'text', template: 'Manual' }];
+    settings.properties = [{ name: 'reference-citation', type: 'text', template: 'Manual' }];
     const exporter = new AnnotationExporter(vault, settings, async () => []);
     await expect(exporter.renderMarkdown(data.catalog.annotations[0]!)).rejects.toThrow('conflicts with a configured property');
     expect((await exporter.export([data.catalog.annotations[0]!])).errors.join()).toContain('conflicts with a configured property');
@@ -469,9 +469,9 @@ describe('one-hop note operations', () => {
   it('retains literal manual relationship properties when their directions are disabled without ledger history', async () => {
     const { settings, vault, operation, root } = setup(); configure(settings, []); settings.preserveUnmanagedFields = false;
     const path = (await operation().plan([root])).roots[0]!.path;
-    vault.files.set(path, '---\nreference-citation-note: ["[[Manual citation]]"]\nunmanaged: remove\n---\nOld annotation body');
+    vault.files.set(path, '---\nreference-citation: ["[[Manual citation]]"]\nunmanaged: remove\n---\nOld annotation body');
     expect((await operation().execute([root])).errors).toEqual([]);
-    expect(properties(vault, path)['reference-citation-note']).toEqual(['[[Manual citation]]']);
+    expect(properties(vault, path)['reference-citation']).toEqual(['[[Manual citation]]']);
     expect(properties(vault, path)).not.toHaveProperty('unmanaged');
   });
 
@@ -481,7 +481,7 @@ describe('one-hop note operations', () => {
     settings.descriptorNotes.bodySource = 'file'; settings.descriptorNotes.bodyTemplatePath = 'Missing tag template.md';
     const result = await operation().execute([root]);
     expect(result.errors).toEqual([]); expect(vault.markdownFiles()).toHaveLength(1);
-    expect(properties(vault, result.notes[0]!.path)['descriptor-notes']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/theory]]']);
+    expect(properties(vault, result.notes[0]!.path)['semantic-descriptors']).toEqual(['[[References/Descriptors/islands]]', '[[References/Descriptors/evolution]]', '[[References/Descriptors/theory]]']);
   });
 
   it('does not evaluate an existing Tag dependency body and rejects a disappeared destination without creating it', async () => {

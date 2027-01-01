@@ -78,7 +78,7 @@ export async function verifyReferenceModel({ page, pluginID, vault, artifacts, c
   await expect(page.locator('.zaf-modal:visible')).toHaveCount(0);
   const annotationPath = 'References/Sources/STANN001.md';
   const properties = async path => parse((await readFile(join(vault, path), 'utf8')).split('---')[1]);
-  expect((await properties(annotationPath))['reference-citation-note']).toEqual([`[[${attachmentPath.slice(0, -3)}]]`]);
+  expect((await properties(annotationPath))['reference-citation']).toEqual([`[[${attachmentPath.slice(0, -3)}]]`]);
   expect((await properties(attachmentPath))['reference-annotations']).toEqual([`[[${annotationPath.slice(0, -3)}]]`]);
-  checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation-note and reference-annotations links when the relationship is enabled.');
+  checks.push('A standalone attachment cross-opens its annotation and generates both reference-citation and reference-annotations links when the relationship is enabled.');
 }

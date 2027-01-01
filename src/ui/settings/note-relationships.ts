@@ -35,6 +35,13 @@ export function noteRelationshipsPage(ctx: SettingsContext): SettingDefinitionPa
   return { type: 'page', name: 'Relationship link property names',
     desc: 'Set link property names and display text for every note relationship.', items: [
       { name: 'Link settings', desc: 'Property names and display text accept Liquid. Blank display text creates [[path]]. A blank property result skips that link. Descriptor relationships can use zoteroDescriptorTag.name; Collection relationships can use collection.name and collection.fullPathName. Creation defaults are under Links and related notes in each note type’s settings.' },
+      { name: 'Restore defaults', desc: 'Reset property names and display text for every relationship. Creation choices are unchanged.', render: setting => {
+        setting.addButton(button => button.setButtonText('Restore defaults').onClick(() => run(ctx, async () => {
+          const defaults = new Map(defaultNoteRelationships().map(row => [relationshipID(row), row]));
+          await ctx.patch({ noteRelationships: ctx.owner.settings.noteRelationships.map(row => ({ ...row, ...relationshipText(defaults.get(relationshipID(row))!) })) });
+          ctx.update();
+        })));
+      } },
       ...ctx.owner.settings.noteRelationships.map(relation => ({
         name: `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`,
         desc: `Forward: ${preview(relation.forwardProperty)} · Backlink: ${preview(relation.backlinkProperty)}`,

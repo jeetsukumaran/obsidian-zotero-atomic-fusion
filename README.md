@@ -215,7 +215,7 @@ Annotation and Comment notes default to **Atomic** modality. Select **Aggregate*
 
 ![Annotation note settings with Aggregate modality selected](docs/assets/settings-annotation-aggregate.png)
 
-The aggregate Annotation filename includes the attachment key; its title uses `[source-key]` followed by the attachment title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptor-notes` relationship property links to Descriptor notes for those tags.
+The aggregate Annotation filename includes the attachment key; its title uses `[source-key]` followed by the attachment title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `semantic-descriptors` relationship property links to Descriptor notes for those tags.
 
 Default `zotero-key` and `zotero-link` properties identify the Zotero item and link to it in Citation, Annotation, and Comment notes. Aggregate notes contain lists for their selected items. Descriptor notes use the descriptor tag name for both properties; Collection notes use the Zotero collection key and full collection path, respectively. The latter values are text rather than Zotero links.
 
@@ -223,7 +223,7 @@ Each aggregate note has a level-one title and renders the existing body template
 
 ![An aggregate Annotation note with two selected annotations](docs/assets/generated-aggregate-note.png)
 
-Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
+Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 
 By default, every created note includes an `aliases` list whose first entry
 duplicates its `title` property. This includes Citation, Annotation, Comment,
@@ -408,7 +408,9 @@ preserving manual links.
 ### Relationship link property names
 
 Open **Notes → Relationship link property names** to configure link property
-names and display text for all note creation actions.
+names and display text for all note creation actions. **Restore defaults** on
+that page resets every relationship's property names and display text while
+preserving its creation choices.
 
 Property names and forward/backlink display titles accept Liquid. Display titles
 default to blank, producing `[[path]]`. `origin.kind`, `origin.title`, and
@@ -418,24 +420,24 @@ property, separate from these note links.
 
 | Origin | Destination | Forward property | Backlink property |
 | --- | --- | --- | --- |
-| Annotation | Citation | `reference-citation-note` | `reference-annotations` |
-| Annotation | Descriptor | `descriptor-notes` | `reference-annotations` |
-| Annotation | Collection | `reference-collection-notes` | `reference-annotations` |
-| Comment | Citation | `reference-citation-note` | `reference-comments` |
-| Comment | Descriptor | `descriptor-notes` | `reference-comments` |
-| Comment | Collection | `reference-collection-notes` | `reference-comments` |
-| Citation | Annotation | `reference-annotations` | `reference-citation-note` |
-| Citation | Comment | `reference-comments` | `reference-citation-note` |
-| Citation | Descriptor | `descriptor-notes` | `reference-citations` |
-| Citation | Collection | `reference-collection-notes` | `reference-citations` |
-| Descriptor | Citation | `reference-citations` | `descriptor-notes` |
-| Descriptor | Annotation | `reference-annotations` | `descriptor-notes` |
-| Descriptor | Comment | `reference-comments` | `descriptor-notes` |
-| Descriptor | Collection | `reference-collection-notes` | `descriptor-notes` |
-| Collection | Citation | `reference-citations` | `reference-collection-notes` |
-| Collection | Annotation | `reference-annotations` | `reference-collection-notes` |
-| Collection | Comment | `reference-comments` | `reference-collection-notes` |
-| Collection | Descriptor | `descriptor-notes` | `reference-collection-notes` |
+| Annotation | Citation | `reference-citation` | `reference-annotations` |
+| Annotation | Descriptor | `semantic-descriptors` | `reference-annotations` |
+| Annotation | Collection | `reference-collections` | `reference-annotations` |
+| Comment | Citation | `reference-citation` | `reference-comments` |
+| Comment | Descriptor | `semantic-descriptors` | `reference-comments` |
+| Comment | Collection | `reference-collections` | `reference-comments` |
+| Citation | Annotation | `reference-annotations` | `reference-citation` |
+| Citation | Comment | `reference-comments` | `reference-citation` |
+| Citation | Descriptor | `semantic-descriptors` | `reference-citations` |
+| Citation | Collection | `reference-collections` | `reference-citations` |
+| Descriptor | Citation | `reference-citations` | `semantic-descriptors` |
+| Descriptor | Annotation | `reference-annotations` | `semantic-descriptors` |
+| Descriptor | Comment | `reference-comments` | `semantic-descriptors` |
+| Descriptor | Collection | `reference-collections` | `semantic-descriptors` |
+| Collection | Citation | `reference-citations` | `reference-collections` |
+| Collection | Annotation | `reference-annotations` | `reference-collections` |
+| Collection | Comment | `reference-comments` | `reference-collections` |
+| Collection | Descriptor | `semantic-descriptors` | `reference-collections` |
 
 ### Creation scope
 

@@ -389,10 +389,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(rows).toHaveLength(18);
   for (const entry of rows) expect([entry.forwardLink, entry.createDestination, entry.backlink]).toEqual([entry.destination !== 'collection', false, entry.destination !== 'collection']);
   await relation('Annotation', 'Descriptor').getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('descriptor-notes');
+  await expect(editor().getByLabel('Forward link property', { exact: true })).toHaveValue('semantic-descriptors');
   await editor().getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');
   await expect(editor().getByLabel('Forward link preview', { exact: true })).toContainText('[[Classifiers/Concept/islands]]');
-  expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'descriptor-notes': ['[[Classifiers/Concept/islands]]'] });
+  expect(parse(await editor().getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({ 'semantic-descriptors': ['[[Classifiers/Concept/islands]]'] });
   await expect(editor().getByLabel('Backlink preview', { exact: true })).toContainText('|~Concept > islands : supports]]');
   await expect(editor().getByLabel('Example descriptor tag name', { exact: true })).toHaveCount(0);
   await selectPreview(editor(), 'Species richness across islands');
@@ -439,8 +439,8 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   expect(await exists('Classifiers/Other/outside-inclusions.md')).toBe(false);
   expect(await exists('References/Sources/L/lovelace2024/@lovelace2024.md')).toBe(false);
   expect(await exists('References/Collections/Island biogeography.md')).toBe(false);
-  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptor-notes']).toContain('[[Classifiers/Concept/islands]]');
-  expect((await frontmatter('Annotations/ANNOT001.md'))['descriptor-notes']).toHaveLength(1);
+  expect((await frontmatter('Annotations/ANNOT001.md'))['semantic-descriptors']).toContain('[[Classifiers/Concept/islands]]');
+  expect((await frontmatter('Annotations/ANNOT001.md'))['semantic-descriptors']).toHaveLength(1);
   expect(await page.evaluate(id => window.app.plugins.plugins[id].session.snapshot.catalog.annotations.find(item => item.zt.itemKey === 'ANNOT001').raw.annotation.data.tags.map(tag => tag.tag), pluginID))
     .toContain('~Concept > excluded-topic : omits');
   expect((await frontmatter('Classifiers/Concept/islands.md'))['reference-annotations']).toContain('[[Annotations/ANNOT001|~Concept > islands : supports]]');

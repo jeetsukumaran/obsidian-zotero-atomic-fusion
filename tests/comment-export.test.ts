@@ -28,7 +28,7 @@ it('generates stable Comment destinations, properties, Markdown and citation bac
   const timestamp = String(input.comments[0]!.comment.dateAdded).replace(/[-:T]/g, '');
   const path = result.notes[0]!.path; expect(path).toBe(`References/Sources/L/lovelace2024/lovelace2024--${timestamp}__First research question.md`);
   const note = await vault.read(path); expect(note).toContain('First **research** question');
-  expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation-note');
+  expect(note).toContain('zotero://select/library/items/COMMENT1'); expect(note).toContain('reference-citation');
   expect(parseNote(note).document.toJS()).toMatchObject({ type: 'Reference--Comment', title: 'First research question', 'descriptor-tags': ['question', 'islands', 'evolution'] });
   expect(parseNote(note).document.toJS()).not.toHaveProperty('_content-type');
   const citationNote = await vault.read('References/Sources/L/lovelace2024/@lovelace2024.md');
@@ -86,7 +86,7 @@ it('copies only images owned by the Comment, reports missing images, and embeds 
   const clipboard = await exporter.renderMarkdown(input.comments[0]!); expect(clipboard.text).toContain('data:image/png;base64,'); expect(vault.writes).toBe(0);
   const body = await exporter.renderClipboardBody(input.comments[0]!);
   expect(body.text).toContain('# First research question'); expect(body.text).toContain('First **research** question');
-  expect(body.text).toContain('data:image/png;base64,'); expect(body.text).not.toContain('reference-citation-note:');
+  expect(body.text).toContain('data:image/png;base64,'); expect(body.text).not.toContain('reference-citation:');
   expect(clipboard.text).toContain(body.text.trim());
   const entry = await exporter.renderEntry(input.comments[0]!, true);
   expect(new RichContentRenderer(entry.embeddedImages).render(entry.body)).toContain('<img src="data:image/png;base64,');

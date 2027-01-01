@@ -101,7 +101,21 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor).toHaveCount(0);
   expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
-  checks.push('Keyboard changes persist without losing focus; link-property previews, Save, and Restore defaults preserve independent creation choices.');
+  await edit();
+  await editor.getByLabel('Forward link property', { exact: true }).fill('custom-annotation-link');
+  await editor.getByLabel('Backlink display text', { exact: true }).fill('Custom label');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await row('Comment notes → Citation notes').getByRole('button', { name: 'Edit', exact: true }).click();
+  await editor.getByLabel('Backlink property', { exact: true }).fill('custom-comment-backlink');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect.poll(async () => (await saved()).noteRelationships.find(relation => relation.origin === 'comment' && relation.destination === 'citation').backlinkProperty).toBe('custom-comment-backlink');
+  await row('Restore defaults').getByRole('button', { name: 'Restore defaults', exact: true }).click();
+  await expect.poll(async () => (await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
+  await expect(row('Citation notes → Annotation notes')).toContainText('Forward: reference-annotations');
+  await ui.screenshot({ path: join(artifacts, 'relationship-property-defaults-restored.png') });
+  checks.push('Keyboard changes persist without losing focus; individual and page-wide Restore defaults reset property names and display text while preserving independent creation choices.');
   if (ui === page) await page.evaluate(() => window.app.setting.close()); else await ui.close();
 
   await page.evaluate(id => window.app.commands.executeCommandById(`${id}:open-references-workbench`), pluginID);

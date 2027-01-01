@@ -123,7 +123,7 @@ describe('aggregate notes', () => {
     const commentFields = parseNote(await vault.read(comment.path)).document.toJS();
     expect(annotationFields['descriptor-tags']).toEqual(['islands', 'evolution', 'theory', 'second-annotation']);
     expect(annotationFields).toMatchObject({ 'reference-attachment-key': 'ATTACH01', 'reference-attachment-title': 'Article PDF' });
-    expect(annotationFields['descriptor-notes']).toEqual(expect.arrayContaining(['[[References/Descriptors/islands]]', '[[References/Descriptors/theory]]', '[[References/Descriptors/second-annotation]]']));
+    expect(annotationFields['semantic-descriptors']).toEqual(expect.arrayContaining(['[[References/Descriptors/islands]]', '[[References/Descriptors/theory]]', '[[References/Descriptors/second-annotation]]']));
     expect(commentFields['descriptor-tags']).toEqual(['question', 'islands', 'evolution', 'second-comment']);
     expect((await operations.execute([roots[0]!, roots[2]!])).errors).toEqual([]);
     expect(parseNote(await vault.read(annotation.path)).document.toJS()['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);
@@ -294,7 +294,7 @@ describe('aggregate notes', () => {
     expect(result.notes).toHaveLength(1);
     expect(result.notes[0]).toContain('## First research question');
     expect(result.notes[0]).toContain('## Second hypothesis');
-    expect(result.notes[0]).toContain('reference-citation-note');
+    expect(result.notes[0]).toContain('reference-citation');
     expect(vault.writes).toBe(0);
   });
 });

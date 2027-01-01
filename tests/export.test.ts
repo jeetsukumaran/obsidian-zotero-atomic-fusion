@@ -167,7 +167,7 @@ describe('annotation export', () => {
     expect(properties['reference-citation-text']).toBe('Lovelace, A. (2024). The evolution of island diversity.');
     expect(properties['reference-authors']).toEqual(['Ada Lovelace']);
     expect(properties['descriptor-tags']).toEqual(['islands', 'evolution', 'theory']);
-    expect(properties).not.toHaveProperty('reference-citation-note');
+    expect(properties).not.toHaveProperty('reference-citation');
     expect(properties['zotero-key']).toBe('ANNOT001');
     expect(properties['zotero-link']).toBe('zotero://open/library/items/ATTACH01?annotation=ANNOT001&page=12');
     expect(text).toContain('[Reference](zotero://select/library/items/PARENT01)');

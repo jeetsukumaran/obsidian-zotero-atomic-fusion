@@ -243,7 +243,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await selectPreviewInput(settingsPage, editor, relationshipInput.label);
     await expect(editor.getByLabel('Forward link preview', { exact: true })).toContainText(`[[References/Descriptors/${relationshipInput.tags[0]}]]`);
     expect(parse(await editor.getByLabel('Forward link preview', { exact: true }).innerText())).toEqual({
-      'descriptor-notes': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
+      'semantic-descriptors': relationshipInput.tags.map(tag => `[[References/Descriptors/${tag}]]`),
     });
     expect(await editor.getByLabel('Forward link preview', { exact: true }).innerText()).toMatch(/\n *- /);
     await editor.getByLabel('Backlink display text', { exact: true }).fill('{{ zoteroDescriptorTag.name }}');

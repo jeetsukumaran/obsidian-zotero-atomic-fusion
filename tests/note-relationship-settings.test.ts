@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Setting, SettingDefinitionGroup, SettingDefinitionPage } from 'obsidian';
 import { defaultSettings, loadSettings } from '../src/defaults';
-import { relationshipID, type NoteRelationship } from '../src/note-relationships';
+import { defaultNoteRelationships, relationshipID, type NoteRelationship } from '../src/note-relationships';
 import type { NoteKind, Settings } from '../src/types';
 import type { SettingsContext } from '../src/ui/settings/context';
 import { noteRelationshipDefaultsGroup, noteRelationshipsPage } from '../src/ui/settings/note-relationships';
@@ -125,6 +125,45 @@ describe('relationship creation defaults in note settings', () => {
 });
 
 describe('relationship property-name editor', () => {
+  it('uses the specified forward and backlink names for all 18 directed relationships', () => {
+    const expected = [
+      ['annotation', 'citation', 'reference-citation', 'reference-annotations'],
+      ['annotation', 'descriptor', 'semantic-descriptors', 'reference-annotations'],
+      ['annotation', 'collection', 'reference-collections', 'reference-annotations'],
+      ['comment', 'citation', 'reference-citation', 'reference-comments'],
+      ['comment', 'descriptor', 'semantic-descriptors', 'reference-comments'],
+      ['comment', 'collection', 'reference-collections', 'reference-comments'],
+      ['citation', 'annotation', 'reference-annotations', 'reference-citation'],
+      ['citation', 'comment', 'reference-comments', 'reference-citation'],
+      ['citation', 'descriptor', 'semantic-descriptors', 'reference-citations'],
+      ['citation', 'collection', 'reference-collections', 'reference-citations'],
+      ['descriptor', 'citation', 'reference-citations', 'semantic-descriptors'],
+      ['descriptor', 'annotation', 'reference-annotations', 'semantic-descriptors'],
+      ['descriptor', 'comment', 'reference-comments', 'semantic-descriptors'],
+      ['descriptor', 'collection', 'reference-collections', 'semantic-descriptors'],
+      ['collection', 'citation', 'reference-citations', 'reference-collections'],
+      ['collection', 'annotation', 'reference-annotations', 'reference-collections'],
+      ['collection', 'comment', 'reference-comments', 'reference-collections'],
+      ['collection', 'descriptor', 'semantic-descriptors', 'reference-collections'],
+    ];
+    expect(defaultNoteRelationships().map(row => [row.origin, row.destination, row.forwardProperty, row.backlinkProperty])).toEqual(expected);
+  });
+
+  it('restores all property names and display text without changing any creation choices', async () => {
+    const { settings, ctx, patch } = setup();
+    settings.noteRelationships = settings.noteRelationships.map((row, index) => ({ ...row, forwardProperty: `custom-forward-${index}`,
+      backlinkProperty: `custom-backlink-${index}`, forwardTitle: `forward-${index}`, backlinkTitle: `backlink-${index}`,
+      forwardLink: index % 2 === 0, createDestination: index % 3 === 0, backlink: index % 4 === 0 }));
+    const choices = settings.noteRelationships.map(row => [row.forwardLink, row.createDestination, row.backlink]);
+    renderRow(noteRelationshipsPage(ctx), 'Restore defaults');
+    await vi.waitFor(() => expect(ctx.update).toHaveBeenCalledOnce());
+    expect(patch).toHaveBeenCalledOnce();
+    expect(settings.noteRelationships.map(row => [row.forwardLink, row.createDestination, row.backlink])).toEqual(choices);
+    expect(settings.noteRelationships.map(({ forwardProperty, backlinkProperty, forwardTitle, backlinkTitle }) =>
+      ({ forwardProperty, backlinkProperty, forwardTitle, backlinkTitle }))).toEqual(defaultNoteRelationships().map(({ forwardProperty, backlinkProperty, forwardTitle, backlinkTitle }) =>
+      ({ forwardProperty, backlinkProperty, forwardTitle, backlinkTitle })));
+  });
+
   it.each(['save', 'restore'] as const)('%s changes only text properties and preserves current creation defaults', async action => {
     const { settings, ctx } = setup();
     const original = settings.noteRelationships[0]!;
@@ -138,7 +177,7 @@ describe('relationship property-name editor', () => {
     await editor.options.save(draft);
     const saved = settings.noteRelationships.find(row => relationshipID(row) === relationshipID(original))!;
     expect(saved).toMatchObject({ ...draft, forwardLink: false, createDestination: true, backlink: false });
-    if (action === 'restore') expect(saved.forwardProperty).toBe('reference-citation-note');
+    if (action === 'restore') expect(saved.forwardProperty).toBe('reference-citation');
     expect(ctx.update).toHaveBeenCalledOnce();
   });
 
