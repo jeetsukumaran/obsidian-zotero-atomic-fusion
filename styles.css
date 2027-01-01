@@ -2514,6 +2514,7 @@ SOFTWARE.
 .zaf-property-table-setting { display: block; }
 .zaf-property-table-setting .setting-item-control { display: block; }
 .zaf-property-table-scroll { max-width: 100%; overflow-x: auto; margin: 12px 0; }
+.zaf-property-table-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .zaf-note-property-table { width: 100%; border-collapse: collapse; font-size: var(--font-ui-small); }
 .zaf-note-property-table th, .zaf-note-property-table td { padding: 8px; text-align: left; border-bottom: 1px solid var(--background-modifier-border); }
 .zaf-note-property-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 140px; }

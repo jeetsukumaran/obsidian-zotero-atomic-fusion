@@ -1,4 +1,3 @@
-import { clipboard } from '@electron/remote';
 import { isZoteroDescriptorTagField, renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 import { workbenchActionControls, workbenchSearchControls, workbenchToolbars } from './workbench-controls';
 import { ButtonComponent, DropdownComponent, ItemView, Menu, Modal, Setting, setIcon, type WorkspaceLeaf, type ViewStateResult } from 'obsidian';
@@ -33,9 +32,7 @@ import { flagColumn, workbenchColumns } from './workbench-columns';
 import { RecordTabsState } from './record-tabs';
 import { ZoteroDescriptorTagDetails } from './zotero-descriptor-tag-details';
 import type { AnnotationImages } from './annotation-images';
-import { workbenchMenuActions, workbenchSubmenu } from './workbench-actions';
-import { GENERATE_CITATION_NOTES_LABEL } from './reference-operations';
-import { ANNOTATION_ACTION_LABELS } from './annotation-action-dialog';
+import { associatedNoteMenus, clipboardValueActions, workbenchMenuActions, workbenchSubmenu } from './workbench-actions';
 import { exportTable } from './export-fields';
 
 const ZOTERO_DESCRIPTOR_TAG_ASSIGNMENT_LABELS = { all: 'All', manual: 'Manual', automatic: 'Automatic' };
@@ -374,13 +371,20 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     menu.addItem(item => item.setTitle(`${rows.length} rows · ${zoteroDescriptorTags.length} descriptor tags · ${TARGET_LABELS[target]}`).setIsLabel(true));
     for (const [label, flag] of [['Flag', true], ['Unflag', false]] as const) add(menu, label, () => { this.flags.flag(rows.map(row => row.id), flag); this.schedule(); });
     menu.addSeparator();
-    add(menu, 'Create Descriptor notes', () => this.owner.metadataNoteActions.zoteroDescriptorTags(zoteroDescriptorTags, snapshot!));
-    add(menu, 'Copy descriptor tag names', () => { clipboard.writeText([...new Set(zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.name))].join('\n')); });
-    add(menu, 'Rename descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags));
-    add(menu, 'Find and replace descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags, true));
-    add(menu, 'Set color…', () => this.owner.zoteroDescriptorTagOperations.setColor(zoteroDescriptorTags));
-    add(menu, 'Clear color…', () => this.owner.zoteroDescriptorTagOperations.clearColor(zoteroDescriptorTags));
-    add(menu, 'Delete descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.delete(zoteroDescriptorTags));
+    workbenchSubmenu(menu, 'Descriptor notes', !!zoteroDescriptorTags.length && available(), child => {
+      add(child, 'Create descriptor notes', () => this.owner.metadataNoteActions.zoteroDescriptorTags(zoteroDescriptorTags, snapshot!));
+      child.addSeparator();
+      clipboardValueActions(child, this.owner, [['descriptor tag names', [...new Set(zoteroDescriptorTags.map(tag => tag.name))]]], available);
+    });
+    if (snapshot) {
+      const owners = new Set(rows.flatMap(row => row.owners));
+      const references = snapshot.catalog.references.filter(context => owners.has(contextID(context)));
+      const commentIDs = new Set(zoteroDescriptorTagRecordIDs(rows, 'comments')), annotationIDs = new Set(zoteroDescriptorTagRecordIDs(rows, 'annotations'));
+      const comments = projectItemContexts(snapshot.catalog, snapshot.settings).comments.filter(context => commentIDs.has(contextID(context)));
+      const annotations = snapshot.catalog.annotations.filter(context => annotationIDs.has(libraryKey(context.raw.annotation.library, context.raw.annotation.key)));
+      associatedNoteMenus(menu, this.owner, { references, comments, annotations, attachments: [] }, 'zoteroDescriptorTags', snapshot, TARGET_LABELS[target], available);
+    }
+    workbenchSubmenu(menu, 'Export to file', !!rows.length && available(), child => { for (const format of ['csv', 'json'] as const) add(child, format.toUpperCase(), () => this.export(rows, format)); });
     menu.addSeparator();
     workbenchSubmenu(menu, 'Open workbench for', !!zoteroDescriptorTags.length && available(), child => {
       add(child, 'Selected descriptor tags', () => this.owner.openWorkbench({ pool: zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.id) }, 'tab', 'zoteroDescriptorTags'));
@@ -393,30 +397,15 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       add(child, 'Associated owning References', () => this.owner.openWorkbench({ pool: owners }, 'tab', 'references'), !owners.length);
       add(child, 'Reopen this workbench with selection', async () => { await this.setState({ pool: zoteroDescriptorTags.map(zoteroDescriptorTag => zoteroDescriptorTag.id) }, { history: true }); });
     });
-    if (snapshot) {
-      const owners = new Set(rows.flatMap(row => row.owners));
-      const references = snapshot.catalog.references.filter(context => owners.has(contextID(context)));
-      const commentIDs = new Set(zoteroDescriptorTagRecordIDs(rows, 'comments')), annotationIDs = new Set(zoteroDescriptorTagRecordIDs(rows, 'annotations'));
-      const comments = projectItemContexts(snapshot.catalog, snapshot.settings).comments.filter(context => commentIDs.has(contextID(context)));
-      const annotations = snapshot.catalog.annotations.filter(context => annotationIDs.has(libraryKey(context.raw.annotation.library, context.raw.annotation.key)));
-      workbenchSubmenu(menu, 'Associated citation notes', !!references.length && available(), child => {
-        add(child, 'Open citation notes', () => this.owner.referenceOperations.openCitationNotes(references));
-        add(child, GENERATE_CITATION_NOTES_LABEL, () => this.owner.referenceOperations.generate(references, TARGET_LABELS[target]));
-      });
-      workbenchSubmenu(menu, 'Associated comment notes', !!comments.length && available(), child => {
-        add(child, 'Open comment notes', () => this.owner.itemOperations.openComments(comments, snapshot));
-        add(child, 'Generate comment notes', () => this.owner.itemOperations.generateComments(comments, snapshot));
-        add(child, 'Copy comments to clipboard', () => this.owner.itemOperations.copyComments(comments, snapshot, false));
-        add(child, 'Copy comment notes to clipboard', () => this.owner.itemOperations.copyComments(comments, snapshot, true));
-      });
-      workbenchSubmenu(menu, 'Associated annotation notes', !!annotations.length && available(), child => {
-        add(child, 'Open annotation notes', () => this.owner.openAnnotationNotes(annotations, snapshot));
-        for (const action of ['annotation-notes'] as const) add(child, ANNOTATION_ACTION_LABELS[action], () => this.owner.annotationAction(action, annotations, snapshot, { targetLabel: TARGET_LABELS[target], table: { availableFields: [], displayedFields: [], rows: [] } }));
-        add(child, 'Copy annotations to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot, false));
-        add(child, 'Copy annotation notes to clipboard', () => this.owner.copyAnnotationNotes(annotations, snapshot, true));
-      });
-    }
-    workbenchSubmenu(menu, 'Export to file', !!rows.length && available(), child => { for (const format of ['csv', 'json'] as const) add(child, format.toUpperCase(), () => this.export(rows, format)); });
+    menu.addSeparator();
+    workbenchSubmenu(menu, 'Zotero', !!zoteroDescriptorTags.length && available(), child => {
+      add(child, 'Rename descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags));
+      add(child, 'Find and replace descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.rename(zoteroDescriptorTags, true));
+      add(child, 'Set color…', () => this.owner.zoteroDescriptorTagOperations.setColor(zoteroDescriptorTags));
+      add(child, 'Clear color…', () => this.owner.zoteroDescriptorTagOperations.clearColor(zoteroDescriptorTags));
+      child.addSeparator();
+      add(child, 'Delete descriptor tags…', () => this.owner.zoteroDescriptorTagOperations.delete(zoteroDescriptorTags));
+    });
     menu.addSeparator(); menu.addItem(item => item.setTitle('Close workbench').onClick(() => this.leaf.detach())); menu.showAtMouseEvent(event);
   }
   private export(rows: ZoteroDescriptorTagRow[], format: 'csv' | 'json'): void {

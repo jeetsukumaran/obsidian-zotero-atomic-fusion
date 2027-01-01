@@ -1,8 +1,15 @@
-import { ButtonComponent, ExtraButtonComponent, Notice, type App } from 'obsidian';
+import { ButtonComponent, ExtraButtonComponent, Notice, type App, type Setting } from 'obsidian';
 import { PROPERTY_TYPES } from '../../properties';
 import { errorMessage, type NotePropertyRule } from '../../types';
 import { preview } from './context';
 import { bindPropertyPreview, editProperty, type PropertyPreview } from './property-editor';
+
+export function propertyTableHelp(setting: Setting, openTemplateFields: () => void): void {
+  setting.setDesc('Define frontmatter properties and values using templates. See here for ');
+  const link = setting.descEl.createEl('a', { text: 'syntax and available variables', href: '#' });
+  link.addEventListener('click', event => { event.preventDefault(); openTemplateFields(); });
+  setting.descEl.appendText('.');
+}
 
 export function propertyTable(app: App, container: HTMLElement, options: {
   read: () => NotePropertyRule[];
@@ -69,8 +76,9 @@ export function propertyTable(app: App, container: HTMLElement, options: {
       }
       button('trash', `Delete ${noun}`, () => run(() => write(options.read().filter(row => row !== property))));
     });
-    new ButtonComponent(container).setButtonText('Add property').onClick(() => edit()).buttonEl.setAttribute('aria-label', 'Add property');
-    if (options.defaults) new ButtonComponent(container).setButtonText('Restore defaults').onClick(() => run(() => write(options.defaults!())));
+    const actions = container.createDiv({ cls: 'zaf-property-table-buttons' });
+    new ButtonComponent(actions).setButtonText('Add property').onClick(() => edit()).buttonEl.setAttribute('aria-label', 'Add property');
+    if (options.defaults) new ButtonComponent(actions).setButtonText('Restore defaults').onClick(() => run(() => write(options.defaults!())));
   };
   render();
   return () => { active = false; for (const dispose of bindings.splice(0)) dispose(); container.remove(); };

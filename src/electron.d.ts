@@ -16,7 +16,7 @@ declare module '@electron/remote' {
   }
   export interface NativeImage { isEmpty(): boolean; }
   export const nativeImage: { createFromDataURL(src: string): NativeImage };
-  export const clipboard: { writeText(text: string): void; writeImage(image: NativeImage): void };
+  export const clipboard: { readText(): Promise<string> | string; writeText(text: string): void; writeImage(image: NativeImage): void };
   export const app: { getPath(name: 'documents'): string };
   export const dialog: {
     showOpenDialog(options: object): Promise<{ canceled: boolean; filePaths: string[] }>;

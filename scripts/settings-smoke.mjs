@@ -44,7 +44,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
   try {
     await expect(root.locator('textarea')).toHaveCount(0);
     await expect(root.locator('h1, h2, h3, h4')).toHaveCount(0);
-    const notePages = ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes', 'Relationship link property names'];
+    const notePages = ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor notes', 'Collection notes', 'Relationship link property names'];
     const workbenchPages = ['References workbench', 'Child notes workbench', 'Attachments workbench', 'Annotations workbench', 'Descriptor tags workbench'];
     const policyItems = ['Global filters', 'Error handling', 'Images and attachments'];
     const homeRows = ['Connection', 'Library snapshot', 'Template variables', ...notePages, ...workbenchPages, ...policyItems];
@@ -64,7 +64,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     expect(groups.find(group => group.heading === 'Policies').items.map(item => item.name)).toEqual(policyItems);
     await expect(row('Metadata property link names')).toHaveCount(0);
     await expect(root.getByText('General', { exact: true })).toHaveCount(0);
-    for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations'], ['Descriptor tag notes', 'descriptor tags'], ['Collection notes', 'collections']]) {
+    for (const [name, item] of [['Citation notes', 'references'], ['Comment notes', 'child notes'], ['Annotation notes', 'annotations'], ['Descriptor notes', 'descriptor tags'], ['Collection notes', 'collections']]) {
       await expect(row(name).locator('.setting-item-description')).toHaveText(`Configure Obsidian notes generated from Zotero ${item}`);
     }
     for (const name of ['Properties', 'Tag metadata', 'Collections metadata', 'Backlinks', 'Shared link profiles']) await expect(row(name)).toHaveCount(0);
@@ -73,8 +73,19 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await row('Relationship link property names').scrollIntoViewIfNeeded();
     await settingsPage.screenshot({ path: join(artifacts, 'settings-home-metadata.png') });
     await settingsPage.setViewportSize({ width: 1300, height: 1000 });
-    for (const name of ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor tag notes', 'Collection notes']) {
+    for (const name of ['Citation notes', 'Comment notes', 'Annotation notes', 'Descriptor notes', 'Collection notes']) {
       await navigate(name);
+      const properties = row('Note properties');
+      await expect(properties).toContainText('Define frontmatter properties and values using templates. See here for syntax and available variables.');
+      expect(await properties.evaluate(element => element.getBoundingClientRect().top)).toBeLessThan(await row('Preserve unmanaged fields').evaluate(element => element.getBoundingClientRect().top));
+      const buttons = properties.locator('.zaf-property-table-buttons button');
+      expect(await buttons.count()).toBe(2);
+      await properties.scrollIntoViewIfNeeded();
+      await expect.poll(() => properties.locator('.zaf-property-table-buttons').evaluate(element => {
+        const [first, second] = [...element.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+        return second.left >= first.right + 1 || second.top >= first.bottom + 1;
+      })).toBe(true);
+      await settingsPage.screenshot({ path: join(artifacts, `properties-${name.toLowerCase().replaceAll(' ', '-')}.png`) });
       const check = row('Check generation rules');
       await expect(check.locator('[aria-label="Generation rules check result"]')).toBeHidden();
       await expect(check).not.toContainText('Checks destinations');
@@ -254,14 +265,18 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await expect(helpPage.getByText('reference.compiledTitleAbstractCollectionNames', { exact: true })).toBeVisible();
     await navigate('Properties');
     await expect(row('Template variables')).toHaveCount(0);
+    await row('Note properties').getByRole('link', { name: 'syntax and available variables', exact: true }).click();
+    expect(await page.evaluate(() => window.app.workspace.getLeavesOfType('zotero-atomic-fusion-template-fields').length)).toBe(1);
     await add('zaf-settings-properties', 'property');
     await editor.getByRole('link', { name: 'See available variables', exact: true }).click();
     expect(await page.evaluate(() => window.app.workspace.getLeavesOfType('zotero-atomic-fusion-template-fields').length)).toBe(1);
     await expect(editor).toBeVisible();
     await settingsPage.screenshot({ path: join(artifacts, 'property-editor-variables.png') });
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await navigate('Descriptor tag notes');
+    await navigate('Descriptor notes');
     await expect(row('Template variables')).toHaveCount(0);
+    await row('Note properties').getByRole('link', { name: 'syntax and available variables', exact: true }).click();
+    expect(await page.evaluate(() => window.app.workspace.getLeavesOfType('zotero-atomic-fusion-template-fields').length)).toBe(1);
     await add('zaf-settings-properties', 'property');
     await editor.getByRole('link', { name: 'See available variables', exact: true }).click();
     expect(await page.evaluate(() => window.app.workspace.getLeavesOfType('zotero-atomic-fusion-template-fields').length)).toBe(1);
@@ -272,7 +287,7 @@ export async function verifySettings({ page, context, pluginID, vault, artifacts
     await helpPage.screenshot({ path: join(artifacts, 'liquid-variables-narrow.png') });
     expect(await helpPage.locator('.zaf-template-fields').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await helpPage.close();
-    checks.push('The native home page orders general controls, Notes, Workbenches, then Policies. Notes includes Descriptor tag notes, Collection notes, and Relationship link property names; Policies includes Images and attachments. Nested pages and the reusable template variables window remain accessible.');
+    checks.push('The native home page orders general controls, Notes, Workbenches, then Policies. Notes includes Descriptor notes, Collection notes, and Relationship link property names; Policies includes Images and attachments. Nested pages and the reusable template variables window remain accessible.');
 
     await navigate('Connection');
     const originalConnection = (await current()).connectionMethod;

@@ -12,7 +12,7 @@ import { SettingsEditor, selectField, textField, toggleField } from './editor';
 import { filterRules } from './filter-rules';
 import { bindPreview, previewInput } from './preview-fields';
 import { propertyPreview } from './property-editor';
-import { propertyTable } from './property-table';
+import { propertyTable, propertyTableHelp } from './property-table';
 import { noteRelationshipDefaultsGroup } from './note-relationships';
 import { LibraryValidationDialog } from './note-regex-library';
 
@@ -123,7 +123,7 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       return binding.dispose;
     },
   });
-  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor tag notes' : 'Collection notes', desc: `Configure Obsidian notes generated from Zotero ${kind === 'descriptor' ? 'descriptor tags' : 'collections'}`, items: [
+  return { type: 'page', name: kind === 'descriptor' ? 'Descriptor notes' : 'Collection notes', desc: `Configure Obsidian notes generated from Zotero ${kind === 'descriptor' ? 'descriptor tags' : 'collections'}`, items: [
     previewInput(ctx, kind),
     generationCheck(ctx, kind),
     { type: 'group', heading: 'Filters', items: [
@@ -142,11 +142,9 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
       field('Body template', 'body'),
     ] },
     { type: 'group', heading: 'Properties', items: [
-      { name: 'Preserve unmanaged fields', desc: 'Keep existing properties that are not configured below.', render: setting => {
-        setting.addToggle(input => input.setValue(read().preserveUnmanagedFields).onChange(value => run(ctx, () => save({ ...read(), preserveUnmanagedFields: value }))));
-      } },
       { name: 'Note properties', render: setting => {
         setting.settingEl.addClass('zaf-property-table-setting');
+        propertyTableHelp(setting, () => { void ctx.owner.openTemplateFields(); });
         return propertyTable(ctx.owner.app, setting.controlEl.createDiv({ cls: 'zaf-settings-properties' }), { read: () => read().properties,
           write: properties => save({ ...read(), properties }), label: `${label} note properties`, namespace: kind === 'descriptor' ? 'zoteroDescriptorTag' : kind,
           openTemplateFields: () => { void ctx.owner.openTemplateFields(); },
@@ -154,6 +152,9 @@ export function metadataNotesPage(ctx: SettingsContext, kind: MetadataKind): Set
             const note = await plan();
             return note.scope;
           }), defaults: () => defaultMetadataNoteSettings(kind).properties });
+      } },
+      { name: 'Preserve unmanaged fields', desc: 'Keep existing frontmatter fields absent from these mappings.', render: setting => {
+        setting.addToggle(input => input.setValue(read().preserveUnmanagedFields).onChange(value => run(ctx, () => save({ ...read(), preserveUnmanagedFields: value }))));
       } },
     ] },
     noteRelationshipDefaultsGroup(ctx, kind),

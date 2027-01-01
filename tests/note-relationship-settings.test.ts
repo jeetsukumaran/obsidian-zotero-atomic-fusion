@@ -5,6 +5,7 @@ import { relationshipID, type NoteRelationship } from '../src/note-relationships
 import type { NoteKind, Settings } from '../src/types';
 import type { SettingsContext } from '../src/ui/settings/context';
 import { noteRelationshipDefaultsGroup, noteRelationshipsPage } from '../src/ui/settings/note-relationships';
+import type { RelationshipSelection } from '../src/ui/note-relationship-controls';
 
 type LinkText = Pick<NoteRelationship, 'forwardProperty' | 'forwardTitle' | 'backlinkProperty' | 'backlinkTitle'>;
 type MatrixChange = (relation: NoteRelationship, key: 'forwardLink' | 'createDestination' | 'backlink', value: boolean) => void;
@@ -16,7 +17,7 @@ interface EditorOptions {
 
 const mocks = vi.hoisted(() => ({
   matrix: vi.fn<(container: HTMLElement, relationships: readonly NoteRelationship[], changed: MatrixChange) => { refresh(): void }>(),
-  selection: vi.fn<(container: HTMLElement, select: (value: boolean) => void) => void>(),
+  selection: vi.fn<(container: HTMLElement, select: (selection: RelationshipSelection) => void) => void>(),
   refresh: vi.fn(),
   preview: vi.fn(async () => ({ forward: 'forward result', backward: 'backlink result' })),
   editors: [] as { value: LinkText; options: EditorOptions }[],
@@ -27,7 +28,11 @@ vi.mock('obsidian', () => ({ SettingGroup: class { addSetting() {} }, Notice: cl
 vi.mock('../src/ui/note-relationship-controls', () => ({
   noteRelationshipMatrix: mocks.matrix,
   noteRelationshipSelection: mocks.selection,
-  setRelationshipChoices: (row: NoteRelationship, value: boolean) => { row.forwardLink = value; row.createDestination = value; row.backlink = value; },
+  setRelationshipChoices: (row: NoteRelationship, selection: RelationshipSelection) => {
+    if (selection === 'clear') { row.forwardLink = false; row.createDestination = false; row.backlink = false; }
+    else if (selection === 'generate') row.createDestination = true;
+    else { row.forwardLink = true; row.backlink = true; }
+  },
   NOTE_KIND_LABELS: { citation: 'Citation notes', annotation: 'Annotation notes', comment: 'Comment notes',
     descriptor: 'Descriptor notes', collection: 'Collection notes' },
 }));
@@ -95,21 +100,25 @@ describe('relationship creation defaults in note settings', () => {
     expect(ctx.update).not.toHaveBeenCalled();
   });
 
-  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection'])('selects all or none only for %s and keeps current link text', kind => {
+  it.each<NoteKind>(['citation', 'annotation', 'comment', 'descriptor', 'collection'])('selects generation and links independently for %s and keeps current link text', kind => {
     const { settings, ctx, patch } = setup();
     renderRow(noteRelationshipDefaultsGroup(ctx, kind));
     const [, select] = mocks.selection.mock.calls[0]!;
     const [, rows] = mocks.matrix.mock.calls[0]!;
     const unrelated = structuredClone(settings.noteRelationships.filter(row => row.origin !== kind));
     settings.noteRelationships = settings.noteRelationships.map(row => row.origin === kind ? { ...row, forwardProperty: 'edited-property' } : row);
-    select(true);
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    select('clear');
+    select('generate');
+    expect(rows.every(row => !row.forwardLink && row.createDestination && !row.backlink)).toBe(true);
+    expect(settings.noteRelationships.filter(row => row.origin === kind).every(row => !row.forwardLink && row.createDestination && !row.backlink)).toBe(true);
+    select('link');
+    expect(patch).toHaveBeenCalledTimes(3);
+    expect(mocks.refresh).toHaveBeenCalledTimes(3);
     for (const row of settings.noteRelationships.filter(row => row.origin === kind)) expect(row).toMatchObject({ forwardLink: true, createDestination: true, backlink: true, forwardProperty: 'edited-property' });
     expect(rows.every(row => row.forwardLink && row.createDestination && row.backlink)).toBe(true);
     expect(settings.noteRelationships.filter(row => row.origin !== kind)).toEqual(unrelated);
-    select(false);
-    expect(patch).toHaveBeenCalledTimes(2);
+    select('clear');
+    expect(patch).toHaveBeenCalledTimes(4);
     expect(rows.every(row => !row.forwardLink && !row.createDestination && !row.backlink)).toBe(true);
     expect(settings.noteRelationships.filter(row => row.origin === kind).every(row => !row.forwardLink && !row.createDestination && !row.backlink && row.forwardProperty === 'edited-property')).toBe(true);
   });

@@ -1,12 +1,13 @@
 import { scalarText } from '../scalar-text';
 import { renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
-import { ButtonComponent, Menu, TextComponent, setIcon } from 'obsidian';
+import { ButtonComponent, Menu, Notice, TextComponent, setIcon } from 'obsidian';
 import { collectionClosure } from '../selection';
 import { errorMessage, libraryKey, type Catalog, type ZoteroRecord } from '../types';
 import { buildZoteroDescriptorTagIndex, matchingReferenceInclusions, matchingZoteroDescriptorTagIDs, zoteroDescriptorTagNames, REFERENCE_INCLUSIONS, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES, ZOTERO_DESCRIPTOR_TAG_CONDITIONS, type ReferenceInclusion, type ZoteroDescriptorTagIndex, type ScopeItem, type ZoteroDescriptorTagCondition, type ZoteroDescriptorTagSource, type WorkbenchScope, type WorkbenchSidebarState } from '../workbench/scope';
 import { SidebarNameSearch } from './sidebar-name-search';
 import { ZoteroDescriptorTagSelection } from '../workbench/zotero-descriptor-tag-selection';
 import type { WorkbenchKind } from '../workbench/configuration';
+import { writeClipboardValues } from './clipboard-values';
 
 const ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE = 100;
 const CONDITION_STATES = ['neutral', ...ZOTERO_DESCRIPTOR_TAG_CONDITIONS] as const;
@@ -156,7 +157,15 @@ export class WorkbenchSidebar {
     const button = parent.createEl('button', { cls: 'zaf-collection-option', text, attr: { type: 'button', 'data-key': key, 'aria-pressed': String(this.state.collection === key), title: text } });
     if (key && this.createCollectionNote) button.addEventListener('contextmenu', event => {
       event.preventDefault(); event.stopPropagation();
-      new Menu().addItem(item => item.setTitle('Create Collection note').onClick(() => this.createCollectionNote!(key))).showAtMouseEvent(event);
+      const record = this.catalog.collections.find(collection => libraryKey(collection.library, collection.key) === key);
+      if (!record) return;
+      const menu = new Menu();
+      menu.addItem(item => item.setTitle('Collection notes').setSubmenu().addItem(child => child.setTitle('Create Collection note').onClick(() => this.createCollectionNote!(key))));
+      menu.addSeparator();
+      const copy = (append: boolean): void => { void writeClipboardValues([record.key], append).catch(error => new Notice(errorMessage(error))); };
+      menu.addItem(item => item.setTitle('Copy collection keys to clipboard').onClick(() => copy(false)));
+      menu.addItem(item => item.setTitle('Append collection keys to clipboard').onClick(() => copy(true)));
+      menu.showAtMouseEvent(event);
     });
     button.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();

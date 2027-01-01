@@ -117,10 +117,10 @@ describe('one-hop note operations', () => {
     expect((await operation().plan([root])).errors).toEqual([]);
   });
 
-  it('defaults to links without creating missing notes', () => {
+  it('defaults to links except for Collection destinations without creating missing notes', () => {
     const rows = defaultNoteRelationships();
     expect(rows).toHaveLength(18);
-    expect(rows.every(row => row.forwardLink && !row.createDestination && row.backlink && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
+    expect(rows.every(row => row.forwardLink === (row.destination !== 'collection') && !row.createDestination && row.backlink === (row.destination !== 'collection') && row.forwardTitle === '' && row.backlinkTitle === '')).toBe(true);
     expect(rows.find(row => row.origin === 'annotation' && row.destination === 'citation')?.forwardProperty).toBe('reference-citation-note');
     expect(rows.find(row => row.origin === 'descriptor' && row.destination === 'citation')?.forwardProperty).toBe('reference-citations');
   });
@@ -134,7 +134,7 @@ describe('one-hop note operations', () => {
     const fields = properties(vault, result.notes[0]!.path);
     expect(fields['reference-citation-note']).toBeDefined();
     expect(fields['descriptors']).toBeDefined();
-    expect(fields['reference-collection-notes']).toBeDefined();
+    expect(fields['reference-collection-notes']).toBeUndefined();
   });
 
   it('links generated Annotation and Descriptor notes by default when both are selected from a Citation note', async () => {

@@ -9,7 +9,7 @@ export async function verifyZoteroDescriptorTagsWorkbench({ page, pluginID, arti
   const tableRows = () => root.locator('.zaf-zotero-descriptor-tags-table > .tabulator-tableholder > .tabulator-table > .tabulator-row[data-zotero-descriptor-tag]');
   const menu = () => page.locator('.menu:visible').last();
   const modal = () => page.locator('.modal:visible').last();
-  const act = async title => { await root.getByRole('button', { name: 'Actions…', exact: true }).first().click(); await menu().getByText(title, { exact: true }).click(); };
+  const act = async title => { await root.getByRole('button', { name: 'Actions…', exact: true }).first().click(); await menu().getByText('Zotero', { exact: true }).hover(); await menu().getByText(title, { exact: true }).click(); };
   const closeResults = async () => { await expect(modal()).toContainText('Descriptor tag change results'); await modal().getByRole('button', { name: 'Close', exact: true }).click(); await ready(); };
   const commit = async () => { await modal().getByRole('button', { name: 'Apply', exact: true }).click(); await closeResults(); };
   const applyExpression = async (operation, input) => {

@@ -93,7 +93,7 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
 
   const catalogReads = () => editorReads.filter(url => /\/(items|collections|schema)(?:\?|$)/.test(url)).length;
   const readsBeforePreviews = catalogReads();
-  await row('Descriptor tag notes').click();
+  await row('Descriptor notes').click();
   await expect(row('Base directory').locator('.zaf-preview-result')).toHaveText('References/Descriptors');
   await expect(row('Title template').locator('.zaf-preview-result')).not.toBeEmpty();
   await expect(row('Body template').locator('.zaf-preview-result')).not.toBeEmpty();
@@ -136,5 +136,5 @@ export async function verifyConnections({ page, context, pluginID, data, artifac
   checks.push('Connection checks neither request Zotero write permission nor modify fixture records.');
   checks.push('Database connection excludes a trashed Reference and its unmarked descendants, retains all live annotations, and opens no misleading Connection details dialog.');
   checks.push('Compact connection summary shows configured mode, scope, endpoint, immediate loading feedback, and independent read/write status.');
-  checks.push('Connect / refresh populates the shared snapshot: opening and editing Descriptor tag notes and opening Citation notes makes no further catalog requests; background status updates preserve input focus.');
+  checks.push('Connect / refresh populates the shared snapshot: opening and editing Descriptor notes and opening Citation notes makes no further catalog requests; background status updates preserve input focus.');
 }

@@ -20,6 +20,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     plugin.settingsTab.update(); window.app.setting.open(); window.app.setting.openTabById(id);
   }, pluginID);
   const initial = (await saved()).noteRelationships;
+  expect(initial.every(relation => relation.forwardLink === (relation.destination !== 'collection') && !relation.createDestination && relation.backlink === (relation.destination !== 'collection'))).toBe(true);
   await expect.poll(async () => {
     for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) return true;
     return false;
@@ -38,7 +39,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   };
   const matrix = ui.locator('.zaf-note-relationship-matrix:visible');
   for (const [kind, name] of Object.entries(labels)) {
-    await navigate(kind === 'descriptor' ? 'Descriptor tag notes' : name);
+    await navigate(kind === 'descriptor' ? 'Descriptor notes' : name);
     const defaults = initial.filter(relation => relation.origin === kind);
     await expect(matrix.locator('tbody tr')).toHaveCount(defaults.length);
     await expect(matrix.locator('thead th')).toHaveText(['Related note', 'Generate', 'Forward link', 'Backlink']);
@@ -48,11 +49,15 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     expect((await matrix.boundingBox()).height).toBeLessThan(300);
     for (const relation of defaults) for (const key of Object.keys(choices)) await expect(matrix.getByLabel(label(relation, key), { exact: true })).toBeChecked({ checked: relation[key] });
     const section = ui.locator('.zaf-note-relationship-setting:visible');
-    await section.getByRole('button', { name: 'Select all', exact: true }).click();
+    await section.getByRole('button', { name: 'Clear', exact: true }).click();
+    await section.getByRole('button', { name: 'Link all', exact: true }).click();
+    await expect(matrix.locator('input:checked')).toHaveCount(defaults.length * 2);
+    await expect.poll(async () => (await saved()).noteRelationships.filter(relation => relation.origin === kind).every(relation => relation.forwardLink && !relation.createDestination && relation.backlink)).toBe(true);
+    await section.getByRole('button', { name: 'Generate all', exact: true }).click();
     await expect(matrix.locator('input:checked')).toHaveCount(defaults.length * 3);
     await expect.poll(async () => (await saved()).noteRelationships.filter(relation => relation.origin === kind).every(relation => relation.forwardLink && relation.createDestination && relation.backlink)).toBe(true);
     expect((await saved()).noteRelationships.filter(relation => relation.origin !== kind)).toEqual(initial.filter(relation => relation.origin !== kind));
-    await section.getByRole('button', { name: 'Select none', exact: true }).click();
+    await section.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect(matrix.locator('input:checked')).toHaveCount(0);
     await expect.poll(async () => (await saved()).noteRelationships.filter(relation => relation.origin === kind).every(relation => !relation.forwardLink && !relation.createDestination && !relation.backlink)).toBe(true);
     const first = defaults[0];
@@ -62,7 +67,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
     for (const relation of defaults) for (const key of Object.keys(choices)) await matrix.getByLabel(label(relation, key), { exact: true }).setChecked(relation[key]);
     await expect.poll(async () => (await saved()).noteRelationships.filter(relation => relation.origin === kind)).toEqual(defaults);
   }
-  checks.push('All five note-creation settings start with links enabled and missing-note creation disabled; All/None controls save independent defaults while preserving other rows and property names.');
+  checks.push('All five note-creation settings use the expected link defaults; Generate all, Link all, and Clear save independent choices while preserving other rows and property names.');
 
   await navigate('Citation notes');
   const citationAnnotation = initial.find(relation => relation.origin === 'citation' && relation.destination === 'annotation');
@@ -120,18 +125,23 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   for (const relation of defaultsBeforeEditor.filter(relation => relation.origin === 'citation')) for (const key of Object.keys(choices)) {
     await expect(operationMatrix.getByLabel(label(relation, key), { exact: true })).toBeChecked({ checked: relation[key] });
   }
-  const selectAll = modal.getByRole('button', { name: 'Select all', exact: true });
-  const selectNone = modal.getByRole('button', { name: 'Select none', exact: true });
-  await selectAll.press('Enter');
-  await expect(operationMatrix.locator('input:checked')).toHaveCount(12);
+  const generateAll = modal.getByRole('button', { name: 'Generate all', exact: true });
+  const linkAll = modal.getByRole('button', { name: 'Link all', exact: true });
+  const clear = modal.getByRole('button', { name: 'Clear', exact: true });
+  await clear.click();
+  await generateAll.press('Enter');
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(4);
   await expect(summary).toContainText('2 annotation notes');
   await expect(operationMatrix.locator('tbody th').first()).toHaveText('Annotation notes (2)');
-  await expect(selectAll).toBeFocused();
-  await selectNone.press('Space');
+  await expect(generateAll).toBeFocused();
+  await linkAll.click();
+  await expect(operationMatrix.locator('input:checked')).toHaveCount(12);
+  await clear.press('Space');
   await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
   await expect(summary).toHaveText('2 notes to generate: 2 citation notes.');
-  await expect(selectNone).toBeFocused();
-  await selectAll.click();
+  await expect(clear).toBeFocused();
+  await generateAll.click();
+  await linkAll.click();
   await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).uncheck();
   await expect(operationMatrix.locator('input:checked')).toHaveCount(11);
   expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
@@ -154,7 +164,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await page.setViewportSize({ width: 1400, height: 1000 });
   await openDialog();
   await expect(operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true })).toBeChecked();
-  await selectNone.click();
+  await clear.click();
   await operationMatrix.getByLabel(label(citationAnnotation, 'forwardLink'), { exact: true }).check();
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(modal).toHaveCount(0);
@@ -165,7 +175,7 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   expect(properties['reference-annotations']).toHaveLength(2);
   expect(paths).toHaveLength(2);
   expect((await saved()).noteRelationships).toEqual(defaultsBeforeEditor);
-  checks.push('Compact All/None controls work with mouse and keyboard, preserve individual choices and saved defaults, fit beside the heading in wide/narrow windows, discard Cancel changes, and apply temporary link-only choices without creating related notes.');
+  checks.push('Bulk controls work with mouse and keyboard, preserve individual choices and saved defaults, fit in wide/narrow windows, discard Cancel changes, and apply temporary link-only choices without creating related notes.');
 
   await page.evaluate(id => {
     const plugin = window.app.plugins.plugins[id], snapshot = plugin.session.snapshot;
@@ -175,9 +185,10 @@ export async function verifyNoteRelationshipControls({ page, context, pluginID, 
   await expect(operationMatrix.locator('thead th')).toHaveText(['From → To', 'Generate', 'Forward link', 'Backlink']);
   await expect(operationMatrix.locator('tbody th')).toHaveText([/Annotation notes → Descriptor notes \(\d+\)/, /Citation notes → Descriptor notes \(\d+\)/]);
   await expect(operationMatrix.getByRole('checkbox')).toHaveCount(6);
-  await selectNone.click();
+  await clear.click();
   await expect(operationMatrix.locator('input:checked')).toHaveCount(0);
-  await selectAll.click();
+  await generateAll.click();
+  await linkAll.click();
   await expect(operationMatrix.locator('input:checked')).toHaveCount(6);
   const annotationZoteroDescriptorTag = initial.find(relation => relation.origin === 'annotation' && relation.destination === 'descriptor');
   const citationZoteroDescriptorTag = initial.find(relation => relation.origin === 'citation' && relation.destination === 'descriptor');

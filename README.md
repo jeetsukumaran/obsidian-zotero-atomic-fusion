@@ -192,7 +192,9 @@ Database browsing can work while HTTP writes are unavailable. A reachable HTTP A
 4. Choose **Actions… → Annotation notes → Generate annotation notes**. Check the destinations and generate the notes.
 5. Open the resulting Annotation notes, then link or embed them in your own writing.
 
-To carry classifications into the vault, open the **Notes** settings group. It contains **Descriptor tag notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
+Workbench note menus can copy or append Reference citation keys, Zotero keys, Annotation keys, and Child note keys. The Attachment **Files and links** menu offers attachment keys; the Descriptor notes menu offers descriptor tag names. Right-click a collection in the sidebar for its collection key. Values are newline-separated, and references without citation keys are omitted from citation-key output.
+
+To carry classifications into the vault, open the **Notes** settings group. It contains **Descriptor notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
 
 ## Default note locations
 
@@ -207,7 +209,7 @@ All paths are relative to the vault. The **source key** is the Reference's citat
 | Aggregate Comment note | `References/Sources/<initial>/<source-key>/<source-key>--Comments.md` |
 | Imported Annotation and Comment assets | `References/Sources/<initial>/<source-key>/_assets/` |
 
-Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Forward links and backlinks are enabled initially, while creation of missing related notes is disabled.
+Comment filenames use the child note's creation timestamp in the device's local timezone. An empty title omits the `__<title>` suffix. Filename components are sanitized, including Zotero sort-index separators. Each primary note type has configurable base and filename templates. Forward links and backlinks are enabled initially except for links to Collection notes; creation of missing related notes is disabled.
 
 Annotation and Comment notes default to **Atomic** modality. Select **Aggregate** in either settings page to group the records actioned in an operation by their rendered destination. The default aggregate Annotation filename groups them by attachment; the default aggregate Comment filename groups them by Reference. Aggregate Comment destination, title, and property templates use Reference data; aggregate Annotation templates also have attachment data. Neither exposes individual `comment.*` or `annotation.*` fields. Use `aggregateNote.title` and `aggregateNote.vaultNotePath` for the aggregate note. When records sharing a destination produce different aggregate titles or properties, generation reports an error; include the distinguishing fields in the filename to separate them.
 
@@ -280,7 +282,7 @@ Automatic sanitization does not truncate individual values. Set **Maximum filena
 ## Descriptor and Collection notes
 
 Each Zotero descriptor tag and collection can have a corresponding Obsidian note.
-**Notes → Descriptor tag notes** and **Notes → Collection notes** begin with
+**Notes → Descriptor notes** and **Notes → Collection notes** begin with
 **Filters**, followed by **Destination → Content → Properties** and related
 note settings. Configure the base directory, filename, title, body, and
 properties independently. Liquid fields can use inline text or Markdown template files in the
@@ -374,15 +376,16 @@ direct creation, and related-note creation.
 
 Open a note type's settings and find **Links and related notes** to set its
 creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. The table lists the related note
-types with three checkboxes per row. Forward links and backlinks are enabled by default; creating missing notes is disabled by default:
+types with three checkboxes per row. Forward links and backlinks are enabled by default except for links to Collection notes; creating missing notes is disabled by default:
 
 - **Generate** creates a missing destination note or regenerates an existing destination's body and configured properties.
 - **Forward link** creates or updates the destination link on the origin.
 - **Backlink** creates or updates the origin link on an existing destination.
 
 Settings and creation dialogs show the same table, with every row visible.
-Use **All** or **None** to select or clear every checkbox in the displayed rows,
-then adjust individual choices as needed. Settings choices are saved for that
+Use **Generate all** to select every Generate checkbox, **Link all** to select
+every Forward link and Backlink checkbox, or **Clear** to clear all checkboxes.
+The first two actions preserve the other choices. Settings choices are saved for that
 note type; existing saved choices remain in effect.
 Other note dialogs' choices apply only to that operation and do not change the saved defaults.
 In generation dialogs, each row shows the number of distinct related note

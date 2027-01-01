@@ -4,7 +4,7 @@ import type { AttachmentContext, ItemContext, NoteLinkContext } from '../types';
 import { WORKBENCH_DEFINITIONS } from '../workbench/configuration';
 import type { WorkbenchSnapshot } from '../workbench/session';
 import type { ExportTable } from '../workbench/tabular';
-import { associatedWorkbenchActions, noteActionMenus, zoteroEditActions, workbenchMenuActions } from './workbench-actions';
+import { associatedWorkbenchActions, clipboardValueActions, noteActionMenus, zoteroEditActions, workbenchMenuActions } from './workbench-actions';
 
 export function isItemContext(context: NoteLinkContext): context is ItemContext { return 'itemURI' in context.zt; }
 
@@ -25,6 +25,8 @@ export function itemActionsMenu(menu: Menu, owner: AtomicFusionPlugin, targets: 
       add('Open attachment URLs', () => owner.itemOperations.openItems(attachments, snapshot!, 'url'), false, files);
       files.addSeparator();
       add('Copy original files…', () => owner.itemOperations.copyFiles(attachments, snapshot!), false, files);
+      files.addSeparator();
+      clipboardValueActions(files, owner, [['attachment keys', attachments.map(context => context.zt.itemKey)]], available);
     });
   }
   menu.addItem(item => {

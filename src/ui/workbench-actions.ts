@@ -8,6 +8,7 @@ import type { WorkbenchSnapshot } from '../workbench/session';
 import type { ExportTable } from '../workbench/tabular';
 import { ANNOTATION_ACTION_LABELS, type ActionPresentation } from './annotation-action-dialog';
 import { GENERATE_CITATION_NOTES_LABEL } from './reference-operations';
+import { writeClipboardValues } from './clipboard-values';
 
 export function workbenchMenuActions(owner: AtomicFusionPlugin, enabled: boolean, available: () => boolean) {
   return (menu: Menu, title: string, action: () => void | Promise<void>, disabled = false): void => {
@@ -23,17 +24,26 @@ export function workbenchSubmenu(menu: Menu, title: string, enabled: boolean, bu
 
 const EMPTY_TABLE: ExportTable = { availableFields: [], displayedFields: [], rows: [] };
 
-/** Every workbench uses these labels, note operations, and association rules. */
-export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: NoteLinkContext[], kind: WorkbenchKind,
-  snapshot: WorkbenchSnapshot | undefined, label: string, available: () => boolean, table = EMPTY_TABLE): ReturnType<typeof associatedItems> {
-  const associated = associatedItems(targets, kind, snapshot);
-  const enabled = !!snapshot && targets.length > 0 && available();
+export function clipboardValueActions(menu: Menu, owner: AtomicFusionPlugin, groups: Array<[string, string[]]>, available: () => boolean): void {
+  const add = workbenchMenuActions(owner, true, available);
+  for (const [verb, append] of [['Copy', false], ['Append', true]] as const) {
+    for (const [noun, values] of groups) add(menu, `${verb} ${noun} to clipboard`, () => writeClipboardValues(values, append), !values.some(Boolean));
+  }
+}
+
+export function associatedNoteMenus(menu: Menu, owner: AtomicFusionPlugin, associated: ReturnType<typeof associatedItems>, kind: WorkbenchKind | 'zoteroDescriptorTags',
+  snapshot: WorkbenchSnapshot | undefined, label: string, available: () => boolean, table = EMPTY_TABLE): void {
+  const enabled = !!snapshot && available();
   const add = workbenchMenuActions(owner, enabled, available);
   const title = (type: WorkbenchKind, name: string) => kind === type ? name : `Associated ${name.toLowerCase()}`;
+
   const citation = () => workbenchSubmenu(menu, title('references', 'Citation notes'), enabled && associated.references.length > 0, child => {
     add(child, 'Open citation notes', () => owner.referenceOperations.openCitationNotes(associated.references), !associated.references.length);
     child.addSeparator();
     add(child, GENERATE_CITATION_NOTES_LABEL, () => owner.referenceOperations.generate(associated.references, label), !associated.references.length);
+    child.addSeparator();
+    clipboardValueActions(child, owner, [['reference citation keys', associated.references.map(context => context.reference.citationKey ?? '')],
+      ['reference zotero keys', associated.references.map(context => context.zt.referenceKey)]], available);
   });
   const annotations = () => workbenchSubmenu(menu, title('annotations', 'Annotation notes'), enabled && associated.annotations.length > 0, child => {
     const contexts = associated.annotations;
@@ -43,6 +53,8 @@ export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: 
     add(child, ANNOTATION_ACTION_LABELS['annotation-notes'], () => owner.annotationAction('annotation-notes', contexts, snapshot!, presentation), !contexts.length);
     add(child, 'Copy annotations to clipboard', () => owner.copyAnnotationNotes(contexts, snapshot!, false), !contexts.length);
     add(child, 'Copy annotation notes to clipboard', () => owner.copyAnnotationNotes(contexts, snapshot!, true), !contexts.length);
+    child.addSeparator();
+    clipboardValueActions(child, owner, [['annotation keys', contexts.map(context => context.zt.itemKey)]], available);
   });
   const comments = () => workbenchSubmenu(menu, title('comments', 'Comment notes'), enabled && associated.comments.length > 0, child => {
     const contexts = associated.comments;
@@ -51,10 +63,20 @@ export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: 
     add(child, 'Generate comment notes', () => owner.itemOperations.generateComments(contexts, snapshot!), !contexts.length);
     add(child, 'Copy comments to clipboard', () => owner.itemOperations.copyComments(contexts, snapshot!, false), !contexts.length);
     add(child, 'Copy comment notes to clipboard', () => owner.itemOperations.copyComments(contexts, snapshot!, true), !contexts.length);
+    child.addSeparator();
+    clipboardValueActions(child, owner, [['child keys', contexts.map(context => context.zt.itemKey)]], available);
   });
   if (kind === 'annotations') { annotations(); citation(); }
   else if (kind === 'comments') { comments(); citation(); annotations(); }
   else { citation(); if (kind === 'attachments') { annotations(); comments(); } else { comments(); annotations(); } }
+}
+
+/** Every workbench uses these labels, note operations, and association rules. */
+export function noteActionMenus(menu: Menu, owner: AtomicFusionPlugin, targets: NoteLinkContext[], kind: WorkbenchKind,
+  snapshot: WorkbenchSnapshot | undefined, label: string, available: () => boolean, table = EMPTY_TABLE): ReturnType<typeof associatedItems> {
+  const associated = associatedItems(targets, kind, snapshot);
+  const add = workbenchMenuActions(owner, !!snapshot && targets.length > 0, available);
+  associatedNoteMenus(menu, owner, associated, kind, snapshot, label, available, table);
   const metadataOrigins = kind === 'attachments' ? [...associated.references, ...associated.comments, ...associated.annotations] : targets;
   menu.addSeparator();
   if (kind === 'attachments') add(menu, 'Create notes for attachment descriptor tags', () => owner.metadataNoteActions.attachmentZoteroDescriptorTags(associated.attachments, snapshot!));

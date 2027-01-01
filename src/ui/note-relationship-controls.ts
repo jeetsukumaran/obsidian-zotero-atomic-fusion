@@ -7,6 +7,7 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
 };
 
 type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';
+export type RelationshipSelection = 'generate' | 'link' | 'clear';
 
 const CHOICES: { key: RelationshipChoice; label: string; title: string; description: string }[] = [
   { key: 'createDestination', label: 'Generate', title: 'Generate', description: 'Create the related note if missing, or regenerate its body and configured properties if it exists.' },
@@ -14,16 +15,18 @@ const CHOICES: { key: RelationshipChoice; label: string; title: string; descript
   { key: 'backlink', label: 'Backlink', title: 'Create/update backlink', description: 'Create or update the link from the related note back to this note.' },
 ];
 
-export function setRelationshipChoices(relation: NoteRelationship, value: boolean): void {
-  for (const { key } of CHOICES) relation[key] = value;
+export function setRelationshipChoices(relation: NoteRelationship, selection: RelationshipSelection): void {
+  if (selection === 'clear') for (const { key } of CHOICES) relation[key] = false;
+  else if (selection === 'generate') relation.createDestination = true;
+  else { relation.forwardLink = true; relation.backlink = true; }
 }
 
 /** Shared selection controls leave ownership of settings or draft updates to the caller. */
-export function noteRelationshipSelection(container: HTMLElement, select: (value: boolean) => void): void {
+export function noteRelationshipSelection(container: HTMLElement, select: (selection: RelationshipSelection) => void): void {
   const actions = container.createDiv({ cls: 'zaf-note-relationship-actions', attr: { role: 'group', 'aria-label': 'Select relationship choices' } });
-  for (const [label, value] of [['All', true], ['None', false]] as const) {
-    const button = actions.createEl('button', { text: label, attr: { type: 'button', 'aria-label': `Select ${label.toLowerCase()}` } });
-    button.addEventListener('click', () => select(value));
+  for (const [label, selection] of [['Generate all', 'generate'], ['Link all', 'link'], ['Clear', 'clear']] as const) {
+    const button = actions.createEl('button', { text: label, attr: { type: 'button' } });
+    button.addEventListener('click', () => select(selection));
   }
 }
 

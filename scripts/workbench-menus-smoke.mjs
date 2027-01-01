@@ -45,10 +45,10 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     for (const group of groups) {
       await menu(group).hover();
       const expected = group.toLowerCase().includes('citation')
-        ? ['Open citation notes', 'Generate citation notes']
+        ? ['Open citation notes', 'Generate citation notes', 'Copy reference citation keys to clipboard', 'Copy reference zotero keys to clipboard', 'Append reference citation keys to clipboard', 'Append reference zotero keys to clipboard']
         : group.toLowerCase().includes('annotation')
-          ? ['Open annotation notes', 'Generate annotation notes', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']
-          : ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard'];
+          ? ['Open annotation notes', 'Generate annotation notes', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard', 'Copy annotation keys to clipboard', 'Append annotation keys to clipboard']
+          : ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard', 'Copy child keys to clipboard', 'Append child keys to clipboard'];
       await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);
       await page.screenshot({ path: join(artifacts, `${kind}-${group.toLowerCase().replaceAll(' ', '-')}.png`) });
     }
@@ -66,6 +66,22 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
     await page.screenshot({ path: join(artifacts, `${kind}-field-editor.png`) });
     await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(mutations).toHaveLength(0);
+    const [keyGroup, noun, expectedKey] = kind === 'references' ? ['Citation notes', 'reference citation keys', 'lovelace2024']
+      : kind === 'comments' ? ['Comment notes', 'child keys', 'COMMENT1']
+        : kind === 'annotations' ? ['Annotation notes', 'annotation keys', 'ANNOT001'] : ['Files and links', 'attachment keys', 'ATTACH01'];
+    await rowAction(key, keyGroup, `Copy ${noun} to clipboard`);
+    await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe(expectedKey);
+    await rowAction(key, keyGroup, `Append ${noun} to clipboard`);
+    await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe(`${expectedKey}\n${expectedKey}`);
+    if (kind === 'references') {
+      await rowAction(key, keyGroup, 'Copy reference zotero keys to clipboard');
+      await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe('PARENT01');
+      await rowAction(key, keyGroup, 'Append reference citation keys to clipboard');
+      await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe('PARENT01\nlovelace2024');
+      await page.evaluate(() => require('@electron/remote').clipboard.writeText('existing\n'));
+      await rowAction(key, keyGroup, 'Append reference zotero keys to clipboard');
+      await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe('existing\nPARENT01');
+    }
     await rowAction(key, groups.find(group => group.toLowerCase().includes('annotation')) ?? 'Annotation notes', 'Generate annotation notes');
     await expect(modal()).toContainText(kind === 'annotations' ? '1 annotation' : '2 annotations');
     await modal().getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -81,20 +97,49 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   }
   checks.push('All four row menus group note operations and start Zotero with the same field/descriptor tag editors; associated note actions capture the expected records.');
 
+  workbench = await open('references');
+  await rowMenu('NOANNOT1'); await menu('Citation notes').hover();
+  await expect(menu('Copy reference citation keys to clipboard')).toHaveClass(/is-disabled/);
+  await expect(menu('Copy reference zotero keys to clipboard')).not.toHaveClass(/is-disabled/);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  const collectionSection = workbench.locator('.zaf-sidebar-section').filter({ has: page.locator(':scope > summary').getByText('Collections', { exact: true }) });
+  if (await collectionSection.getAttribute('open') === null) await collectionSection.locator(':scope > summary').click();
+  const collection = workbench.locator('.zaf-collection-option[data-key$=":COLLECT2"]');
+  await collection.click({ button: 'right' });
+  await menu('Copy collection keys to clipboard').click();
+  await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe('COLLECT2');
+  await collection.click({ button: 'right' });
+  await menu('Append collection keys to clipboard').click();
+  await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe('COLLECT2\nCOLLECT2');
+  await collection.click({ button: 'right' });
+  await menu('Collection notes').hover();
+  await expect(menu('Create Collection note')).toBeVisible();
+  await page.screenshot({ path: join(artifacts, 'collection-action-menu.png') });
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  checks.push('Key actions replace or append newline-separated clipboard values for each workbench and the collection sidebar; missing citation keys disable citation-key actions.');
+
   workbench = await open('zoteroDescriptorTags');
   await workbench.getByLabel('Action target', { exact: true }).selectOption('all-filtered');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
   await expect(menu('Open workbench for')).toBeVisible();
   await page.screenshot({ path: join(artifacts, 'tags-action-menu.png') });
   for (const [group, expected] of [
-    ['Associated citation notes', ['Open citation notes', 'Generate citation notes']],
-    ['Associated comment notes', ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard']],
-    ['Associated annotation notes', ['Open annotation notes', 'Generate annotation notes', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard']],
+    ['Associated citation notes', ['Open citation notes', 'Generate citation notes', 'Copy reference citation keys to clipboard', 'Copy reference zotero keys to clipboard', 'Append reference citation keys to clipboard', 'Append reference zotero keys to clipboard']],
+    ['Associated comment notes', ['Open comment notes', 'Generate comment notes', 'Copy comments to clipboard', 'Copy comment notes to clipboard', 'Copy child keys to clipboard', 'Append child keys to clipboard']],
+    ['Associated annotation notes', ['Open annotation notes', 'Generate annotation notes', 'Copy annotations to clipboard', 'Copy annotation notes to clipboard', 'Copy annotation keys to clipboard', 'Append annotation keys to clipboard']],
   ]) {
     await menu(group).hover();
     await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(expected);
     await page.screenshot({ path: join(artifacts, `tags-${group.toLowerCase().replaceAll(' ', '-')}.png`) });
   }
+  await menu('Descriptor notes').hover();
+  await menu('Copy descriptor tag names to clipboard').click();
+  const copiedNames = await page.evaluate(() => require('@electron/remote').clipboard.readText());
+  expect(copiedNames.split('\n')).toContain('shared');
+  await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
+  await menu('Descriptor notes').hover();
+  await menu('Append descriptor tag names to clipboard').click();
+  await expect.poll(() => page.evaluate(() => require('@electron/remote').clipboard.readText())).toBe(`${copiedNames}\n${copiedNames}`);
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   checks.push('Descriptor tags exposes the same supported note actions for its assigned records and owning References.');
   workbench = await open('annotations');
@@ -191,8 +236,9 @@ export async function verifyWorkbenchMenus({ page, pluginID, artifacts, checks, 
   workbench = await open('references');
   await workbench.getByLabel('Action target', { exact: true }).selectOption('all-filtered');
   await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
-  await menu('Citation notes').hover(); await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(['Open citation notes', 'Generate citation notes']);
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await menu('Citation notes').hover(); await expect.poll(() => page.locator('.menu:visible').last().locator('.menu-item-title').allTextContents()).toEqual(['Open citation notes', 'Generate citation notes', 'Copy reference citation keys to clipboard', 'Copy reference zotero keys to clipboard', 'Append reference citation keys to clipboard', 'Append reference zotero keys to clipboard']);
+  await menu('Copy reference zotero keys to clipboard').click();
+  await expect.poll(async () => (await page.evaluate(() => require('@electron/remote').clipboard.readText())).split('\n').sort()).toEqual(['NOANNOT1', 'PARENT01']);
   await workbench.locator('.tabulator-row[data-zotero-item$="PARENT01"]').getByRole('button', { name: 'Expand children', exact: true }).click();
   const child = workbench.locator('.zaf-reference-comments .tabulator-row').first();
   await child.locator('.tabulator-cell[tabulator-field="c0"]').click({ button: 'right' });
