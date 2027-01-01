@@ -50,6 +50,16 @@ if (process.env.OBSIDIAN_AGGREGATE_ONLY === '1') {
     { key: 'COMMENT2', version: 1, library: records[0].library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Second child note</p>', tags: [{ tag: 'second-note-tag' }] } },
   );
 }
+if (process.env.OBSIDIAN_SELECTION_ONLY === '1') {
+  const library = records[0].library;
+  records.push(
+    { key: 'COMMENT1', version: 1, library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>First child note</p>', tags: [{ tag: 'first-note-tag' }] } },
+    { key: 'COMMENT2', version: 1, library, data: { itemType: 'note', parentItem: 'PARENT01', note: '<p>Second child note</p>', tags: [{ tag: 'second-note-tag' }] } },
+    { key: 'ATTACH02', version: 1, library, data: { itemType: 'attachment', parentItem: 'PARENT01', title: 'Second attachment', linkMode: 'linked_url', url: 'https://example.org' } },
+  );
+  for (let index = 0; index < 70; index++) records.push({ key: `SEL${String(index).padStart(5, '0')}`, version: 1, library,
+    data: { itemType: 'book', title: `Selection fixture ${index}`, tags: [], collections: [] } });
+}
 if (process.env.OBSIDIAN_ZOTERO_DESCRIPTOR_TAGS_ONLY === '1') {
   for (const record of records.slice(0, 4)) record.data.tags = [{ tag: 'Topic/A' }, { tag: 'topic/a', type: 1 }];
   const library = records[0].library;
@@ -327,6 +337,12 @@ try {
     await verifyReleaseLifecycle({ page, pluginID, data, artifacts, checks });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'release-lifecycle-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_SELECTION_ONLY === '1') {
+    const { verifyWorkbenchSelection } = await import('./workbench-selection-smoke.mjs');
+    await verifyWorkbenchSelection({ page, pluginID, artifacts, checks });
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    await writeFile(join(artifacts, 'workbench-selection-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_TOOLBARS_ONLY === '1') {
     const { verifyWorkbenchToolbars } = await import('./workbench-toolbars-smoke.mjs');

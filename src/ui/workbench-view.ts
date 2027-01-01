@@ -8,6 +8,7 @@ import { migrateCitationName } from '../defaults';
 import { ButtonComponent, DropdownComponent, ItemView, Menu, Modal, Setting, TextComponent, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type { ColumnDefinition } from 'tabulator-tables';
 import { Tabulator } from './tabulator';
+import { workbenchSelectAll } from './workbench-selection';
 import type AtomicFusionPlugin from '../main';
 import { createAssetLoader } from '../assets';
 import { sidebarState } from '../workbench/scope';
@@ -245,6 +246,7 @@ export class WorkbenchView extends ItemView {
       width => { this.collectionWidth = width; this.app.workspace.requestSaveLayout(); },
       () => this.app.workspace.requestSaveLayout(), () => this.onResize());
     this.collectionPane = layout.filters; this.grid = layout.grid; this.preview = layout.preview; this.sidebarResizer = layout.resizer;
+    workbenchSelectAll(this.grid, () => this.valid ? this.table : undefined);
     this.grid.classList.toggle('zaf-compact-rows', this.compact);
     this.grid.addEventListener('keydown', event => { if (event.key === 'Enter' && !(event.target as HTMLElement).closest('.zaf-reference-toggle, .zaf-reference-details')) { const row = (event.target as HTMLElement).closest('.tabulator-row'); if (row) { const component = this.table?.getRow(row as HTMLElement); if (component) void this.showPreview((component.getData() as TableRow).id); } } });
     this.grid.addEventListener('click', event => {

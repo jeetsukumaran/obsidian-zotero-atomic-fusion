@@ -67,6 +67,8 @@ All three plugins connect Zotero material to writing in Obsidian, with different
 
 Five workbenches offer filters, search, previews, configurable columns, and actions for the current selection. Open several in tabs or separate windows to keep different reading questions in view.
 
+Focus a table row and press Ctrl+A (Cmd+A on macOS) to select all rows matching the current filters, including rows outside the visible area. In an expanded record, the shortcut selects rows in the focused embedded table. Select **Mouse-selected** under **Apply to** to act on the selection; flags remain independent.
+
 ### References
 
 Start with the paper, book, or other top-level Zotero item. A Reference can also be a standalone attachment or note.

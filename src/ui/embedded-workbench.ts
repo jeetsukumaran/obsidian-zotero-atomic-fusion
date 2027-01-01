@@ -4,6 +4,7 @@ import { contextID } from '../workbench/items';
 import { isItemContext, itemActionsMenu } from './item-workbench';
 import { ButtonComponent, DropdownComponent, Menu } from 'obsidian';
 import { Tabulator } from './tabulator';
+import { workbenchSelectAll } from './workbench-selection';
 import type AtomicFusionPlugin from '../main';
 import { createAssetLoader } from '../assets';
 import { RichContentRenderer } from '../rich-content';
@@ -45,6 +46,7 @@ export class EmbeddedWorkbench {
     const projected = new Map(rows.map(row => [row.id, row]));
     const available = (): boolean => !this.disposed && owner.session.snapshot === snapshot && !owner.session.busy && !owner.session.refreshing && !owner.session.needsRefresh;
     const grid = createDiv(); grid.className = 'zaf-embedded-grid';
+    workbenchSelectAll(grid, () => this.ready && !this.disposed ? this.table : undefined);
     grid.classList.toggle('zaf-compact-rows', state.compact);
     const toolbar = container.createDiv({ cls: 'zaf-embedded-toolbar' });
     container.append(grid);

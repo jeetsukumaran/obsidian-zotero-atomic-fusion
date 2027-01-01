@@ -3,6 +3,7 @@ import { workbenchActionControls, workbenchSearchControls, workbenchToolbars } f
 import { ButtonComponent, DropdownComponent, ItemView, Menu, Modal, Setting, setIcon, type WorkspaceLeaf, type ViewStateResult } from 'obsidian';
 import type { ColumnDefinition, RowComponent } from 'tabulator-tables';
 import { Tabulator } from './tabulator';
+import { workbenchSelectAll } from './workbench-selection';
 import type AtomicFusionPlugin from '../main';
 import { errorMessage, isObject, libraryKey, type NoteLinkContext, type ZoteroDescriptorTagViewExpression } from '../types';
 import { Templates } from '../templates';
@@ -199,6 +200,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       () => this.owner.settings.maximumDefaultSidebarWidth, width => { this.width = width; this.save(); },
       () => this.save(), () => { if (this.ready && this.grid?.clientWidth && this.grid.clientHeight) this.table?.redraw(); });
     this.pane = layout.filters; this.grid = layout.grid; this.preview = layout.preview; this.resizer = layout.resizer;
+    workbenchSelectAll(this.grid, () => this.ready && this.valid ? this.table : undefined);
     this.resetPreview();
     this.resize = new ResizeObserver(() => { this.grid.style.setProperty('--zaf-reference-detail-width', `${Math.max(0, this.grid.clientWidth - 2)}px`); if (this.ready) this.table?.redraw(); }); this.resize.observe(this.grid);
     this.status = this.contentEl.createDiv({ cls: 'zaf-workbench-status', attr: { role: 'status', 'aria-live': 'polite' } });
