@@ -211,9 +211,13 @@ Comment filenames use the child note's creation timestamp in the device's local 
 
 Annotation and Comment notes default to **Atomic** modality. Select **Aggregate** in either settings page to group the records actioned in an operation by their rendered destination. The default aggregate Annotation filename groups them by attachment; the default aggregate Comment filename groups them by Reference. Aggregate Comment destination, title, and property templates use Reference data; aggregate Annotation templates also have attachment data. Neither exposes individual `comment.*` or `annotation.*` fields. Use `aggregateNote.title` and `aggregateNote.vaultNotePath` for the aggregate note. When records sharing a destination produce different aggregate titles or properties, generation reports an error; include the distinguishing fields in the filename to separate them.
 
+![Annotation note settings with Aggregate modality selected](docs/assets/settings-annotation-aggregate.png)
+
 The aggregate Annotation filename and title include the attachment key and its Zotero title when present. Annotation notes include `reference-attachment-key` and `reference-attachment-title`. The default `descriptor-tags` property combines the Reference's descriptor tags with those of the selected annotations or child notes; aggregate notes deduplicate the combined list across their selected records. The `descriptors` relationship property links to Descriptor notes for those tags.
 
 Each aggregate note has a level-one title and renders the existing body template for each selected record beneath it. Regenerating an aggregate replaces its body with the records selected for that operation, so unselected records are omitted. Atomic and aggregate filename, title, and property settings remain separate when switching modality. Entry heading, body, image, and relationship settings remain shared.
+
+![An aggregate Annotation note with two selected annotations](docs/assets/generated-aggregate-note.png)
 
 Use `citationNote.title` and `citationNote.vaultNotePath` in templates. Annotation and Comment notes link to the Citation note through the default `reference-citation-note` property. The Annotation property `reference-citation-text` contains the formatted bibliographic citation.
 

@@ -75,37 +75,8 @@ const server = createServer((request, response) => {
 });
 await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
 Object.assign(settings, { connectionMethod: 'http', endpoint: `http://127.0.0.1:${server.address().port}`, libraryID: String(capture.libraryID),
-  zoteroDataDirectory: capture.dataDirectory, maximumDefaultSidebarWidth: 260 });
-settings.referenceWorkbenchColumns = settings.referenceWorkbenchColumns.filter(c => ['Authors', 'Year', 'Title', 'Descriptor tags'].includes(c.name));
-settings.referenceWorkbenchColumns[0].widthPreference = 'short';
-settings.referenceWorkbenchColumns[2].widthPreference = 'long';
-settings.referenceWorkbenchColumns[2].wrap = true;
-settings.referenceWorkbenchColumns[3].wrap = true;
-settings.annotationWorkbenchColumns = settings.annotationWorkbenchColumns.filter(c => ['Reference', 'Annotation', 'Annotation descriptor tags'].includes(c.name));
-settings.annotationWorkbenchColumns[0].wrap = true;
-settings.annotationWorkbenchColumns[1].widthPreference = 'long';
-settings.annotationWorkbenchColumns[1].wrap = true;
-settings.annotationWorkbenchColumns[1].imageSize = 180;
-settings.annotationWorkbenchColumns[2].wrap = true;
-settings.commentWorkbenchColumns = settings.commentWorkbenchColumns.slice(0, 2);
-settings.commentTitleTemplate = "{{ comment.note | split: '</h1>' | first | strip_html }}";
-settings.commentWorkbenchColumns.forEach(column => { column.wrap = true; });
-settings.attachmentWorkbenchColumns = settings.attachmentWorkbenchColumns.slice(0, 3);
-settings.attachmentWorkbenchColumns.forEach(column => { column.wrap = true; });
-settings.zoteroDescriptorTagWorkbenchColumns[0].widthPreference = 'long';
-settings.zoteroDescriptorTagWorkbenchColumns[0].wrap = true;
-settings.headingTemplate = "{% if annotation.zoteroDescriptorTags.list.size > 0 %}{{ annotation.zoteroDescriptorTags.list | first | split: ' > ' | last | split: ' :' | first | capitalize }}{% else %}{{ annotation.annotationComment | default: annotation.annotationText | strip_html | single_line | truncate: 80 }}{% endif %}";
-settings.properties = settings.properties.filter(property => ['reference-citation-note', 'annotation-key', 'annotation-page-label'].includes(property.name));
-Object.assign(settings.descriptorNotes, {
-  baseDirectory: 'Concepts',
-  filenameTemplate: "{{ zoteroDescriptorTag.name | split: ' > ' | last | split: ' :' | first | strip | sanitizeFilepath }}",
-  titleTemplate: "{{ zoteroDescriptorTag.name | split: ' > ' | last | split: ' :' | first | strip }}",
-  filters: { inclusions: { enabled: true, rules: [{ field: 'zoteroDescriptorTag', predicate: 'starts-with', value: '~Concept >' }] }, exclusions: { enabled: true, rules: [] } },
-  properties: [{ name: 'title', type: 'text', template: '{{ descriptorNote.title }}', ifExists: 'overwrite' },
-    { name: 'aliases', type: 'list', template: '{{ descriptorNote.title }}', ifExists: 'append' }],
-});
-settings.noteRelationships.find(row => row.origin === 'annotation' && row.destination === 'descriptor').forwardProperty = 'concepts';
-for (const asset of ['main.js', 'manifest.json', 'styles.css']) await cp(join('dist', pluginID, asset), join(pluginDirectory, asset));
+  zoteroDataDirectory: capture.dataDirectory });
+for (const asset of ['main.js', 'manifest.json', 'styles.css']) await cp(asset, join(pluginDirectory, asset));
 await writeFile(join(pluginDirectory, 'data.json'), JSON.stringify(settings));
 await writeFile(join(vault, '.obsidian/community-plugins.json'), JSON.stringify([pluginID]));
 await writeFile(join(vault, '.obsidian/app.json'), JSON.stringify({ showInlineTitle: true, propertiesInDocument: 'visible' }));
@@ -191,6 +162,35 @@ try {
   });
   await shot('zotero-descriptor-tags');
   tour.push([await frame('tour-zotero-descriptor-tags'), 3]);
+  await page.evaluate(id => { window.app.plugins.plugins[id].settingsTab.update(); window.app.setting.open(); window.app.setting.openTabById(id); }, pluginID);
+  await expect.poll(async () => {
+    for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) return true;
+    return false;
+  }).toBe(true);
+  let settingsPage = page;
+  for (const candidate of context.pages()) if (await candidate.locator('.zaf-settings').isVisible()) settingsPage = candidate;
+  await settingsPage.setViewportSize({ width: 1300, height: 1000 });
+  const settingsRow = name => settingsPage.locator('.setting-item:visible').filter({ has: settingsPage.locator('.setting-item-name').getByText(name, { exact: true }) });
+  const settingsHome = async () => {
+    await settingsPage.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    await page.evaluate(id => { window.app.setting.openTabById(id); }, pluginID);
+    await expect(settingsRow('Connection')).toBeVisible();
+  };
+  for (const [name, kind] of [['Annotation notes', 'annotation'], ['Comment notes', 'comment']]) {
+    await settingsHome(); await settingsRow(name).click();
+    const modality = settingsRow('Note modality');
+    await expect(modality.locator('input[value="atomic"]')).toBeChecked();
+    await modality.scrollIntoViewIfNeeded();
+    if (kind === 'annotation') await settingsPage.screenshot({ path: join(staged, 'settings-annotation-atomic.png') });
+    await modality.locator('input[value="aggregate"]').check();
+    await expect.poll(async () => page.evaluate(({ id, kind }) => window.app.plugins.plugins[id].settings[`${kind}NoteModality`], { id: pluginID, kind })).toBe('aggregate');
+    await settingsRow('Note modality').scrollIntoViewIfNeeded();
+    await settingsPage.screenshot({ path: join(staged, `settings-${kind}-aggregate.png`) });
+    await settingsRow('Note modality').locator('input[value="atomic"]').check();
+    await expect.poll(async () => page.evaluate(({ id, kind }) => window.app.plugins.plugins[id].settings[`${kind}NoteModality`], { id: pluginID, kind })).toBe('atomic');
+  }
+  if (settingsPage === page) { await page.evaluate(() => window.app.setting.close()); await page.setViewportSize({ width: 1600, height: 940 }); }
+  else await settingsPage.close();
   workbench = await open('annotations');
   const flow = [[await frame('flow-all'), 2]];
   const query = workbench.getByLabel('Search Zotero', { exact: true });
@@ -208,10 +208,16 @@ try {
   await generateAction.click();
   const modal = page.locator('.modal:visible').last();
   await expect(modal).toContainText(`${capture.flowKeys.length} annotations`);
-  const corresponding = modal.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Generate', exact: true });
-  await corresponding.check();
+  await expect(modal.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Generate', exact: true })).not.toBeChecked();
+  await expect(modal.locator('.zaf-note-generation-summary')).toContainText(`${capture.flowKeys.length} notes to generate`);
   await shot('generate-notes');
   flow.push([await frame('flow-generate'), 3]);
+  await modal.getByRole('checkbox', { name: 'Annotation notes → Citation notes: Generate', exact: true }).check();
+  await modal.getByRole('checkbox', { name: 'Annotation notes → Descriptor notes: Generate', exact: true }).check();
+  await modal.getByRole('checkbox', { name: 'Annotation notes → Collection notes: Generate', exact: true }).check();
+  await expect(modal.locator('.zaf-note-generation-summary')).toContainText('citation notes');
+  await shot('generate-notes-linked');
+  flow.push([await frame('flow-generate-linked'), 3]);
   await modal.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.locator('.modal:visible')).toHaveCount(0);
   const generated = await page.evaluate(async ({ key, excerpt, count }) => {
@@ -222,18 +228,48 @@ try {
     for (const file of annotations) if ((await window.app.vault.read(file)).includes(key)) { note = file; break; }
     if (!note) throw new Error('Generated annotation note not found.');
     const body = await window.app.vault.read(note);
-    if (!body.includes(excerpt) || !body.includes('zotero://') || !body.includes('[[Concepts/')) throw new Error('Generated note is missing its passage or links.');
-    const topics = files.filter(f => f.path.startsWith('Concepts/'));
-    if (!topics.length) throw new Error('Mapped concept notes were not created.');
-    for (const topic of topics) if (!(await window.app.vault.read(topic)).includes('reference-annotations:')) throw new Error('A concept note is missing its backlinks.');
+    if (!body.includes(excerpt) || !body.includes('zotero://') || !body.includes('[[References/Descriptors/')) throw new Error('Generated note is missing its passage or descriptor links.');
+    const descriptors = files.filter(f => f.path.startsWith('References/Descriptors/'));
+    if (!descriptors.length) throw new Error('Descriptor notes were not generated.');
+    for (const descriptor of descriptors) if (!(await window.app.vault.read(descriptor)).includes('reference-annotations:')) throw new Error('A Descriptor note is missing its backlinks.');
     window.app.vault.setConfig('showInlineTitle', true);
     window.app.workspace.updateOptions();
     await window.app.workspace.getMostRecentLeaf().openFile(note, { state: { mode: 'preview' } });
     return files.map(f => f.path);
   }, { key: capture.generatedKey, excerpt: capture.expectedExcerpt, count: capture.flowKeys.length });
-  await page.waitForTimeout(1000);
+  await expect(page.locator('.notice')).toHaveCount(0, { timeout: 15000 });
+  await page.locator('.markdown-preview-view:visible').last().evaluate(element => { element.scrollTop = 480; });
   await shot('generated-note');
   flow.push([await frame('flow-result'), 4]);
+  const firstAttachment = records.find(record => record.key === capture.flowKeys[0]).data.parentItem;
+  const aggregateKeys = capture.flowKeys.filter(key => records.find(record => record.key === key)?.data.parentItem === firstAttachment);
+  if (aggregateKeys.length < 2) throw new Error('The capture needs at least two selected annotations from the same attachment.');
+  await page.evaluate(id => { window.app.plugins.plugins[id].settings.annotationNoteModality = 'aggregate'; }, pluginID);
+  workbench = await open('annotations');
+  const aggregateSearch = workbench.getByLabel('Search Zotero', { exact: true });
+  await aggregateSearch.fill(''); await aggregateSearch.press('Enter');
+  await page.waitForFunction(() => window.__readmeView.appliedText === '' && window.__readmeView.valid);
+  for (const [index, key] of aggregateKeys.entries()) await selectRecord(key, index ? ['Control'] : []);
+  await page.waitForFunction(count => window.__readmeView.mouseSelected.size === count, aggregateKeys.length);
+  await workbench.getByLabel('Action target', { exact: true }).selectOption('mouse-selected');
+  await workbench.getByRole('button', { name: 'Actions…', exact: true }).click();
+  await revealWorkbenchAction(page, 'Generate annotation notes');
+  await page.locator('.menu-item:visible').filter({ has: page.getByText('Generate annotation notes', { exact: true }) }).click();
+  const aggregateDialog = page.locator('.modal:visible').last();
+  await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('1 note to generate: 1 annotation note.');
+  await shot('generate-aggregate-notes');
+  await aggregateDialog.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(aggregateDialog).toBeHidden();
+  await page.evaluate(async excerpts => {
+    const file = window.app.vault.getMarkdownFiles().find(item => item.path.startsWith('References/Sources/') && item.name.includes('--Annotations--'));
+    if (!file) throw new Error('The aggregate Annotation note was not created.');
+    const body = await window.app.vault.read(file);
+    if (!excerpts.every(text => body.includes(text))) throw new Error('The aggregate note is missing selected annotations.');
+    await window.app.workspace.getMostRecentLeaf().openFile(file, { state: { mode: 'preview' } });
+  }, aggregateKeys.map(key => records.find(record => record.key === key).data.annotationText.slice(0, 45)));
+  await expect(page.locator('.notice')).toHaveCount(0, { timeout: 15000 });
+  await page.locator('.markdown-preview-view:visible').last().evaluate(element => { element.scrollTop = 580; });
+  await shot('generated-aggregate-note');
   for (const [name, sequence] of [['workbench-tour', tour], ['annotation-to-notes', flow]]) {
     const list = join(frames, `${name}.txt`);
     await writeFile(list, sequence.map(([path, seconds]) => `file '${path}'\nduration ${seconds}\n`).join('') + `file '${sequence.at(-1)[0]}'\n`);
@@ -244,10 +280,10 @@ try {
   const failures = errors.filter(e => !e.includes('ResizeObserver loop'));
   if (failures.length) throw new Error(failures.join('\n'));
   await mkdir(output, { recursive: true });
-  for (const name of ['references', 'child-notes', 'attachments', 'annotations', 'zotero-descriptor-tags', 'generate-notes', 'generated-note']) await cp(join(staged, `${name}.png`), join(output, `${name}.png`));
+  for (const name of ['references', 'child-notes', 'attachments', 'annotations', 'zotero-descriptor-tags', 'generate-notes', 'generate-notes-linked', 'generated-note', 'generate-aggregate-notes', 'generated-aggregate-note', 'settings-annotation-atomic', 'settings-annotation-aggregate', 'settings-comment-aggregate']) await cp(join(staged, `${name}.png`), join(output, `${name}.png`));
   for (const name of ['workbench-tour', 'annotation-to-notes']) await cp(join(staged, `${name}.gif`), join(output, `${name}.gif`));
   await writeFile(join(temporary, 'capture.json'), JSON.stringify({ output, theme: theme.name, mode: 'dark', generated, errors }, null, 2));
-  console.log(JSON.stringify({ output, temporary, generatedNotes: generated.length, screenshots: 7, animations: 2 }, null, 2));
+  console.log(JSON.stringify({ output, temporary, generatedNotes: generated.length + 1, screenshots: 13, animations: 2 }, null, 2));
 } catch (error) {
   if (page) await page.screenshot({ path: join(temporary, 'failure.png') }).catch(() => {});
   console.error(`Capture artifacts: ${temporary}`);
