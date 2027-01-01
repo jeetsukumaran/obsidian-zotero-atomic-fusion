@@ -31,10 +31,10 @@ describe('aggregate notes', () => {
     const result = await operations.execute(roots);
     expect(result.errors).toEqual([]); expect(result.created).toBe(2);
     const annotations = result.notes.find(note => note.kind === 'annotation')!, comments = result.notes.find(note => note.kind === 'comment')!;
-    expect(annotations.path).toBe('References/Sources/L/lovelace2024/lovelace2024--Annotations.md');
+    expect(annotations.path).toBe('References/Sources/L/lovelace2024/lovelace2024--ATTACH01--Annotations.md');
     expect(comments.path).toBe('References/Sources/L/lovelace2024/lovelace2024--Comments.md');
     const annotationText = await vault.read(annotations.path), commentText = await vault.read(comments.path);
-    expect(annotationText).toContain('# lovelace2024--Annotations');
+    expect(annotationText).toContain('# lovelace2024--ATTACH01--Annotations');
     expect(annotationText).toContain('## Diversity depends on isolation.');
     expect(annotationText).toContain('Species richness across islands');
     expect(commentText).toContain('# lovelace2024--Comments');
@@ -61,6 +61,27 @@ describe('aggregate notes', () => {
     expect(result.errors).toEqual([]); expect(result.created).toBe(2);
     expect(result.notes.map(note => note.path).sort()).toEqual(['References/Sources/lovelace2024/ATTACH01-.md', 'References/Sources/lovelace2024/ATTACH02-.md']);
     expect(await vault.read(result.notes.find(note => note.path.includes('ATTACH02'))!.path)).toContain('# Supplement');
+  });
+
+  it.each([true, false])('defaults to a separate annotation note for each attachment (citation key available: %s)', async hasCitationKey => {
+    const settings = defaultSettings(); settings.annotationNoteModality = 'aggregate'; settings.importImages = false;
+    const data = itemFixture(settings), other = structuredClone(data.records[2]!);
+    if (!hasCitationKey) data.records[0]!.data.extra = '';
+    other.key = other.data.key = 'ANNOT003'; other.data.parentItem = 'ATTACH02'; other.data.annotationText = 'Supplement annotation';
+    data.records.push(other);
+    const catalog = buildCatalog(data.records, data.collections, settings), vault = new MemoryVault();
+    const result = await new NoteOperations(vault, settings, catalog, { source: data.source, loadAssets: async () => [] })
+      .execute(catalog.annotations.map(context => ({ kind: 'annotation', context })));
+    expect(result.errors).toEqual([]);
+    const key = hasCitationKey ? 'lovelace2024' : 'PARENT01';
+    const base = `References/Sources/${key[0]!.toUpperCase()}/${key}`;
+    expect(result.notes.map(note => note.path).sort()).toEqual([
+      `${base}/${key}--ATTACH01--Annotations.md`, `${base}/${key}--ATTACH02--Annotations.md`,
+    ]);
+    expect(await vault.read(`${base}/${key}--ATTACH01--Annotations.md`)).toContain(`# ${key}--ATTACH01--Annotations`);
+    expect(await vault.read(`${base}/${key}--ATTACH01--Annotations.md`)).not.toContain('Supplement annotation');
+    expect(await vault.read(`${base}/${key}--ATTACH02--Annotations.md`)).toContain(`# ${key}--ATTACH02--Annotations`);
+    expect(await vault.read(`${base}/${key}--ATTACH02--Annotations.md`)).toContain('Supplement annotation');
   });
 
   it('rejects collisions between References before writing', async () => {
@@ -99,6 +120,7 @@ describe('aggregate notes', () => {
 
   it('rejects differing aggregate titles or attachment properties for one destination', async () => {
     const settings = defaultSettings(); settings.annotationNoteModality = 'aggregate'; settings.importImages = false;
+    settings.aggregateAnnotationFilenameTemplate = '{{ sourceKey }}--Annotations';
     const data = itemFixture(settings), other = structuredClone(data.records[2]!);
     other.key = other.data.key = 'ANNOT003'; other.data.parentItem = 'ATTACH02'; data.records.push(other);
     const catalog = buildCatalog(data.records, data.collections, settings), vault = new MemoryVault();
@@ -122,7 +144,7 @@ describe('aggregate notes', () => {
     expect(result.errors).toEqual([]); expect(result.created).toBe(3);
     const citation = result.notes.find(note => note.kind === 'citation')!;
     const fields = parseNote(await vault.read(citation.path)).document.toJS();
-    expect(fields['reference-annotations']).toEqual(['[[References/Sources/L/lovelace2024/lovelace2024--Annotations]]']);
+    expect(fields['reference-annotations']).toEqual(['[[References/Sources/L/lovelace2024/lovelace2024--ATTACH01--Annotations]]']);
     expect(fields['reference-comments']).toEqual(['[[References/Sources/L/lovelace2024/lovelace2024--Comments]]']);
     expect(await vault.read(result.notes.find(note => note.kind === 'comment')!.path)).toContain('Second hypothesis');
   });

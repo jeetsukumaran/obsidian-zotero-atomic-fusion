@@ -471,9 +471,9 @@ try {
       await plugin.itemOperations.openComments(snapshot.catalog.comments, snapshot);
     }, pluginID);
     const base = join(vault, 'References/Sources/L/lovelace2024');
-    const annotations = await readFile(join(base, 'lovelace2024--Annotations.md'), 'utf8');
+    const annotations = await readFile(join(base, 'lovelace2024--ATTACH01--Annotations.md'), 'utf8');
     const comments = await readFile(join(base, 'lovelace2024--Comments.md'), 'utf8');
-    expect(annotations).toContain('# lovelace2024--Annotations');
+    expect(annotations).toContain('# lovelace2024--ATTACH01--Annotations');
     expect(annotations).toContain('Diversity depends on isolation.');
     expect(annotations).toContain('Species richness across islands');
     expect(comments).toContain('## First child note');
