@@ -75,6 +75,19 @@ export interface NoteOperationPlan {
   options: NoteOperationOptions;
 }
 
+/** Separate content generation from possible property or link updates, counting each file once. */
+export function summarizeNoteOperation(plan: NoteOperationPlan): { content: OperationNote[]; other: OperationNote[] } {
+  const paths = new Map<string, { note: OperationNote; content: boolean }>();
+  for (const note of plan.notes) {
+    const content = note.regenerate && (!plan.options.linksOnly || !note.existedAtPlan);
+    const previous = paths.get(note.path);
+    if (!previous || content && !previous.content) paths.set(note.path, { note, content });
+  }
+  const summary: { content: OperationNote[]; other: OperationNote[] } = { content: [], other: [] };
+  for (const entry of paths.values()) summary[entry.content ? 'content' : 'other'].push(entry.note);
+  return summary;
+}
+
 interface RenderedNote { body: string; properties: Record<string, Json>; files: Map<string, Uint8Array>; preserve: boolean; replaceAssets?: boolean; propertiesOnly?: boolean; }
 
 /** Nest entry headings beneath the aggregate title without changing fenced code. */
@@ -122,6 +135,7 @@ export class NoteOperations {
   private metadataOwners?: Record<MetadataNode['kind'], Map<string, MetadataNode[]>>;
   private referenceOwners?: Map<string, ReferenceContext[]>;
   private referenceOrder?: ReadonlyMap<ReferenceContext, number>;
+  private readonly previewDestinations = new Map<string, OperationNote | undefined>();
   private readonly references: ReferenceContext[];
   private readonly annotations: AnnotationContext[];
   private readonly comments: CommentContext[];
@@ -156,7 +170,7 @@ export class NoteOperations {
 
   /** Count distinct related note destinations for each row, independently of its choices. */
   async relationshipCounts(roots: readonly NoteRoot[], rows: readonly NoteRelationship[], signal?: AbortSignal): Promise<Map<string, number | null>> {
-    const counts = new Map<string, number | null>(), resolved = new Map<string, OperationNote | undefined>();
+    const counts = new Map<string, number | null>(), resolved = this.previewDestinations;
     const processing = new PropertyProcessing('stop');
     for (const row of rows) {
       const paths = new Set<string>(); let unavailable = false;
@@ -317,6 +331,15 @@ export class NoteOperations {
   }
 
   async plan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
+    return this.buildPlan(roots, options, signal, false);
+  }
+
+  /** Count scheduled destinations without preparing content or relationship properties. */
+  async previewPlan(roots: NoteRoot[], options: NoteOperationOptions = {}, signal?: AbortSignal): Promise<NoteOperationPlan> {
+    return this.buildPlan(roots, options, signal, true);
+  }
+
+  private async buildPlan(roots: NoteRoot[], options: NoteOperationOptions, signal: AbortSignal | undefined, preview: boolean): Promise<NoteOperationPlan> {
     this.metadata = new MetadataNotes(this.vault, this.templates, this.settings, this.dependencies.metadataReplacement);
     const plan: NoteOperationPlan = { notes: [], roots: [], relationships: [], metadataWrites: [], errors: [], warnings: [], skipped: 0, cancelled: false, options: { ...options },
       preview: { annotation: 0, comment: 0, citation: 0, descriptor: 0, collection: 0, roots: 0, destinations: 0 } };
@@ -341,8 +364,14 @@ export class NoteOperations {
           const id = this.rootID(candidate.request);
           let target = resolved.get(id);
           if (!resolved.has(id)) {
-            target = await withNoteContext(`${this.describe(root.request)} → related ${NOTE_KIND_LABELS[row.destination]} notes`,
-              () => this.resolve(candidate.request, false, options, processing, signal));
+            if (preview && this.previewDestinations.has(id)) {
+              const cached = this.previewDestinations.get(id);
+              target = cached ? { ...cached, existedAtPlan: this.vault.exists(cached.path), requiredBy: new Set() } : undefined;
+            } else {
+              target = await withNoteContext(`${this.describe(root.request)} → related ${NOTE_KIND_LABELS[row.destination]} notes`,
+                () => this.resolve(candidate.request, false, options, processing, signal));
+              if (preview) this.previewDestinations.set(id, target ? { ...target, requiredBy: new Set() } : undefined);
+            }
             resolved.set(id, target);
           }
           if (!target) continue;
@@ -351,10 +380,10 @@ export class NoteOperations {
             target.regenerate ||= row.createDestination && (!options.createOnly || !this.vault.exists(target.path));
             target.requiredBy.add(root.id); scheduled.set(target.id, target);
           }
-          await this.appendTarget(relation, target, candidate.context, processing);
+          if (!preview) await this.appendTarget(relation, target, candidate.context, processing);
         }
       }
-      for (const owner of plan.roots) {
+      if (!preview) for (const owner of plan.roots) {
         const members = [...scheduled.values()].filter(note => !note.primary && note.requiredBy.has(owner.id));
         for (const origin of members) for (const row of rows.filter(row => row.origin === origin.kind)) {
           const relation: PlannedRelationship = { origin, owner, row, targets: [], failed: false };
@@ -377,12 +406,14 @@ export class NoteOperations {
         }
         paths.set(note.path, note);
       }
-      const regeneratePaths = new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.path));
-      for (const note of plan.notes) if (note.metadata) {
-        note.metadata = await this.metadata.content(note.metadata, processing, signal, { body: regeneratePaths.has(note.path) || !this.vault.exists(note.path) });
+      if (!preview) {
+        const regeneratePaths = new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.path));
+        for (const note of plan.notes) if (note.metadata) {
+          note.metadata = await this.metadata.content(note.metadata, processing, signal, { body: regeneratePaths.has(note.path) || !this.vault.exists(note.path) });
+        }
+        plan.metadataWrites = await this.metadata.prepare(plan.notes.flatMap(note => note.metadata ? [note.metadata] : []),
+          { primaryIDs: new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.id)), reservedPaths: new Set(paths.keys()) });
       }
-      plan.metadataWrites = await this.metadata.prepare(plan.notes.flatMap(note => note.metadata ? [note.metadata] : []),
-        { primaryIDs: new Set(plan.notes.filter(note => note.regenerate && (!options.linksOnly || !this.vault.exists(note.path))).map(note => note.id)), reservedPaths: new Set(paths.keys()) });
       const unique = new Map(plan.notes.map(note => [note.path, note]));
       for (const note of unique.values()) plan.preview[note.kind]++;
       plan.preview.roots = new Set(plan.roots.map(note => note.path)).size;

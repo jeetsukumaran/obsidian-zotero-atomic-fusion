@@ -372,7 +372,7 @@ Open a note type's settings and find **Links and related notes** to set its
 creation defaults. Citation, Annotation, Comment, Descriptor, and Collection notes each have independent defaults. The table lists the related note
 types with three checkboxes per row. Forward links and backlinks are enabled by default; creating missing notes is disabled by default:
 
-- **Create or update** creates a missing destination note or regenerates an existing destination's body and configured properties.
+- **Generate** creates a missing destination note or regenerates an existing destination's body and configured properties.
 - **Forward link** creates or updates the destination link on the origin.
 - **Backlink** creates or updates the origin link on an existing destination.
 
@@ -383,13 +383,13 @@ note type; existing saved choices remain in effect.
 Other note dialogs' choices apply only to that operation and do not change the saved defaults.
 In generation dialogs, each row shows the number of distinct related note
 destinations, regardless of the selected checkboxes or whether those notes exist.
-Aggregate records sharing a destination count as one note. The summary counts
-all notes that will be created or updated with the current choices, including
-existing notes receiving property or link updates. Counts are a preview; changes
+Aggregate records sharing a destination count as one note. The summary separates
+notes whose content will be created or updated from other existing notes that may
+receive property or backlink updates. Counts are a preview; changes
 to the vault or errors during generation can change the result.
 Turning off destination creation can leave a
 forward link unresolved. A backlink does not create its destination by itself.
-When **Create or update** is off, existing dependent notes retain their bodies;
+When **Generate** is off, existing dependent notes retain their bodies;
 their configured properties and links can update. Explicitly selected notes
 follow normal regeneration settings.
 Turning off forward-link or backlink updates leaves that direction's existing

@@ -9,7 +9,7 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
 type RelationshipChoice = 'forwardLink' | 'createDestination' | 'backlink';
 
 const CHOICES: { key: RelationshipChoice; label: string; title: string; description: string }[] = [
-  { key: 'createDestination', label: 'Create or update', title: 'Create or update', description: 'Create the related note if missing, or regenerate its body and configured properties if it exists.' },
+  { key: 'createDestination', label: 'Generate', title: 'Generate', description: 'Create the related note if missing, or regenerate its body and configured properties if it exists.' },
   { key: 'forwardLink', label: 'Forward link', title: 'Create/update forward link', description: 'Create or update the link from this note to the related note.' },
   { key: 'backlink', label: 'Backlink', title: 'Create/update backlink', description: 'Create or update the link from the related note back to this note.' },
 ];
@@ -28,8 +28,9 @@ export function noteRelationshipSelection(container: HTMLElement, select: (value
 }
 
 /** The caller owns updates so settings and operation drafts never share mutations. */
-export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void, counts?: ReadonlyMap<string, number | null>): { refresh(): void } {
+export function noteRelationshipMatrix(container: HTMLElement, relationships: readonly NoteRelationship[], changed: (relation: NoteRelationship, key: RelationshipChoice, value: boolean) => void, counts?: ReadonlyMap<string, number | null>): { refresh(): void; setCounts(counts: ReadonlyMap<string, number | null>): void } {
   const inputs: { input: HTMLInputElement; relation: NoteRelationship; key: RelationshipChoice }[] = [];
+  const countLabels: { heading: HTMLElement; relation: NoteRelationship; name: string }[] = [];
   const origins = new Set(relationships.map(row => row.origin));
   const table = container.createEl('table', { cls: 'zaf-note-relationship-matrix', attr: { 'aria-label': 'Links and related notes' } });
   const header = table.createEl('thead').createEl('tr');
@@ -40,7 +41,8 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
     const label = `${NOTE_KIND_LABELS[relation.origin]} → ${NOTE_KIND_LABELS[relation.destination]}`;
     const row = body.createEl('tr', { cls: 'zaf-note-relationship-row' });
     const name = origins.size > 1 ? label : NOTE_KIND_LABELS[relation.destination];
-    row.createEl('th', { text: counts ? `${name} (${counts.get(relationshipID(relation)) ?? '?'})` : name, attr: { scope: 'row' } });
+    const heading = row.createEl('th', { text: name, attr: { scope: 'row' } });
+    countLabels.push({ heading, relation, name });
     for (const choice of CHOICES) {
       const target = row.createEl('td').createEl('label', { cls: 'zaf-note-relationship-choice', attr: { title: choice.description } });
       const input = target.createEl('input', { type: 'checkbox', attr: { 'aria-label': `${label}: ${choice.title}` } });
@@ -49,11 +51,18 @@ export function noteRelationshipMatrix(container: HTMLElement, relationships: re
       inputs.push({ input, relation, key: choice.key });
     }
   }
-  return { refresh: () => { for (const { input, relation, key } of inputs) input.checked = relation[key]; } };
+  const setCounts = (values: ReadonlyMap<string, number | null>) => {
+    for (const { heading, relation, name } of countLabels) {
+      const count = values.get(relationshipID(relation));
+      heading.setText(`${name} (${count === undefined ? '…' : count === null ? '?' : count})`);
+    }
+  };
+  if (counts) setCounts(counts);
+  return { refresh: () => { for (const { input, relation, key } of inputs) input.checked = relation[key]; }, setCounts };
 }
 
 /** Operation drafts contain only temporary choices; property names remain central settings. */
-export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void, counts?: ReadonlyMap<string, number | null>): void {
+export function noteRelationshipControls(container: HTMLElement, relationships: NoteRelationship[], origins: NoteKind[], changed?: () => void, counts?: ReadonlyMap<string, number | null>): { setCounts(counts: ReadonlyMap<string, number | null>): void } {
   const section = container.createDiv({ cls: 'zaf-note-relationship-controls' });
   const visible = relationships.filter(row => origins.includes(row.origin));
   const header = section.createDiv({ cls: 'zaf-note-relationship-header' });
@@ -66,4 +75,5 @@ export function noteRelationshipControls(container: HTMLElement, relationships: 
   const matrix = noteRelationshipMatrix(section, visible, (relation, key, value) => {
     relation[key] = value; changed?.();
   }, counts);
+  return { setCounts: values => matrix.setCounts(values) };
 }

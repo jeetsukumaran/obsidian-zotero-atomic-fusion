@@ -423,10 +423,10 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   await expect(relationships).toBeVisible();
   await expect(relationships.getByRole('rowheader')).toHaveText([/Citation notes \(\d+\)/, /Descriptor notes \(\d+\)/, /Collection notes \(\d+\)/]);
   for (const destination of ['Citation', 'Descriptor', 'Collection']) {
-    const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Create or update`, exact: true });
+    const control = relationships.getByRole('checkbox', { name: `Annotation notes → ${destination} notes: Generate`, exact: true });
     await expect(control).not.toBeChecked();
   }
-  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Generate', 'Create/update backlink']) {
     await relationships.getByRole('checkbox', { name: `Annotation notes → Descriptor notes: ${action}`, exact: true }).check();
   }
   await page.screenshot({ path: join(artifacts, 'annotation-direct-relationships.png') });
@@ -453,7 +453,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   }, pluginID);
   const zoteroDescriptorTagDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(zoteroDescriptorTagDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Generate', 'Create/update backlink']) {
     await zoteroDescriptorTagDialog.getByRole('checkbox', { name: `Descriptor notes → Citation notes: ${action}`, exact: true }).check();
   }
   await zoteroDescriptorTagDialog.getByRole('button', { name: 'Create notes', exact: true }).click();
@@ -486,7 +486,7 @@ export async function verifyMetadataNotes({ page, context, pluginID, vault, arti
   const attachmentDialog = page.locator('.zaf-settings-editor:visible').last();
   await expect(attachmentDialog).toContainText('1 selected notes');
   await expect(attachmentDialog.getByRole('table', { name: 'Links and related notes', exact: true })).toBeVisible();
-  for (const action of ['Create/update forward link', 'Create or update', 'Create/update backlink']) {
+  for (const action of ['Create/update forward link', 'Generate', 'Create/update backlink']) {
     await attachmentDialog.getByRole('checkbox', { name: `Descriptor notes → Citation notes: ${action}`, exact: true }).check();
   }
   await attachmentDialog.getByRole('button', { name: 'Create notes', exact: true }).click();

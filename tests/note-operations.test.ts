@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings } from '../src/defaults';
 import { AnnotationExporter } from '../src/exporter';
-import { catalogForContexts, NoteOperations, type NoteRoot } from '../src/note-operations';
-import { buildMetadataNodes } from '../src/metadata-notes';
+import { catalogForContexts, NoteOperations, summarizeNoteOperation, type NoteRoot } from '../src/note-operations';
+import { buildMetadataNodes, MetadataNotes } from '../src/metadata-notes';
 import { defaultNoteRelationships, relationshipID } from '../src/note-relationships';
 import { parseNote } from '../src/note';
 import { Templates } from '../src/templates';
@@ -29,6 +29,55 @@ function setup() {
 }
 
 describe('one-hop note operations', () => {
+  it('reuses resolved destinations and counts the same files without preparing note content', async () => {
+    const { settings, data, operation } = setup();
+    settings.annotationNoteModality = 'aggregate'; settings.commentNoteModality = 'aggregate';
+    configure(settings, [['citation', 'annotation'], ['citation', 'comment'], ['citation', 'descriptor'], ['citation', 'collection']]);
+    const root: NoteRoot = { kind: 'citation', context: data.catalog.references[0]! };
+    const planner = operation(), rows = settings.noteRelationships.filter(row => row.origin === 'citation');
+    const destination = vi.spyOn(Templates.prototype, 'annotationDestination');
+    const content = vi.spyOn(MetadataNotes.prototype, 'content');
+    try {
+      await planner.relationshipCounts([root], rows);
+      const resolutions = destination.mock.calls.length;
+      expect(resolutions).toBeGreaterThan(0);
+      const preview = await planner.previewPlan([root], { relationships: rows });
+      expect(preview.errors).toEqual([]);
+      expect(destination).toHaveBeenCalledTimes(resolutions);
+      expect(content).not.toHaveBeenCalled();
+      const full = await operation().plan([root], { relationships: rows });
+      expect(full.errors).toEqual([]);
+      expect(preview.preview).toEqual(full.preview);
+      expect(summarizeNoteOperation(preview).content.map(note => note.path).sort())
+        .toEqual(summarizeNoteOperation(full).content.map(note => note.path).sort());
+      expect(content).toHaveBeenCalled();
+    } finally { destination.mockRestore(); content.mockRestore(); }
+  });
+
+  it('separates regenerated files from existing related files receiving property or link updates', async () => {
+    const { settings, data, vault, operation } = setup();
+    settings.annotationNoteModality = 'aggregate'; settings.commentNoteModality = 'aggregate';
+    configure(settings, [['citation', 'annotation'], ['citation', 'comment']]);
+    const root: NoteRoot = { kind: 'citation', context: data.catalog.references[0]! };
+    expect((await operation().execute([root])).errors).toEqual([]);
+    for (const row of settings.noteRelationships) if (row.origin === 'citation') row.createDestination = false;
+    const plan = await operation().plan([root]);
+    expect(plan.errors).toEqual([]);
+    const summary = summarizeNoteOperation(plan);
+    expect(summary.content.map(note => note.kind)).toEqual(['citation']);
+    expect(summary.other.map(note => note.kind).sort()).toEqual(['annotation', 'comment']);
+    const bodies = new Map(summary.other.map(note => [note.path, parseNote(vault.files.get(note.path) as string).body]));
+    expect((await operation().executePlan(plan)).errors).toEqual([]);
+    for (const [path, body] of bodies) expect(parseNote(vault.files.get(path) as string).body).toBe(body);
+    for (const row of settings.noteRelationships) if (row.origin === 'citation' && (row.destination === 'annotation' || row.destination === 'comment')) row.createDestination = true;
+    const updated = summarizeNoteOperation(await operation().plan([root]));
+    expect(updated.content.map(note => note.kind).sort()).toEqual(['annotation', 'citation', 'comment']);
+    expect(updated.other).toEqual([]);
+    const linksOnly = summarizeNoteOperation(await operation().plan([root], { linksOnly: true }));
+    expect(linksOnly.content).toEqual([]);
+    expect(linksOnly.other.map(note => note.kind).sort()).toEqual(['annotation', 'citation', 'comment']);
+  });
+
   it('counts distinct related note destinations independently of selected relationship choices', async () => {
     const { settings, data, operation } = setup();
     const rows = settings.noteRelationships.filter(row => row.origin === 'citation');

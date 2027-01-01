@@ -492,9 +492,13 @@ try {
     const aggregateDialog = page.locator('.modal:visible').last();
     await expect(aggregateDialog.getByRole('rowheader', { name: 'Annotation notes (1)' })).toBeVisible();
     await expect(aggregateDialog.getByRole('rowheader', { name: 'Comment notes (1)' })).toBeVisible();
-    await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Annotation notes: Create or update' }).check();
-    await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Comment notes: Create or update' }).check();
-    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('3 notes will be created or updated: 1 citation note, 1 annotation note, 1 comment note');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('1 note will be created or updated from its template: 1 citation note, 0 annotation notes, 0 comment notes');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('2 other existing notes may receive property or backlink updates: 1 annotation note, 1 comment note.');
+    await page.screenshot({ path: join(artifacts, 'aggregate-link-updates-dialog.png') });
+    await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Annotation notes: Generate' }).check();
+    await aggregateDialog.getByRole('checkbox', { name: 'Citation notes → Comment notes: Generate' }).check();
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).toContainText('3 notes will be created or updated from their templates: 1 citation note, 1 annotation note, 1 comment note');
+    await expect(aggregateDialog.locator('.zaf-note-generation-summary')).not.toContainText('other existing notes');
     await page.screenshot({ path: join(artifacts, 'aggregate-generation-dialog.png') });
     await aggregateDialog.getByRole('button', { name: 'Generate', exact: true }).click();
     await expect(aggregateDialog).toBeHidden();
@@ -507,7 +511,7 @@ try {
     expect(frontmatter(await readFile(join(base, '@lovelace2024.md'), 'utf8')).type).toBe('Reference--Citation');
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await page.screenshot({ path: join(artifacts, 'aggregate-comment-note.png') });
-    checks.push('Aggregate counts match note destinations; generation updates existing related bodies and combines descriptor tags.');
+    checks.push('Aggregate counts distinguish existing link targets from selected content updates; generation updates existing related bodies and combines descriptor tags.');
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_SETTINGS_ONLY === '1') {
     // Settings scenarios address fixture annotations in oldest-first order.
