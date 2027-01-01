@@ -25,11 +25,64 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
     await menuFor(target).getByText(action, { exact: true }).click();
   };
   await page.setViewportSize({ width: 1450, height: 1100 });
+  await page.evaluate(id => {
+    const settings = window.app.plugins.plugins[id].settings;
+    settings.zoteroDescriptorTagWorkbenchSavedGroups = [{ name: 'By prefix', expression: { mode: 'template', template: '{{ zoteroDescriptorTag.name | split: "/" | first }}', pattern: '', replacement: '$1', flags: '' } }];
+    settings.zoteroDescriptorTagWorkbenchSavedConflations = [{ name: 'Pair', expression: { mode: 'regex', template: '', pattern: '^Batch/[AB]$', replacement: 'Batch/AB', flags: '' } }];
+  }, pluginID);
+  for (const kind of ['references', 'comments', 'attachments', 'annotations', 'zoteroDescriptorTags']) {
+    await open(kind);
+    await expect.poll(() => page.evaluate(() => { const view = window.app.workspace.getMostRecentLeaf().view; return view.rowActionsAvailable?.() ?? view.available?.(); })).toBe(true);
+    const sidebar = sidebarFor(page), sections = sidebar.locator('.zaf-sidebar-subsection');
+    await expect(sections.locator(':scope > summary')).toHaveText(['Sources', 'Scope', 'Group', 'Conflate', 'Filters']);
+    const group = sections.filter({ has: page.locator(':scope > summary').getByText('Group', { exact: true }) });
+    const conflate = sections.filter({ has: page.locator(':scope > summary').getByText('Conflate', { exact: true }) });
+    await expect(group).not.toHaveAttribute('open'); await expect(conflate).not.toHaveAttribute('open');
+    await group.locator(':scope > summary').click(); await conflate.locator(':scope > summary').click();
+    await sidebar.getByLabel('Group sidebar descriptor tags', { exact: true }).selectOption({ label: 'Group: By prefix' });
+    await sidebar.getByLabel('Conflate sidebar descriptor tags', { exact: true }).selectOption({ label: 'Conflate: Pair' });
+    await expect(sidebar.locator('.zaf-sidebar-zotero-descriptor-tag-group').getByText('Batch', { exact: true })).toBeVisible();
+    await expect(nameCell(sidebar, 'Batch/AB')).toBeVisible();
+    await expect(nameCell(sidebar, 'Batch/A')).toHaveCount(0); await expect(nameCell(sidebar, 'Batch/B')).toHaveCount(0);
+    await expect(nameCell(sidebar, 'Batch/AB')).toHaveAttribute('title', 'Batch/A\nBatch/B');
+    await sidebar.getByLabel('Condition for Batch/AB', { exact: true }).click();
+    await sidebar.getByLabel('Condition for Batch/AB', { exact: true }).click();
+    await expect(sidebar.getByLabel('Condition for Batch/AB', { exact: true })).toHaveAttribute('data-condition', 'require');
+    await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.getState().sidebar.zoteroDescriptorTagConditionGroups[0]?.names)).toEqual(['Batch/A', 'Batch/B']);
+    if (kind === 'zoteroDescriptorTags') {
+      await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rows.flatMap(row => row.names))).toEqual(expect.arrayContaining(['Batch/A', 'Batch/B']));
+    } else await expect(page.locator('.zaf-workbench:visible').last().locator('.zaf-workbench-status')).toContainText('1 filtered');
+    await sidebar.getByLabel('Conflate sidebar descriptor tags', { exact: true }).selectOption('none');
+    await expect(sidebar.getByLabel('Condition for Batch/AB', { exact: true })).toHaveAttribute('data-condition', 'require');
+    await sidebar.getByLabel('Conflate sidebar descriptor tags', { exact: true }).selectOption({ label: 'Conflate: Pair' });
+    await expect(sidebar.getByLabel('Condition for Batch/AB', { exact: true })).toHaveCount(1);
+    if (kind === 'references') {
+      await nameCell(sidebar, 'Batch/AB').click({ button: 'right' });
+      await menuFor(page).getByText('Rename', { exact: true }).click();
+      const preview = page.locator('.zaf-zotero-descriptor-tag-replacement-modal');
+      await expect(preview.locator('tbody tr td:first-child')).toHaveText(tags.slice(0, 2));
+      await preview.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await page.screenshot({ path: join(artifacts, 'tag-sidebar-group-conflate.png') });
+      await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.getState().sidebar.expandedSections)).toEqual(expect.arrayContaining(['zotero-descriptor-tag-group', 'zotero-descriptor-tag-conflate']));
+      await page.evaluate(async () => { const view = window.app.workspace.getMostRecentLeaf().view; await view.setState(structuredClone(view.getState()), { history: false }); });
+      await expect(group).toHaveAttribute('open', ''); await expect(conflate).toHaveAttribute('open', '');
+      await expect(sidebar.getByLabel('Condition for Batch/AB', { exact: true })).toHaveAttribute('data-condition', 'require');
+      await page.locator('.zaf-workbench:visible').last().getByRole('button', { name: 'Clear filters', exact: true }).click();
+      await expect(sidebar.getByLabel('Group sidebar descriptor tags', { exact: true })).toHaveValue('profile:0');
+      await expect(sidebar.getByLabel('Conflate sidebar descriptor tags', { exact: true })).toHaveValue('profile:0');
+      await expect(sidebar.getByLabel('Condition for Batch/AB', { exact: true })).toHaveAttribute('data-condition', 'neutral');
+    }
+    await sidebar.getByRole('button', { name: 'Clear descriptor tag conditions' }).click();
+    await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.getState().sidebar.zoteroDescriptorTagConditionGroups.length)).toBe(0);
+  }
+  await page.evaluate(id => { const settings = window.app.plugins.plugins[id].settings; settings.zoteroDescriptorTagWorkbenchSavedGroups = []; settings.zoteroDescriptorTagWorkbenchSavedConflations = []; }, pluginID);
+  checks.push('All five workbenches expose independently collapsed sidebar Group and Conflate sections; profiles organize virtual rows, filter native members, and rename only those members.');
   for (const kind of ['references', 'annotations', 'comments', 'attachments']) {
     await open(kind);
     await expect.poll(() => page.evaluate(() => window.app.workspace.getMostRecentLeaf().view.rowActionsAvailable())).toBe(true);
     const sidebar = sidebarFor(page), view = page.locator('.zaf-workbench:visible').last();
     await expect(sidebar.getByRole('grid', { name: 'Descriptor tag filters', exact: true })).toHaveAttribute('aria-multiselectable', 'true');
+    await sidebar.locator('.zaf-sidebar-section').filter({ has: page.locator(':scope > summary').getByText('Libraries', { exact: true }) }).locator(':scope > summary').click();
     await sidebar.getByRole('checkbox', { name: /Multihierarchical/ }).uncheck();
     await sidebar.getByLabel('Find descriptor tags', { exact: true }).fill('Batch/');
     await expect(sidebar.locator('.zaf-zotero-descriptor-tag-name')).toHaveText(tags);
@@ -48,7 +101,7 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
     if (kind === 'references') await page.screenshot({ path: join(artifacts, 'tag-multiselect-menu.png') });
     await menuFor(page).getByText('Include', { exact: true }).click();
     for (const name of tags) await expect(sidebar.getByLabel(`Condition for ${name}`, { exact: true })).toHaveAttribute('data-condition', 'include');
-    await expect(view.locator('.zaf-workbench-status')).toContainText(`${kind === 'annotations' ? 2 : 1} filtered`);
+    await expect(view.locator('.zaf-workbench-status')).toContainText('1 filtered');
     await choose(sidebar, tags[0], 'Require');
     for (const name of tags) await expect(sidebar.getByLabel(`Condition for ${name}`, { exact: true })).toHaveAttribute('data-condition', 'require');
     await choose(sidebar, tags[2], 'Exclude');
@@ -71,15 +124,15 @@ export async function verifyZoteroDescriptorTagSidebar({ page, context, pluginID
     await choose(sidebar, tags[0], 'Rename');
     const preview = page.locator('.zaf-zotero-descriptor-tag-replacement-modal');
     await expect(preview.locator('.zaf-zotero-descriptor-tag-replacement-scope')).toContainText('Only the selected descriptor tag names');
-    await expect(preview.locator('.zaf-review-summary')).toContainText('2 of 2 tags matched; 0 unmatched. 0 of 2 tags will be changed');
+    await expect(preview.locator('.zaf-review-summary')).toContainText('2 of 2 descriptor tags matched; 0 unmatched. 0 of 2 descriptor tags will be changed');
     await expect(preview.locator('tbody tr td:first-child')).toHaveText(tags.slice(0, 2));
     await expect(preview.getByRole('button', { name: 'Apply' })).toBeDisabled();
     // A broad pattern, All tags, and Refresh cannot widen the selected-name boundary.
     await preview.getByLabel('Find', { exact: true }).fill('^(.*)$');
     await preview.getByLabel('Replace', { exact: true }).fill('Renamed/$1');
-    await preview.getByLabel('Show tags').selectOption('all');
-    await preview.getByRole('button', { name: 'Refresh tags' }).click();
-    await expect(preview.locator('.zaf-review-summary')).toContainText('2 of 2 tags will be changed. 0 tags unchanged. 4 records will change.');
+    await preview.getByLabel('Show descriptor tags').selectOption('all');
+    await preview.getByRole('button', { name: 'Refresh descriptor tags' }).click();
+    await expect(preview.locator('.zaf-review-summary')).toContainText('2 of 2 descriptor tags will be changed. 0 descriptor tags unchanged. 4 records will change.');
     await expect(preview.locator('tbody tr td:last-child')).toHaveText(tags.slice(0, 2).map(tag => `Renamed/${tag}`));
     expect(mutations).toHaveLength(0);
     if (kind === 'attachments') {

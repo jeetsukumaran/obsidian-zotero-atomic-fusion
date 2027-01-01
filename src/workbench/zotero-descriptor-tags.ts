@@ -107,6 +107,39 @@ function combine(members: ZoteroDescriptorTagRecord[], name: string, id: string)
     members, records, availableRecords, owners: unique(members.flatMap(zoteroDescriptorTag => zoteroDescriptorTag.owners)), group: '', columns: [],
     counts: Object.fromEntries(kinds.map(kind => [kind, records[kind].length])) as ZoteroDescriptorTagRow['counts'] };
 }
+
+export interface SidebarDescriptorTagRow { id: string; name: string; names: string[]; group: string; }
+export const sidebarDescriptorTagRowID = (names: readonly string[]): string => JSON.stringify([...names].sort());
+
+/** The sidebar combines names across its selected libraries and keeps their native identities for filtering. */
+export async function projectSidebarDescriptorTags(names: string[], records: ZoteroDescriptorTagRecord[], templates: Templates, settings: Settings,
+  options: ZoteroDescriptorTagProjectionOptions = {}): Promise<SidebarDescriptorTagRow[]> {
+  const byName = new Map<string, ZoteroDescriptorTagRecord[]>();
+  const wanted = new Set(names);
+  for (const record of records) if (wanted.has(record.name)) {
+    const members = byName.get(record.name) ?? []; members.push(record); byName.set(record.name, members);
+  }
+  const sourceRows = names.map(name => {
+    const empty = emptyRecords();
+    const members = byName.get(name) ?? [{ id: name, name, library: { type: 'user' as const, id: 0 }, color: '', records: empty, availableRecords: empty, owners: [] }];
+    return combine(members, name, sidebarDescriptorTagRowID([name]));
+  });
+  const labels = await zoteroDescriptorTagExpressionLabels(sourceRows, options.conflate, templates, settings, options);
+  const unions = new Map<string, { label: string; rows: ZoteroDescriptorTagRow[] }>();
+  for (const [index, row] of sourceRows.entries()) {
+    options.signal?.throwIfAborted();
+    const label = labels[index] || row.name;
+    const key = labels[index] ? `label:${label}` : `name:${row.name}`;
+    const union = unions.get(key) ?? { label, rows: [] }; union.rows.push(row); unions.set(key, union);
+  }
+  const rows = [...unions.values()].map(union => {
+    const members = union.rows.flatMap(row => row.members), names = unique(union.rows.map(row => row.name));
+    return combine(members, union.label, sidebarDescriptorTagRowID(names));
+  });
+  const groups = await zoteroDescriptorTagExpressionLabels(rows, options.group, templates, settings, options);
+  return rows.map((row, index) => ({ id: row.id, name: row.name, names: unique(row.members.map(member => member.name)).sort(),
+    group: zoteroDescriptorTagExpressionActive(options.group) ? groups[index] || 'Ungrouped' : '' }));
+}
 export function zoteroDescriptorTagPreviewRow(record: ZoteroDescriptorTagRecord): ZoteroDescriptorTagRow {
   return combine([record], record.name, record.id);
 }

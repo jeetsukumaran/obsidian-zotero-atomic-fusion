@@ -24,7 +24,7 @@ export async function saveNewExpressionProfile(owner: AtomicFusionPlugin, operat
 
 /** Both settings and workbenches use the same draft, profile selector, and preview. */
 export function editZoteroDescriptorTagExpression(owner: AtomicFusionPlugin, operation: ExpressionOperation, value: ZoteroDescriptorTagExpressionProfile,
-  save: (profile: ZoteroDescriptorTagExpressionProfile) => Promise<void>, apply?: (expression: ZoteroDescriptorTagViewExpression, signal: AbortSignal) => Promise<void>): void {
+  save: (profile: ZoteroDescriptorTagExpressionProfile) => Promise<void>, apply?: (expression: ZoteroDescriptorTagViewExpression, signal: AbortSignal) => Promise<void>, description?: string): void {
   const key = expressionProfilesKey(operation);
   new SettingsEditor(owner.app, `${operation} descriptor tags`, value, {
     save: async draft => {
@@ -38,7 +38,7 @@ export function editZoteroDescriptorTagExpression(owner: AtomicFusionPlugin, ope
     render: (container, draft, validate) => {
       const previews = new NotePreviewSession(owner);
       const ctx = { owner, previews };
-      container.createEl('p', { text: operation === 'Group' ? 'Arrange rows by a virtual label.' : 'Union records under a virtual label within each library. Original descriptor tags stay unchanged.' });
+      container.createEl('p', { text: description ?? (operation === 'Group' ? 'Arrange rows by a virtual label.' : 'Union records under a virtual label within each library. Original descriptor tags stay unchanged.') });
       const controls = container.createDiv();
       const renderControls = (): void => {
         controls.empty();

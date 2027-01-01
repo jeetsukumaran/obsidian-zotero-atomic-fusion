@@ -133,7 +133,7 @@ filters. Search text and query rules select parent rows; they do not filter the
 records inside these tabs and are not reported as a cause of empty tabs.
 
 The References sidebar **Inclusions** filters require every checked child type: attachments, child notes, and annotations. Standalone items do not count as their own children.
-Libraries, Collections, and the descriptor tag Sources and Scope sections start collapsed; their disclosure states are saved with the workbench.
+Libraries, Collections, and the descriptor tag Sources, Scope, Group, and Conflate sections start collapsed; their disclosure states are saved with the workbench.
 
 The search help button lists query syntax and the fields available in the current workbench. In Query filters, `[annotation]` and `-[annotation]` select items with and without annotations; `[comment]`, `[attachment]`, and `[zoteroDescriptorTag]` test for child notes, attachments, and directly assigned descriptor tags. These tests apply to the current item: use `reference:([attachment])` to test a child item's Reference. A standalone attachment or note matches its own attachment or comment relation. In the descriptor tags workbench, use counts such as `annotations:>0` or `annotations:0` instead.
 
@@ -163,6 +163,13 @@ without applying it. **Clear** resets the draft; **Cancel** discards it. Select
 **None** to remove an applied expression. Manage, copy, reorder, or delete
 profiles under **Settings → Descriptor tags workbench → Table organization**.
 The default grouping and conflation settings apply to new tabs.
+
+In every workbench, the sidebar **Descriptor tags → Group** and **Conflate**
+sections organize the sidebar's tag list independently of the descriptor tags
+workbench table. Both sections start collapsed and use the same saved profiles.
+The sidebar combines matching names across the selected libraries. A filter on
+a conflated row matches any of its member names, and Rename targets those native
+names. Active conditions retain their members when the presentation changes.
 
 Open workbenches share the library snapshot and search indexes. Refresh prepares
 only the workbench types currently open; closed types are prepared when reopened.

@@ -11,7 +11,7 @@ import { Tabulator } from './tabulator';
 import { workbenchSelectAll } from './workbench-selection';
 import type AtomicFusionPlugin from '../main';
 import { createAssetLoader } from '../assets';
-import { sidebarState } from '../workbench/scope';
+import { clearSidebarFilters, sidebarState } from '../workbench/scope';
 import { WorkbenchSidebar } from './workbench-sidebar';
 import { errorMessage, isObject, type AnnotationContext, type NoteLinkContext } from '../types';
 import { DEFAULT_ACTION_TARGET, TARGET_LABELS, WorkbenchFlags, flagVisibility, type FlagVisibility, type ActionTarget, type WorkbenchRow } from '../workbench/model';
@@ -193,7 +193,7 @@ export class WorkbenchView extends ItemView {
     this.contentEl.empty(); this.contentEl.addClass('zaf-workbench');
     const { search: toolbar, left, right } = workbenchToolbars(this.contentEl);
     const clearFilters = (): void => {
-      controls.setText(''); this.rules = []; this.sidebarState = sidebarState();
+      controls.setText(''); this.rules = []; this.sidebarState = clearSidebarFilters(this.sidebarState);
       this.flagVisibility = 'all';
       actionControls.setVisibility('all'); this.renderRules(); this.renderSidebar(); this.schedule();
     };
@@ -483,11 +483,13 @@ export class WorkbenchView extends ItemView {
   private renderSidebar(): void {
     this.sidebar?.dispose();
     if (!this.snapshot) return;
+    const snapshot = this.snapshot;
     const scroll = this.collectionPane.scrollTop;
-    this.sidebar = new WorkbenchSidebar(this.collectionPane, this.sidebarState, this.kind, this.snapshot.catalog,
+    this.sidebar = new WorkbenchSidebar(this.collectionPane, this.sidebarState, this.kind, snapshot.catalog,
       [...this.rows.values()].filter(row => this.flags.contains(row.id)), filters => {
         if (filters) this.schedule(); else this.app.workspace.requestSaveLayout();
-      }, width => this.sidebarResizer?.fit(width), names => this.owner.zoteroDescriptorTagOperations.open(names, this.sidebarState.libraries), [], workbenchIndexes(this.snapshot).zoteroDescriptorTags, key => this.owner.metadataNoteActions.collection(key, this.snapshot!));
+      }, width => this.sidebarResizer?.fit(width), names => this.owner.zoteroDescriptorTagOperations.open(names, this.sidebarState.libraries), [], workbenchIndexes(snapshot).zoteroDescriptorTags, key => this.owner.metadataNoteActions.collection(key, snapshot),
+      { owner: this.owner, settings: snapshot.settings, records: owners => workbenchIndexes(snapshot).zoteroDescriptorTagRecords(snapshot.settings, owners) });
     this.collectionPane.scrollTop = scroll;
   }
 

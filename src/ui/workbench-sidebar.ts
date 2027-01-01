@@ -3,11 +3,19 @@ import { renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 import { ButtonComponent, Menu, Notice, TextComponent, setIcon } from 'obsidian';
 import { collectionClosure } from '../selection';
 import { errorMessage, libraryKey, type Catalog, type ZoteroRecord } from '../types';
-import { buildZoteroDescriptorTagIndex, matchingReferenceInclusions, matchingZoteroDescriptorTagIDs, zoteroDescriptorTagNames, REFERENCE_INCLUSIONS, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES, ZOTERO_DESCRIPTOR_TAG_CONDITIONS, type ReferenceInclusion, type ZoteroDescriptorTagIndex, type ScopeItem, type ZoteroDescriptorTagCondition, type ZoteroDescriptorTagSource, type WorkbenchScope, type WorkbenchSidebarState } from '../workbench/scope';
+import { buildZoteroDescriptorTagIndex, matchingReferenceInclusions, matchingZoteroDescriptorTagIDs, zoteroDescriptorTagFamilies, zoteroDescriptorTagNames, REFERENCE_INCLUSIONS, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES, ZOTERO_DESCRIPTOR_TAG_CONDITIONS, type ReferenceInclusion, type ZoteroDescriptorTagIndex, type ScopeItem, type ZoteroDescriptorTagCondition, type ZoteroDescriptorTagSource, type WorkbenchScope, type WorkbenchSidebarState } from '../workbench/scope';
 import { SidebarNameSearch } from './sidebar-name-search';
 import { ZoteroDescriptorTagSelection } from '../workbench/zotero-descriptor-tag-selection';
 import type { WorkbenchKind } from '../workbench/configuration';
 import { writeClipboardValues } from './clipboard-values';
+import type AtomicFusionPlugin from '../main';
+import type { Settings, ZoteroDescriptorTagViewExpression } from '../types';
+import { Templates } from '../templates';
+import { ObsidianStore } from '../obsidian-store';
+import { projectSidebarDescriptorTags, sidebarDescriptorTagRowID, type SidebarDescriptorTagRow, type ZoteroDescriptorTagRecord } from '../workbench/zotero-descriptor-tags';
+import { runZoteroDescriptorTagWorker } from './zotero-descriptor-tag-worker';
+import { expressionSelector } from './zotero-descriptor-tag-expression-selector';
+import { zoteroDescriptorTagExpressionActive } from '../workbench/zotero-descriptor-tag-expression';
 
 const ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE = 100;
 const CONDITION_STATES = ['neutral', ...ZOTERO_DESCRIPTOR_TAG_CONDITIONS] as const;
@@ -36,12 +44,18 @@ export class WorkbenchSidebar {
   private readonly zoteroDescriptorTagSelection = new ZoteroDescriptorTagSelection();
   private visibleZoteroDescriptorTags: string[] = [];
   private readonly zoteroDescriptorTagRows = new Map<string, { row: HTMLElement; control: HTMLButtonElement }>();
+  private readonly presentationRows = new Map<string, SidebarDescriptorTagRow>();
+  private readonly expressionSelectors: (() => void)[] = [];
+  private projectionController?: AbortController;
+  private projection?: { key: string; rows: SidebarDescriptorTagRow[] };
+  private disposed = false;
   private readonly libraries: Map<string, ZoteroRecord['library']>;
   private collectionTree!: HTMLElement;
 
   constructor(private readonly container: HTMLElement, private readonly state: WorkbenchSidebarState, private readonly kind: WorkbenchKind,
     private readonly catalog: Catalog, private readonly rows: readonly ScopeItem[], private readonly changed: (filters: boolean) => void,
-    private readonly fitWidth: (width: number) => void, private readonly renameZoteroDescriptorTags: (names: string[]) => void, extraLibraries: NonNullable<ZoteroRecord['library']>[] = [], index?: ZoteroDescriptorTagIndex, private readonly createCollectionNote?: (key: string) => void) {
+    private readonly fitWidth: (width: number) => void, private readonly renameZoteroDescriptorTags: (names: string[]) => void, extraLibraries: NonNullable<ZoteroRecord['library']>[] = [], index?: ZoteroDescriptorTagIndex, private readonly createCollectionNote?: (key: string) => void,
+    private readonly presentation?: { owner: AtomicFusionPlugin; records: (owners: ReadonlySet<string>) => ZoteroDescriptorTagRecord[]; settings: Settings }) {
     this.index = index ?? buildZoteroDescriptorTagIndex(catalog);
     this.libraries = new Map([...extraLibraries.map(library => [libraryKey(library, ''), library] as const), ...[...catalog.items, ...catalog.collections].map(item => [libraryKey(item.library, ''), item.library] as const)]);
     this.render();
@@ -54,16 +68,21 @@ export class WorkbenchSidebar {
   }
   dispose(): void {
     this.generation++; this.collectionGeneration++; window.clearTimeout(this.searchTimer); window.clearTimeout(this.collectionTimer);
-    this.search.dispose(); this.collectionSearch.dispose();
+    this.disposed = true; this.projectionController?.abort(); this.expressionSelectors.forEach(dispose => dispose()); this.search.dispose(); this.collectionSearch.dispose();
   }
-  private section(parent: HTMLElement, title: string, key: string, nested = false): HTMLElement {
+  private section(parent: HTMLElement, title: string, key: string, nested = false, defaultOpen = true): HTMLElement {
     const details = parent.createEl('details', { cls: nested ? 'zaf-sidebar-subsection' : 'zaf-sidebar-section' });
-    details.open = !this.state.collapsed.includes(key);
+    details.open = defaultOpen ? !this.state.collapsed.includes(key) : this.state.expandedSections.includes(key);
     details.createEl('summary', { text: title });
     details.addEventListener('toggle', event => {
       if (event.target !== details || !this.container.contains(details)) return;
-      this.state.collapsed = this.state.collapsed.filter(item => item !== key);
-      if (!details.open) this.state.collapsed.push(key);
+      if (defaultOpen) {
+        this.state.collapsed = this.state.collapsed.filter(item => item !== key);
+        if (!details.open) this.state.collapsed.push(key);
+      } else {
+        this.state.expandedSections = this.state.expandedSections.filter(item => item !== key);
+        if (details.open) this.state.expandedSections.push(key);
+      }
       this.changed(false);
     });
     return details.createDiv({ cls: 'zaf-sidebar-section-body' });
@@ -121,6 +140,12 @@ export class WorkbenchSidebar {
       if (checked) this.state.filterScope.push(key);
       this.changed(true);
     });
+    if (this.presentation) for (const [operation, key] of [['Group', 'zoteroDescriptorTagGrouping'], ['Conflate', 'zoteroDescriptorTagConflation']] as const) {
+      const body = this.section(zoteroDescriptorTags, operation, `zotero-descriptor-tag-${operation.toLowerCase()}`, true, false);
+      this.expressionSelectors.push(expressionSelector(body, this.presentation.owner, operation, () => this.state[key],
+        (expression, signal) => this.applyExpression(key, expression, signal), `${operation} sidebar descriptor tags`, undefined,
+        operation === 'Group' ? 'Arrange sidebar descriptor tags by a virtual label.' : 'Combine descriptor tag names under a virtual label across the selected libraries. Original descriptor tags stay unchanged.'));
+    }
     const filters = this.section(zoteroDescriptorTags, 'Filters', 'zotero-descriptor-tag-filters', true);
     const search = new TextComponent(filters).setPlaceholder('Find descriptor tag or /regex/…').setValue(this.state.zoteroDescriptorTagSearch).onChange(value => {
       this.state.zoteroDescriptorTagSearch = value; this.changed(false); this.zoteroDescriptorTagLimit = ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE;
@@ -133,7 +158,7 @@ export class WorkbenchSidebar {
     const actions = filters.createDiv({ cls: 'zaf-zotero-descriptor-tag-actions' });
     this.activeCount = actions.createSpan();
     new ButtonComponent(actions).setButtonText('Clear').setTooltip('Clear descriptor tag conditions').onClick(() => {
-      this.state.zoteroDescriptorTagConditions = Object.create(null) as Record<string, ZoteroDescriptorTagCondition>; this.changed(true); void this.renderZoteroDescriptorTags();
+      this.state.zoteroDescriptorTagConditions = Object.create(null) as Record<string, ZoteroDescriptorTagCondition>; this.state.zoteroDescriptorTagConditionGroups = []; this.changed(true); void this.renderZoteroDescriptorTags();
     }).buttonEl.setAttribute('aria-label', 'Clear descriptor tag conditions');
     this.zoteroDescriptorTagList = filters.createDiv({ cls: 'zaf-sidebar-zotero-descriptor-tag-list', attr: { role: 'grid', 'aria-label': 'Descriptor tag filters', 'aria-multiselectable': 'true' } });
     this.zoteroDescriptorTagList.title = 'Click a descriptor tag name to select it. Ctrl/Cmd-click toggles selection; Shift-click selects a range. Right-click to set conditions or rename selected descriptor tags.';
@@ -243,91 +268,143 @@ export class WorkbenchSidebar {
       if (!records.length) children.createDiv({ cls: 'zaf-sidebar-hint', text: 'No collections' });
     }
   }
+  private async projectDescriptorTags(names: string[], grouping: ZoteroDescriptorTagViewExpression, conflation: ZoteroDescriptorTagViewExpression, signal: AbortSignal): Promise<SidebarDescriptorTagRow[]> {
+    if (!this.presentation || !zoteroDescriptorTagExpressionActive(grouping) && !zoteroDescriptorTagExpressionActive(conflation)) {
+      return names.map(name => ({ id: sidebarDescriptorTagRowID([name]), name, names: [name], group: '' }));
+    }
+    signal.throwIfAborted();
+    const owners = zoteroDescriptorTagFamilies(this.index, this.rows, this.scope(false));
+    const key = JSON.stringify([names, grouping, conflation, this.state.libraries, [...owners].sort()]);
+    if (this.projection?.key === key) return this.projection.rows;
+    const { owner, settings } = this.presentation;
+    const records = this.presentation.records(owners).filter(record => !this.state.libraries || this.state.libraries.includes(libraryKey(record.library, '')));
+    const rows = await projectSidebarDescriptorTags(names, records, new Templates(new ObsidianStore(owner.app)), settings, {
+      group: grouping, conflate: conflation, signal,
+      regex: (input, expression) => runZoteroDescriptorTagWorker({ operation: 'labels', names: input, expression }, signal),
+    });
+    signal.throwIfAborted(); this.projection = { key, rows }; return rows;
+  }
+  private async applyExpression(key: 'zoteroDescriptorTagGrouping' | 'zoteroDescriptorTagConflation', expression: ZoteroDescriptorTagViewExpression, signal: AbortSignal): Promise<void> {
+    const names = zoteroDescriptorTagNames(this.index, this.rows, this.scope(false), this.state.zoteroDescriptorTagSources);
+    await this.projectDescriptorTags(names, key === 'zoteroDescriptorTagGrouping' ? expression : this.state.zoteroDescriptorTagGrouping,
+      key === 'zoteroDescriptorTagConflation' ? expression : this.state.zoteroDescriptorTagConflation, signal);
+    signal.throwIfAborted();
+    if (this.disposed) throw new Error('The sidebar changed. Reopen the expression editor.');
+    this.state[key] = structuredClone(expression); this.changed(false); await this.renderZoteroDescriptorTags();
+  }
+  private condition(row: SidebarDescriptorTagRow): ZoteroDescriptorTagCondition | 'neutral' {
+    return row.names.length === 1 ? this.state.zoteroDescriptorTagConditions[row.names[0]!] ?? 'neutral'
+      : this.state.zoteroDescriptorTagConditionGroups.find(group => group.id === row.id)?.condition ?? 'neutral';
+  }
   private async renderZoteroDescriptorTags(): Promise<void> {
     if (!this.zoteroDescriptorTagList) return;
     const generation = ++this.generation;
+    this.projectionController?.abort(); const controller = this.projectionController = new AbortController();
     const names = zoteroDescriptorTagNames(this.index, this.rows, this.scope(false), this.state.zoteroDescriptorTagSources);
     const available = new Set(names);
-    this.measureZoteroDescriptorTags([...new Set([...names, ...Object.keys(this.state.zoteroDescriptorTagConditions)])]);
-    this.updateZoteroDescriptorTagSelection();
     try {
-      const matches = await this.search.run(names, this.state.zoteroDescriptorTagSearch);
-      if (generation !== this.generation) return;
-      this.zoteroDescriptorTagList.empty(); this.zoteroDescriptorTagPagination.empty(); this.zoteroDescriptorTagRows.clear(); this.zoteroDescriptorTagStatus.removeClass('is-error');
-      const active = Object.keys(this.state.zoteroDescriptorTagConditions).sort((a, b) => a.localeCompare(b));
-      const visible = [...active, ...matches.filter(name => !Object.hasOwn(this.state.zoteroDescriptorTagConditions, name))];
-      this.visibleZoteroDescriptorTags = visible.slice(0, Math.max(this.zoteroDescriptorTagLimit, active.length));
+      const projected = await this.projectDescriptorTags(names, this.state.zoteroDescriptorTagGrouping, this.state.zoteroDescriptorTagConflation, controller.signal);
+      const searchNames = [...new Set(projected.flatMap(row => [row.name, ...row.names]))];
+      const matchedNames = new Set(await this.search.run(searchNames, this.state.zoteroDescriptorTagSearch));
+      if (generation !== this.generation || this.disposed) return;
+      const byID = new Map(projected.map(row => [row.id, row]));
+      for (const name of Object.keys(this.state.zoteroDescriptorTagConditions)) {
+        const id = sidebarDescriptorTagRowID([name]);
+        if (!byID.has(id)) byID.set(id, { id, name, names: [name], group: '' });
+      }
+      for (const group of this.state.zoteroDescriptorTagConditionGroups) if (!byID.has(group.id)) byID.set(group.id, { id: group.id, name: group.label, names: group.names, group: '' });
+      const all = [...byID.values()], active = all.filter(row => this.condition(row) !== 'neutral');
+      const matches = projected.filter(row => [row.name, ...row.names].some(name => matchedNames.has(name)));
+      const visible = [...active, ...matches.filter(row => this.condition(row) === 'neutral')];
+      this.measureZoteroDescriptorTags(visible.map(row => row.name));
+      this.zoteroDescriptorTagList.empty(); this.zoteroDescriptorTagPagination.empty(); this.zoteroDescriptorTagRows.clear(); this.presentationRows.clear(); this.zoteroDescriptorTagStatus.removeClass('is-error');
+      const displayed = visible.slice(0, Math.max(this.zoteroDescriptorTagLimit, active.length));
+      if (zoteroDescriptorTagExpressionActive(this.state.zoteroDescriptorTagGrouping)) displayed.sort((a, b) => (a.group || 'Ungrouped').localeCompare(b.group || 'Ungrouped') || a.name.localeCompare(b.name));
+      this.visibleZoteroDescriptorTags = displayed.map(row => row.id);
       this.zoteroDescriptorTagSelection.retain(this.visibleZoteroDescriptorTags);
-      for (const name of this.visibleZoteroDescriptorTags) {
-        const row = this.zoteroDescriptorTagList.createDiv({ cls: 'zaf-sidebar-zotero-descriptor-tag-row', attr: { role: 'row', tabindex: '0', 'aria-label': name } });
+      let currentGroup: string | undefined;
+      for (const item of displayed) {
+        this.presentationRows.set(item.id, item);
+        if (zoteroDescriptorTagExpressionActive(this.state.zoteroDescriptorTagGrouping) && (item.group || 'Ungrouped') !== currentGroup) {
+          currentGroup = item.group || 'Ungrouped';
+          const header = this.zoteroDescriptorTagList.createDiv({ cls: 'zaf-sidebar-zotero-descriptor-tag-group', attr: { role: 'row' } });
+          header.createSpan({ text: currentGroup, attr: { role: 'gridcell' } });
+        }
+        const row = this.zoteroDescriptorTagList.createDiv({ cls: 'zaf-sidebar-zotero-descriptor-tag-row', attr: { role: 'row', tabindex: '0', 'aria-label': item.name } });
         row.addEventListener('click', event => {
-          this.zoteroDescriptorTagSelection.select(name, this.visibleZoteroDescriptorTags, event.ctrlKey || event.metaKey, event.shiftKey);
+          this.zoteroDescriptorTagSelection.select(item.id, this.visibleZoteroDescriptorTags, event.ctrlKey || event.metaKey, event.shiftKey);
           row.focus(); this.updateZoteroDescriptorTagSelection();
         });
-        row.addEventListener('contextmenu', event => {
-          event.preventDefault(); event.stopPropagation();
-          this.zoteroDescriptorTagMenu(name, event.clientX, event.clientY);
-        });
-        row.addEventListener('keydown', event => this.zoteroDescriptorTagKeydown(name, event));
+        row.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); this.zoteroDescriptorTagMenu(item.id, event.clientX, event.clientY); });
+        row.addEventListener('keydown', event => this.zoteroDescriptorTagKeydown(item.id, event));
         const cell = row.createDiv({ attr: { role: 'gridcell' } });
-        const control = cell.createEl('button', { cls: 'zaf-zotero-descriptor-tag-condition', attr: { type: 'button', 'aria-label': `Condition for ${name}` } });
-        this.zoteroDescriptorTagRows.set(name, { row, control });
+        const control = cell.createEl('button', { cls: 'zaf-zotero-descriptor-tag-condition', attr: { type: 'button', 'aria-label': `Condition for ${item.name}` } });
+        this.zoteroDescriptorTagRows.set(item.id, { row, control });
         control.addEventListener('click', event => {
           event.stopPropagation();
-          this.setZoteroDescriptorTagConditions([name], CONDITION_STATES[(CONDITION_STATES.indexOf(this.state.zoteroDescriptorTagConditions[name] ?? 'neutral') + (event.shiftKey ? CONDITION_STATES.length - 1 : 1)) % CONDITION_STATES.length]!);
+          this.setZoteroDescriptorTagConditions([item.id], CONDITION_STATES[(CONDITION_STATES.indexOf(this.condition(item)) + (event.shiftKey ? CONDITION_STATES.length - 1 : 1)) % CONDITION_STATES.length]!);
         });
         control.addEventListener('keydown', event => {
-          if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); this.setZoteroDescriptorTagConditions([name], 'neutral'); }
+          if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); this.setZoteroDescriptorTagConditions([item.id], 'neutral'); }
         });
-        this.paintZoteroDescriptorTagCondition(name);
-        renderZoteroDescriptorTagText(row.createSpan({ cls: 'zaf-zotero-descriptor-tag-name', attr: { role: 'gridcell', title: available.has(name) ? name : `${name} (not present in this scope)` } }), name);
-        row.toggleClass('is-unavailable', !available.has(name));
+        this.paintZoteroDescriptorTagCondition(item.id);
+        const inScope = item.names.some(name => available.has(name));
+        const title = !inScope ? `${item.name} (not present in this scope)` : item.names.length > 1 || item.name !== item.names[0] ? item.names.join('\n') : item.name;
+        renderZoteroDescriptorTagText(row.createSpan({ cls: 'zaf-zotero-descriptor-tag-name', attr: { role: 'gridcell', title } }), item.name);
+        row.toggleClass('is-unavailable', !inScope);
       }
       this.updateZoteroDescriptorTagSelection();
       this.zoteroDescriptorTagStatus.setText(`${matches.length} matching descriptor tags${active.length ? ' · active filters stay visible' : ''}`);
-      if (visible.length > this.visibleZoteroDescriptorTags.length) new ButtonComponent(this.zoteroDescriptorTagPagination).setButtonText(`Show more (${visible.length - this.visibleZoteroDescriptorTags.length})`).onClick(() => {
+      if (visible.length > displayed.length) new ButtonComponent(this.zoteroDescriptorTagPagination).setButtonText(`Show more (${visible.length - displayed.length})`).onClick(() => {
         this.zoteroDescriptorTagLimit += ZOTERO_DESCRIPTOR_TAG_PAGE_SIZE; void this.renderZoteroDescriptorTags();
       });
     } catch (error) {
-      if (generation !== this.generation) return;
-      this.zoteroDescriptorTagList.empty(); this.zoteroDescriptorTagPagination.empty(); this.zoteroDescriptorTagRows.clear(); this.visibleZoteroDescriptorTags = []; this.zoteroDescriptorTagSelection.clear(); this.updateZoteroDescriptorTagSelection();
+      if (generation !== this.generation || this.disposed || controller.signal.aborted) return;
+      this.zoteroDescriptorTagList.empty(); this.zoteroDescriptorTagPagination.empty(); this.zoteroDescriptorTagRows.clear(); this.presentationRows.clear(); this.visibleZoteroDescriptorTags = []; this.zoteroDescriptorTagSelection.clear(); this.updateZoteroDescriptorTagSelection();
       this.zoteroDescriptorTagStatus.addClass('is-error'); this.zoteroDescriptorTagStatus.setText(errorMessage(error));
     }
   }
   private updateZoteroDescriptorTagSelection(): void {
-    for (const [name, { row }] of this.zoteroDescriptorTagRows) row.setAttribute('aria-selected', String(this.zoteroDescriptorTagSelection.has(name)));
-    this.activeCount.setText(`${Object.keys(this.state.zoteroDescriptorTagConditions).length} active · ${this.zoteroDescriptorTagSelection.size} selected`);
+    for (const [id, { row }] of this.zoteroDescriptorTagRows) row.setAttribute('aria-selected', String(this.zoteroDescriptorTagSelection.has(id)));
+    this.activeCount.setText(`${Object.keys(this.state.zoteroDescriptorTagConditions).length + this.state.zoteroDescriptorTagConditionGroups.length} active · ${this.zoteroDescriptorTagSelection.size} selected`);
   }
-  private paintZoteroDescriptorTagCondition(name: string): void {
-    const elements = this.zoteroDescriptorTagRows.get(name);
-    if (!elements) return;
-    const { row, control } = elements, condition = this.state.zoteroDescriptorTagConditions[name] ?? 'neutral';
+  private paintZoteroDescriptorTagCondition(id: string): void {
+    const elements = this.zoteroDescriptorTagRows.get(id), item = this.presentationRows.get(id);
+    if (!elements || !item) return;
+    const { row, control } = elements, condition = this.condition(item);
     row.dataset.condition = condition; control.dataset.condition = condition;
     control.empty();
     if (condition !== 'neutral') setIcon(control, condition === 'include' ? 'plus' : condition === 'require' ? 'equal' : 'minus');
-    const description = `${CONDITION_LABELS[condition]}. Click to cycle Unconstrained → Include → Require → Exclude. Shift-click reverses; Delete clears. Exclusion takes precedence.`;
+    const description = `${CONDITION_LABELS[condition]}.${item.names.length > 1 ? ` Matches any of: ${item.names.join(', ')}.` : ''} Click to cycle Unconstrained → Include → Require → Exclude. Shift-click reverses; Delete clears. Exclusion takes precedence.`;
     control.title = description; control.setAttribute('aria-description', description);
   }
-  private setZoteroDescriptorTagConditions(names: readonly string[], condition: ZoteroDescriptorTagCondition | 'neutral'): void {
-    for (const name of names) {
-      if (condition === 'neutral') delete this.state.zoteroDescriptorTagConditions[name]; else this.state.zoteroDescriptorTagConditions[name] = condition;
-      this.paintZoteroDescriptorTagCondition(name);
+  private setZoteroDescriptorTagConditions(ids: readonly string[], condition: ZoteroDescriptorTagCondition | 'neutral'): void {
+    for (const id of ids) {
+      const item = this.presentationRows.get(id); if (!item) continue;
+      if (item.names.length === 1) {
+        const name = item.names[0]!;
+        if (condition === 'neutral') delete this.state.zoteroDescriptorTagConditions[name]; else this.state.zoteroDescriptorTagConditions[name] = condition;
+      } else {
+        this.state.zoteroDescriptorTagConditionGroups = this.state.zoteroDescriptorTagConditionGroups.filter(group => group.id !== id);
+        if (condition !== 'neutral') this.state.zoteroDescriptorTagConditionGroups.push({ id, label: item.name, names: [...item.names], condition });
+      }
+      this.paintZoteroDescriptorTagCondition(id);
     }
     this.updateZoteroDescriptorTagSelection(); this.changed(true);
   }
-  private zoteroDescriptorTagMenu(name: string, x: number, y: number): void {
-    const names = this.zoteroDescriptorTagSelection.context(name, this.visibleZoteroDescriptorTags);
+  private zoteroDescriptorTagMenu(id: string, x: number, y: number): void {
+    const ids = this.zoteroDescriptorTagSelection.context(id, this.visibleZoteroDescriptorTags);
     this.updateZoteroDescriptorTagSelection();
-    const row = this.zoteroDescriptorTagRows.get(name)!.row;
+    const row = this.zoteroDescriptorTagRows.get(id)!.row;
     row.focus();
     const menu = new Menu();
     for (const [condition, title, icon] of [['neutral', 'Unconstrained', 'square'], ['include', 'Include', 'plus'], ['require', 'Require', 'equal'], ['exclude', 'Exclude', 'minus']] as const) {
       menu.addItem(item => item.setTitle(title).setIcon(icon)
-        .setChecked(names.every(name => (this.state.zoteroDescriptorTagConditions[name] ?? 'neutral') === condition))
-        .onClick(() => this.setZoteroDescriptorTagConditions(names, condition)));
+        .setChecked(ids.every(id => this.condition(this.presentationRows.get(id)!) === condition))
+        .onClick(() => this.setZoteroDescriptorTagConditions(ids, condition)));
     }
     menu.addSeparator();
-    menu.addItem(item => item.setTitle('Rename').setIcon('pencil').onClick(() => this.renameZoteroDescriptorTags(names)));
+    menu.addItem(item => item.setTitle('Rename').setIcon('pencil').onClick(() => this.renameZoteroDescriptorTags([...new Set(ids.flatMap(id => this.presentationRows.get(id)?.names ?? []))])));
     menu.setParentElement(row); menu.showAtPosition({ x, y }, row.ownerDocument);
   }
   private zoteroDescriptorTagKeydown(name: string, event: KeyboardEvent): void {

@@ -115,6 +115,8 @@
 .zaf-workbench-collections { --zaf-zotero-descriptor-tag-include: #e9bd32; --zaf-zotero-descriptor-tag-exclude: #b42335; --zaf-zotero-descriptor-tag-require: #167044; --zaf-zotero-descriptor-tag-neutral-bg: #353b45; --zaf-zotero-descriptor-tag-neutral-border: #647083; }
 .theme-light .zaf-workbench-collections { --zaf-zotero-descriptor-tag-neutral-bg: #e4e7ec; --zaf-zotero-descriptor-tag-neutral-border: #a4adbb; }
 .zaf-sidebar-zotero-descriptor-tag-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 7px; align-items: start; padding: 2px 4px; border-radius: 3px; user-select: none; cursor: default; }
+.zaf-sidebar-zotero-descriptor-tag-group { padding: 4px; font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.zaf-workbench-collections .zaf-zotero-descriptor-tag-profile-select { width: 100%; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .zaf-sidebar-zotero-descriptor-tag-row:hover { background: var(--background-modifier-hover); }
 .zaf-workbench-collections .zaf-zotero-descriptor-tag-condition { display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; padding: 2px; color: var(--zaf-zotero-descriptor-tag-foreground, #fff); background: var(--zaf-zotero-descriptor-tag-color, var(--zaf-zotero-descriptor-tag-neutral-bg)); border: 1px solid var(--zaf-zotero-descriptor-tag-color, var(--zaf-zotero-descriptor-tag-neutral-border)); border-radius: 3px; }
 .zaf-workbench-collections .zaf-zotero-descriptor-tag-condition:is(:hover, :focus-visible) { background: var(--zaf-zotero-descriptor-tag-color, var(--zaf-zotero-descriptor-tag-neutral-bg)); box-shadow: 0 0 0 1px var(--text-muted); }

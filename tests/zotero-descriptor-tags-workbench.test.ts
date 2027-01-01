@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog } from '../src/catalog';
 import { defaultSettings, loadSettings } from '../src/defaults';
 import { Templates } from '../src/templates';
-import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectZoteroDescriptorTags, zoteroDescriptorTagExpressionLabels, zoteroDescriptorTagID, zoteroDescriptorTagMembers, zoteroDescriptorTagPreviewRow, zoteroDescriptorTagRecordIDs } from '../src/workbench/zotero-descriptor-tags';
+import { buildZoteroDescriptorTagRecords, filterZoteroDescriptorTagAssignments, projectSidebarDescriptorTags, projectZoteroDescriptorTags, zoteroDescriptorTagExpressionLabels, zoteroDescriptorTagID, zoteroDescriptorTagMembers, zoteroDescriptorTagPreviewRow, zoteroDescriptorTagRecordIDs } from '../src/workbench/zotero-descriptor-tags';
 import { buildZoteroDescriptorTagIndex, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, qualifyingZoteroDescriptorTagIDs, sidebarState } from '../src/workbench/scope';
 import { WorkbenchSession, type WorkbenchSnapshot } from '../src/workbench/session';
 import { MemoryVault, fixture } from './fixtures';
@@ -29,6 +29,20 @@ function taggedFixture() {
 }
 
 describe('Zotero descriptor tags workbench projection', () => {
+  it('groups and conflates sidebar names across libraries while retaining their native identities', async () => {
+    const { catalog, settings } = taggedFixture(), before = JSON.stringify(catalog);
+    const records = buildZoteroDescriptorTagRecords(catalog, settings);
+    const rows = await projectSidebarDescriptorTags(['Topic/A', 'topic/a', 'unused'], records, templates, settings, {
+      conflate: template('{{ zoteroDescriptorTag.name | downcase }}'), group: template('{{ zoteroDescriptorTag.name | split: "/" | first }}'), regex,
+    });
+    expect(rows).toContainEqual({ id: JSON.stringify(['Topic/A', 'topic/a']), name: 'topic/a', names: ['Topic/A', 'topic/a'], group: 'topic' });
+    expect(rows).toContainEqual({ id: JSON.stringify(['unused']), name: 'unused', names: ['unused'], group: 'unused' });
+    const unmatched = await projectSidebarDescriptorTags(['Topic/A', 'topic/a'], records, templates, settings, {
+      conflate: zoteroDescriptorTagViewExpression({ mode: 'regex', pattern: '^missing$', replacement: 'same' }), regex,
+    });
+    expect(unmatched).toHaveLength(2);
+    expect(JSON.stringify(catalog)).toBe(before);
+  });
   it('persists independent saved profiles and uses the projection label evaluator for previews', async () => {
     const { catalog, settings } = taggedFixture();
     const group = zoteroDescriptorTagViewExpression({ mode: 'regex', pattern: '^([^/]+)/.*$', replacement: '$1' });

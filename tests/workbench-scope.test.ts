@@ -9,7 +9,7 @@ import { searchWorkbench } from '../src/workbench/query';
 import { projectQueryGraph } from '../src/workbench/query-data';
 import { searchQueryFilters } from '../src/workbench/query-filters';
 import { projectReferences } from '../src/workbench/reference-search';
-import { buildZoteroDescriptorTagIndex, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, matchingReferenceInclusions, sidebarState, zoteroDescriptorTagNames, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES } from '../src/workbench/scope';
+import { buildZoteroDescriptorTagIndex, clearSidebarFilters, itemZoteroDescriptorTagPredicate, matchingZoteroDescriptorTagIDs, matchingReferenceInclusions, sidebarState, zoteroDescriptorTagNames, ZOTERO_DESCRIPTOR_TAG_SOURCES, FILTER_SCOPES } from '../src/workbench/scope';
 import { filterNames } from '../src/workbench/name-search';
 import { MemoryVault } from './fixtures';
 import { itemFixture } from './item-fixtures';
@@ -36,6 +36,7 @@ it('persists independent library, collection, browser, filter, and disclosure ch
     zoteroDescriptorTagConditions: { ['__proto__']: 'include', 'Concept >': 'exclude', required: 'require' }, zoteroDescriptorTagSearch: '/Concept/i', collapsed: ['libraries', 'filter-scope'], collectionExpansion: { 'group-9:': false } });
   expect(sidebarState(JSON.parse(JSON.stringify(state)))).toEqual(state);
   expect(sidebarState().libraries).toBeUndefined();
+  expect(sidebarState({ collapsed: [] }).expandedSections).toEqual([]);
   expect(sidebarState().collapsed).toEqual(['libraries', 'collections', 'zotero-descriptor-tag-sources', 'filter-scope']);
   expect(sidebarState({ collapsed: [] }).collapsed).toEqual([]);
   expect(sidebarState({ inclusions: ['notes', 'bad', 'notes'] }).inclusions).toEqual(['notes']);
@@ -45,6 +46,35 @@ it('persists independent library, collection, browser, filter, and disclosure ch
   expect(FILTER_SCOPES.references).toBe('References');
   expect(sidebarState({ libraries: ['user-1:', 7, 'user-1:'], zoteroDescriptorTagSources: ['unknown'], filterScope: ['annotations', 'bad'], zoteroDescriptorTagConditions: { tag: 'bad' } }))
     .toMatchObject({ libraries: ['user-1:'], zoteroDescriptorTagSources: [], filterScope: ['annotations'], zoteroDescriptorTagConditions: {} });
+});
+
+it('matches any native member of a conflated condition and preserves presentation when filters are cleared', async () => {
+  const { rows, index } = await sample(records => {
+    records.find(item => item.key === 'PARENT01')!.data.tags = [{ tag: 'beta' }];
+    records.find(item => item.key === 'ANNOT001')!.data.tags = [{ tag: 'alpha' }];
+    records.find(item => item.key === 'ANNOT002')!.data.tags = [{ tag: 'beta' }];
+  });
+  const state = sidebarState({ filterScope: ['references', 'annotations'], expandedSections: ['zotero-descriptor-tag-group'],
+    zoteroDescriptorTagGrouping: { template: '{{ zoteroDescriptorTag.name }}' },
+    zoteroDescriptorTagConditionGroups: [{ id: 'pair', label: 'Both', names: ['alpha', 'beta'], condition: 'require' }] });
+  const annotations = rows.annotations.filter(row => row.library === 'user-12345:');
+  expect(annotations.filter(itemZoteroDescriptorTagPredicate(index, state))).toHaveLength(2);
+  expect(matchingZoteroDescriptorTagIDs(index, state, 'references')!.references).toContain('user-12345:PARENT01');
+  state.zoteroDescriptorTagConditionGroups[0]!.condition = 'include';
+  expect(annotations.filter(itemZoteroDescriptorTagPredicate(index, state))).toHaveLength(2);
+  state.zoteroDescriptorTagConditionGroups[0]!.condition = 'require';
+  state.zoteroDescriptorTagConditions.missing = 'require';
+  expect(annotations.filter(itemZoteroDescriptorTagPredicate(index, state))).toHaveLength(0);
+  delete state.zoteroDescriptorTagConditions.missing;
+  state.zoteroDescriptorTagConditionGroups[0]!.condition = 'exclude';
+  expect(annotations.filter(itemZoteroDescriptorTagPredicate(index, state))).toHaveLength(0);
+  expect(matchingZoteroDescriptorTagIDs(index, state, 'references')!.references).not.toContain('user-12345:PARENT01');
+  const restored = sidebarState(JSON.parse(JSON.stringify(state)));
+  expect(restored).toEqual(state);
+  const cleared = clearSidebarFilters(restored);
+  expect(cleared.zoteroDescriptorTagConditionGroups).toEqual([]);
+  expect(cleared.zoteroDescriptorTagGrouping.template).toBe('{{ zoteroDescriptorTag.name }}');
+  expect(cleared.expandedSections).toEqual(['zotero-descriptor-tag-group']);
 });
 
 it('intersects checked Reference inclusions with each other and with both search modes', async () => {
