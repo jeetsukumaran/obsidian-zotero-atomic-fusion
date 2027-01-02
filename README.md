@@ -233,6 +233,35 @@ Workbench note menus can copy or append Reference citation keys, Zotero keys, An
 
 To carry classifications into the vault, open the **Notes** settings group. It contains **Descriptor notes**, **Collection notes**, and **Relationship link property names**. Descriptor and Collection filename, title, body, and property templates apply wherever those notes are created. **Relationship link property names** controls links between note types. Each creation dialog starts with these defaults and allows changes for that operation.
 
+## File-system access disclosure
+
+The plugin uses direct file-system access outside the vault to work with Zotero
+and to create temporary files:
+
+- **Locate Zotero:** Read `profiles.ini` and `prefs.js` to find the Zotero data
+  directory, attachment base path, and other connection settings. The plugin
+  parses the preferences as data; it does not execute `prefs.js`.
+- **Browse the local database:** Read `zotero.sqlite` and, when present, its
+  write-ahead log (WAL). The WAL can contain committed changes not yet included
+  in the main database. The plugin copies and verifies the files in a temporary
+  directory, opens the snapshot read-only, and cleans it up after use. Immutable
+  snapshot mode intentionally omits the WAL and may show older data. The plugin
+  does not open the original database for SQLite writes; Zotero record changes
+  use the local HTTP API.
+- **Read Zotero content:** Read locally available attachment files, cached
+  annotation images, embedded images in Child notes, and Zotero's full-text cache
+  as needed for previews, searching, note generation, and exports.
+- **Create temporary files:** Write temporary database snapshots and files for
+  PDF rendering and annotation-image viewing. The plugin cleans these up after
+  use; interrupted execution can leave temporary files behind.
+
+Some actions write to other locations selected by the user. The plugin can copy
+attachments to a chosen folder, save annotation images, and export documents,
+bibliographies, and tabular data to a chosen file or directory. When the user
+selects **Also rename file** while editing an attachment title, the plugin also
+renames the Zotero attachment file in its existing location. Generated vault
+notes use Obsidian's vault API.
+
 ## Default note locations
 
 All paths are relative to the vault. The **source key** is the Reference's citation key, falling back to that top-level Zotero item's key. Citation, Annotation, and Comment notes share the same source-key folder.
