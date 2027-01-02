@@ -1,11 +1,11 @@
 import { scopePredicate } from './scope';
-import { canonical, compileQuery, describeEvidence, parseQuery, validateQuery, type FieldSchema, type QueryNode, type QueryRecord } from '../../packages/query-filters/src';
+import { canonical, compileQuery, parseQuery, validateQuery, type FieldSchema, type QueryNode, type QueryRecord } from '../../packages/query-filters/src';
 import { needsQueryValue, type QueryResult, type QueryRule, type WorkbenchQuery } from './query';
 import type { QueryGraph } from './query-data';
 import { rowQueryFieldNames, workbenchQueryFields } from './query-fields';
 import type { WorkbenchRow } from './model';
 import type { SearchReference } from './reference-search';
-import { parseSearch } from './text-search';
+import { parseSearch, queryMatchEvidence } from './text-search';
 
 /** Graphical rules produce the same AST as typed expressions. */
 export function ruleExpression(rule: QueryRule): QueryNode {
@@ -79,7 +79,7 @@ export function searchQueryFilters(rows: WorkbenchRow[], references: SearchRefer
     }
   }
   validateQuery(ast, schema);
-  const evaluate = compileQuery(ast, nodes, { similar: query.similar }, schema);
+  const evaluate = compileQuery(ast, nodes, { similar: query.similar, allEvidence: true }, schema);
   const pool = query.pool ? new Set(query.pool) : undefined;
   const inScope = scopePredicate(query), referenceInScope = scopePredicate(query, 'references');
   const result: QueryResult = { matches: [], evidence: Object.create(null) as QueryResult['evidence'], referenceMatches: [], referencesWithoutAnnotations: [], unknownCount: 0 };
@@ -90,7 +90,7 @@ export function searchQueryFilters(rows: WorkbenchRow[], references: SearchRefer
     if (evaluation.matched === null) { result.unknownCount!++; continue; }
     if (!evaluation.matched) continue;
     result.matches.push(row.id);
-    result.evidence[row.id] = { kind: evaluation.evidence.some(item => item.kind === 'similar') ? 'similar' : 'query', reasons: [describeEvidence(evaluation.evidence)], details: evaluation.evidence };
+    result.evidence[row.id] = queryMatchEvidence(evaluation.evidence);
   }
   const poolReferences = pool ? new Set(rows.filter(row => pool.has(row.id)).map(row => row.reference.id)) : undefined;
   for (const reference of references) {

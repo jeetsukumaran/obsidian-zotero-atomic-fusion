@@ -12,10 +12,11 @@ import type { AnnotationContext, NoteLinkContext } from '../types';
 import { WORKBENCH_DEFINITIONS, workbenchTableConfiguration, type WorkbenchTableKind } from '../workbench/configuration';
 import { WorkbenchFlags, type ActionTarget, type WorkbenchRow } from '../workbench/model';
 import type { WorkbenchSnapshot } from '../workbench/session';
-import { workbenchInitialSort, workbenchSortOptions, type WorkbenchSort } from '../workbench/sorting';
+import { resolveWorkbenchSorting, type WorkbenchSortState } from '../workbench/sorting';
+import { WorkbenchSorting } from './workbench-sorting';
 import { AnnotationImages } from './annotation-images';
 import { annotationActionsMenu } from './annotation-actions';
-import { dateColumns, flagColumn, workbenchColumns } from './workbench-columns';
+import { dateColumns, stableSortColumn, flagColumn, workbenchColumns } from './workbench-columns';
 import { applyCompactView, compactViewToggle } from './compact-view';
 
 const TARGETS: Record<ActionTarget, string> = { 'all-filtered': 'All rows', 'mouse-selected': 'Mouse-selected', flagged: 'Flagged', unflagged: 'Unflagged' };
@@ -24,7 +25,7 @@ export class EmbeddedWorkbenchState {
   selected = new Set<string>();
   target: ActionTarget = 'all-filtered';
   compact = false;
-  sort?: WorkbenchSort[];
+  sorting: WorkbenchSortState = {};
 }
 
 /** A table body shared with the workbench, with selection scoped to this child set. */
@@ -41,7 +42,6 @@ export class EmbeddedWorkbench {
     inputContexts: NoteLinkContext[] = [], state = new EmbeddedWorkbenchState(),
     preview?: (context: NoteLinkContext, row: WorkbenchRow, images?: AnnotationImages) => void, totalRows = rows.length) {
     const config = workbenchTableConfiguration(snapshot.settings, kind);
-    if (state.sort?.some(sort => !Object.hasOwn(workbenchSortOptions(config.columns), sort.field))) state.sort = undefined;
     const contexts = new Map<string, NoteLinkContext>(inputContexts.filter(context => rows.some(row => row.id === contextID(context))).map(context => [contextID(context), context]));
     const projected = new Map(rows.map(row => [row.id, row]));
     const available = (): boolean => !this.disposed && owner.session.snapshot === snapshot && !owner.session.busy && !owner.session.refreshing && !owner.session.needsRefresh;
@@ -111,11 +111,11 @@ export class EmbeddedWorkbench {
       columns: [
         flagColumn(id => state.flags.flagged(id), id => flag([id], !state.flags.flagged(id))),
         ...workbenchColumns({ configured: config.columns, kind, grid, renderMarkdown: snapshot.settings.renderMarkdown,
-          renderer: this.renderer, observe: element => this.resize.observe(element), annotation: id => { const context = contexts.get(id); return context && 'annotation' in context ? context : undefined; }, images: () => this.images }), ...dateColumns,
+          renderer: this.renderer, observe: element => this.resize.observe(element), annotation: id => { const context = contexts.get(id); return context && 'annotation' in context ? context : undefined; }, images: () => this.images }), ...dateColumns, stableSortColumn,
       ],
       index: 'id', layout: 'fitData', maxHeight: '400px', autoResize: false,
       selectableRows: true, selectableRowsRangeMode: 'click',
-      initialSort: (state.sort ?? [config.sort]).flatMap(sort => workbenchInitialSort(config.columns, kind, sort)),
+      initialSort: resolveWorkbenchSorting(state.sorting, config.columns, kind, config.sort, false),
       placeholder: 'No matching items',
       rowFormatter: row => { row.getElement().dataset.zoteroItem = String(row.getIndex()); row.getElement().tabIndex = 0; },
     });
@@ -125,14 +125,7 @@ export class EmbeddedWorkbench {
       this.ready = true;
       update(); heightChanged();
     });
-    this.table.on('dataSorted', sorters => {
-      if (!this.ready || this.disposed) return;
-      state.sort = sorters.flatMap(({ field, dir }): WorkbenchSort[] => {
-        const column = /^c(\d+)$/.exec(field), configured = column && config.columns[Number(column[1])];
-        if (configured) return [{ field: `column.${configured.name}`, direction: dir }];
-        return field === 'dateAdded' || field === 'dateModified' ? [{ field, direction: dir }] : [];
-      });
-    });
+    new WorkbenchSorting(this.table, config.columns, kind, config.sort, state.sorting, () => {});
     this.table.on('renderComplete', heightChanged);
     this.table.on('rowSelectionChanged', data => {
       if (this.ready) state.selected = new Set([...state.selected].filter(id => !projected.has(id)).concat((data as WorkbenchRow[]).map(row => row.id)));

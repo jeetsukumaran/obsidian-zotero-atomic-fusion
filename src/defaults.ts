@@ -3,7 +3,7 @@ import { migrateSettings } from './settings-migration';
 import { defaultNoteRelationships, loadNoteRelationships } from './note-relationships';
 import { defaultGlobalFilters } from './filters';
 import { DEFAULT_WRITE_INTERVAL_SECONDS } from './workbench/write-client';
-import { workbenchSearchTargets } from './workbench/configuration';
+import { workbenchSearchTargets, WORKBENCH_TABLE_PREFIXES, type WorkbenchViewKind } from './workbench/configuration';
 import type { ColumnHeaderDisplay, Settings, WorkbenchColumn } from './types';
 import { COLUMN_CONTENT, REFERENCE_COLUMN_CONTENT, COLUMN_WIDTH_PREFERENCES, DEFAULT_IMAGE_SIZE, displaysImages } from './workbench/columns';
 import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX, referenceSearchEngine } from './workbench/reference-search';
@@ -53,6 +53,7 @@ export function defaultSettings(): Settings {
     noteRelationships: defaultNoteRelationships(),
     zoteroDescriptorTagWorkbenchGrouping: zoteroDescriptorTagViewExpression(), zoteroDescriptorTagWorkbenchConflation: zoteroDescriptorTagViewExpression(),
     zoteroDescriptorTagWorkbenchSavedGroups: [], zoteroDescriptorTagWorkbenchSavedConflations: [],
+    zoteroDescriptorTagWorkbenchDefaultSortField: 'name', zoteroDescriptorTagWorkbenchDefaultSortDirection: 'asc',
     zoteroDescriptorTagWorkbenchColumns: [
       { ...emojiHeader('🏷️'), name: 'Name', template: '{{ zoteroDescriptorTag.name }}', content: 'text', widthPreference: 'extra-long', wrap: false },
       ...(['References', 'Child notes', 'Attachments', 'Annotations'] as const).map((name, index) => ({ ...emojiHeader(['📚', '📝', '📎', '🖍️'][index]!), name,
@@ -328,8 +329,6 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
     if (!Object.hasOwn(SEARCH_ENGINES, settings[`${prefix}SearchEngine`])) settings[`${prefix}SearchEngine`] = defaults[`${prefix}SearchEngine`];
     settings[`${prefix}SearchEngine`] = referenceSearchEngine(settings[`${prefix}ReferenceMode`], settings[`${prefix}SearchEngine`]);
     settings[`${prefix}SearchFields`] = structuredClone(settings[`${prefix}SearchFields`]);
-    const sort = normalizeWorkbenchSort(settings[`${prefix}DefaultSortField`], settings[`${prefix}DefaultSortDirection`], settings[`${prefix}Columns`]);
-    settings[`${prefix}DefaultSortField`] = sort.field; settings[`${prefix}DefaultSortDirection`] = sort.direction;
   }
   for (const columns of [settings.annotationWorkbenchColumns, settings.referenceWorkbenchColumns, settings.attachmentWorkbenchColumns, settings.commentWorkbenchColumns, settings.zoteroDescriptorTagWorkbenchColumns]) {
     for (const column of columns) {
@@ -346,11 +345,10 @@ export function loadSettings(saved: Partial<Settings> | null): Settings {
   for (const key of ['zoteroDescriptorTagWorkbenchSavedGroups', 'zoteroDescriptorTagWorkbenchSavedConflations'] as const) {
     settings[key] = Array.isArray(settings[key]) ? settings[key].filter(profile => profile && typeof profile.name === 'string' && profile.name.trim()).map(profile => ({ name: profile.name, expression: zoteroDescriptorTagViewExpression(profile.expression) })) : [];
   }
-  const annotationSort = normalizeWorkbenchSort(settings.annotationWorkbenchDefaultSortField, settings.annotationWorkbenchDefaultSortDirection, settings.annotationWorkbenchColumns);
-  settings.annotationWorkbenchDefaultSortField = annotationSort.field;
-  settings.annotationWorkbenchDefaultSortDirection = annotationSort.direction;
-  const referenceSort = normalizeWorkbenchSort(settings.referenceWorkbenchDefaultSortField, settings.referenceWorkbenchDefaultSortDirection, settings.referenceWorkbenchColumns);
-  settings.referenceWorkbenchDefaultSortField = referenceSort.field;
-  settings.referenceWorkbenchDefaultSortDirection = referenceSort.direction;
+  for (const kind of Object.keys(WORKBENCH_TABLE_PREFIXES) as WorkbenchViewKind[]) {
+    const prefix = WORKBENCH_TABLE_PREFIXES[kind];
+    const sort = normalizeWorkbenchSort(settings[`${prefix}DefaultSortField`], settings[`${prefix}DefaultSortDirection`], settings[`${prefix}Columns`], kind);
+    settings[`${prefix}DefaultSortField`] = sort.field; settings[`${prefix}DefaultSortDirection`] = sort.direction;
+  }
   return settings;
 }

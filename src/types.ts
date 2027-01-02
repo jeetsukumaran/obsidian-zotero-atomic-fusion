@@ -239,6 +239,8 @@ export interface Settings {
   collectionNotes: MetadataNoteSettings;
   noteRelationships: NoteRelationship[];
   zoteroDescriptorTagWorkbenchColumns: WorkbenchColumn[];
+  zoteroDescriptorTagWorkbenchDefaultSortField: WorkbenchSortField;
+  zoteroDescriptorTagWorkbenchDefaultSortDirection: WorkbenchSortDirection;
   zoteroDescriptorTagWorkbenchGrouping: ZoteroDescriptorTagViewExpression;
   zoteroDescriptorTagWorkbenchConflation: ZoteroDescriptorTagViewExpression;
   zoteroDescriptorTagWorkbenchSavedGroups: ZoteroDescriptorTagExpressionProfile[];

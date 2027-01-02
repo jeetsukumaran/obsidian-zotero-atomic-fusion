@@ -48,7 +48,7 @@ describe('shared workbench search contract', () => {
     expect(result.referenceMatches).toEqual(['user-12345:PARENT01', 'user-12345:NOANNOT1']);
     expect(result.referencesWithoutAnnotations).toEqual(['user-12345:NOANNOT1']);
     expect(result.matches).toEqual(rows.map(row => row.id));
-    expect(result.evidence[rows[0]!.id]).toEqual({ kind: 'literal', reasons: ['Reference creator 1: “lewis”'] });
+    expect(result.evidence[rows[0]!.id]).toMatchObject({ kind: 'literal', reasons: ['Reference creator 1: “lewis”'] });
     expect(search({ text: 'informationssasasasastheory', similar: true }).matches).toEqual([]);
     expect(search({ text: '"informationssasasasastheory"', similar: true }).matches).toEqual([]);
   });

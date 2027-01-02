@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings, loadSettings } from '../src/defaults';
-import { workbenchConfiguration } from '../src/workbench/configuration';
-import { workbenchInitialSort } from '../src/workbench/sorting';
+import { workbenchConfiguration, workbenchTableConfiguration, WORKBENCH_TABLE_PREFIXES, type WorkbenchViewKind } from '../src/workbench/configuration';
+import { workbenchTableSort } from '../src/workbench/sorting';
 
 describe('workbench default sorting', () => {
+  it('persists relevance preferences through the common configuration for all five workbenches', () => {
+    const settings = defaultSettings();
+    for (const prefix of Object.values(WORKBENCH_TABLE_PREFIXES)) {
+      settings[`${prefix}DefaultSortField`] = 'relevance';
+      settings[`${prefix}DefaultSortDirection`] = 'desc';
+    }
+    const loaded = loadSettings(JSON.parse(JSON.stringify(settings)));
+    for (const kind of Object.keys(WORKBENCH_TABLE_PREFIXES) as WorkbenchViewKind[]) {
+      expect(workbenchTableConfiguration(loaded, kind).sort).toEqual({ field: 'relevance', direction: 'desc' });
+    }
+    expect(workbenchTableConfiguration(loadSettings({ zoteroDescriptorTagWorkbenchDefaultSortField: 'dateAdded' }), 'zoteroDescriptorTags').sort).toEqual({ field: 'name', direction: 'asc' });
+  });
   it('uses document position for annotations and newest added first for other workbenches', () => {
     for (const settings of [defaultSettings(), loadSettings(null), loadSettings({})]) {
       expect(workbenchConfiguration(settings, 'annotations').sort).toEqual({ field: 'column.Order', direction: 'asc' });
@@ -37,16 +49,16 @@ describe('workbench default sorting', () => {
     const settings = defaultSettings();
     settings.annotationWorkbenchColumns.reverse();
     const configuration = workbenchConfiguration(loadSettings(settings), 'annotations');
-    expect(workbenchInitialSort(configuration.columns, 'annotations', configuration.sort)).toEqual([{ column: 'c0', dir: 'asc' }]);
+    expect(workbenchTableSort(configuration.columns, 'annotations', configuration.sort)).toEqual([{ column: 'c0', dir: 'asc' }]);
   });
 
   it('uses native dates with renamed columns and hidden dates for formatted or absent columns', () => {
     const columns = [{ name: 'When', template: '{{ annotation.dateAdded }}' }];
     const sort = { field: 'dateAdded' as const, direction: 'desc' as const };
-    expect(workbenchInitialSort(columns, 'annotations', sort)).toEqual([{ column: 'c0', dir: 'desc' }]);
-    expect(workbenchInitialSort(columns, 'references', sort)).toEqual([{ column: 'dateAdded', dir: 'desc' }]);
+    expect(workbenchTableSort(columns, 'annotations', sort)).toEqual([{ column: 'c0', dir: 'desc' }]);
+    expect(workbenchTableSort(columns, 'references', sort)).toEqual([{ column: 'dateAdded', dir: 'desc' }]);
     columns[0]!.template = "{{ annotation.dateAdded | date: '%d %B %Y' }}";
-    expect(workbenchInitialSort(columns, 'annotations', sort)).toEqual([{ column: 'dateAdded', dir: 'desc' }]);
-    expect(workbenchInitialSort([], 'annotations', sort)).toEqual([{ column: 'dateAdded', dir: 'desc' }]);
+    expect(workbenchTableSort(columns, 'annotations', sort)).toEqual([{ column: 'dateAdded', dir: 'desc' }]);
+    expect(workbenchTableSort([], 'annotations', sort)).toEqual([{ column: 'dateAdded', dir: 'desc' }]);
   });
 });

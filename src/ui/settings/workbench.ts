@@ -5,8 +5,8 @@ import { COLUMN_CONTENT, REFERENCE_COLUMN_CONTENT, COLUMN_WIDTH_PREFERENCES, DEF
 import { editableList, preview, run, toggle, type SettingsContext } from './context';
 import { SettingsEditor, selectField, textField, toggleField } from './editor';
 import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX } from '../../workbench/reference-search';
-import { workbenchTableConfiguration, workbenchSearchTargets, WORKBENCH_DEFINITIONS, WORKBENCH_PREFIXES, type WorkbenchTableKind, type WorkbenchViewKind } from '../../workbench/configuration';
-import { workbenchSortOptions, WORKBENCH_SORT_DIRECTIONS } from '../../workbench/sorting';
+import { workbenchTableConfiguration, workbenchSearchTargets, WORKBENCH_DEFINITIONS, WORKBENCH_PREFIXES, WORKBENCH_TABLE_PREFIXES, type WorkbenchTableKind, type WorkbenchViewKind } from '../../workbench/configuration';
+import { workbenchSortOptions, workbenchSortDirections } from '../../workbench/sorting';
 import { columnRendersMarkdown } from '../../rich-content';
 import { editZoteroDescriptorTagExpression, expressionProfilesKey, saveNewExpressionProfile, type ExpressionOperation } from '../zotero-descriptor-tag-expression-editor';
 import { zoteroDescriptorTagViewExpression } from '../../workbench/zotero-descriptor-tag-expression';
@@ -18,12 +18,12 @@ function sidebarSettings(): SettingDefinition {
       validate: value => Number.isInteger(value) && value >= 180 && value <= 600 ? undefined : 'Enter a whole number from 180 to 600.' } };
 }
 
-function sortSettings(ctx: SettingsContext, kind: WorkbenchTableKind): SettingDefinition[] {
-  const prefix = WORKBENCH_PREFIXES[kind];
+function sortSettings(ctx: SettingsContext, kind: WorkbenchViewKind): SettingDefinition[] {
+  const prefix = WORKBENCH_TABLE_PREFIXES[kind];
   return [
-    { name: 'Default sort field', desc: `Applied when opening or refreshing a workbench. Dates use the item’s timestamps.`,
-      control: { type: 'dropdown', key: `${prefix}DefaultSortField`, options: workbenchSortOptions(workbenchTableConfiguration(ctx.owner.settings, kind).columns) } },
-    { name: 'Default sort direction', control: { type: 'dropdown', key: `${prefix}DefaultSortDirection`, options: WORKBENCH_SORT_DIRECTIONS } },
+    { name: 'Default sort field', desc: 'Used until a tab saves its own sort. Relevance uses match strength when available; otherwise the table uses its ordinary order.',
+      control: { type: 'dropdown', key: `${prefix}DefaultSortField`, options: workbenchSortOptions(workbenchTableConfiguration(ctx.owner.settings, kind).columns, kind) } },
+    { name: 'Default sort direction', control: { type: 'dropdown', key: `${prefix}DefaultSortDirection`, options: workbenchSortDirections(ctx.owner.settings[`${prefix}DefaultSortField`]) } },
   ];
 }
 
@@ -132,7 +132,8 @@ function tableOrganizationSettings(ctx: SettingsContext, kind: WorkbenchViewKind
           editZoteroDescriptorTagExpression(ctx.owner, operation, { name: '', expression: ctx.owner.settings[key] }, async profile => { await saveNewExpressionProfile(ctx.owner, operation, profile); ctx.update(); }, async expression => { await ctx.patch({ [key]: expression }); ctx.update(); });
         })); },
       }))
-    : sortSettings(ctx, kind);
+    : [];
+  items.push(...sortSettings(ctx, kind));
   if (kind !== 'zoteroDescriptorTags' && kind !== 'references') items.unshift({
     name: 'Default grouping', desc: 'New tabs use this grouping; existing tabs retain their own.',
     control: { type: 'dropdown', key: `${WORKBENCH_PREFIXES[kind]}DefaultGroup`, options: { none: 'None', reference: 'By reference' } },

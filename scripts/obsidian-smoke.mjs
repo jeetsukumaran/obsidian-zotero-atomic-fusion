@@ -466,6 +466,12 @@ try {
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
     await writeFile(join(artifacts, 'workbench-lists-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
     console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
+  } else if (process.env.OBSIDIAN_RELEVANCE_ONLY === '1') {
+    const { verifyWorkbenchRelevance } = await import('./workbench-relevance-smoke.mjs');
+    await verifyWorkbenchRelevance({ page, context, pluginID, vault, artifacts, checks, records });
+    expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);
+    await writeFile(join(artifacts, 'workbench-relevance-smoke.json'), JSON.stringify({ checks, errors }, null, 2));
+    console.log(JSON.stringify({ passed: checks.length, checks, artifacts }, null, 2));
   } else if (process.env.OBSIDIAN_SORTING_ONLY === '1') {
     await verifyWorkbenchSorting({ page, context, pluginID, vault, artifacts, checks, records });
     expect(errors.filter(message => !message.includes('ResizeObserver loop'))).toEqual([]);

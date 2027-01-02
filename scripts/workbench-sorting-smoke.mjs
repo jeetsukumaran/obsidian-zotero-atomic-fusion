@@ -103,12 +103,12 @@ export async function verifyWorkbenchSorting({ page, context, pluginID, vault, a
   await expectOrder(['ANNOT002', 'ANNOT001']);
   await workbench.getByLabel('Search Zotero', { exact: true }).fill('');
   await refresh();
-  await expectOrder(['ANNOT001', 'ANNOT002']);
+  await expectOrder(['ANNOT002', 'ANNOT001']);
   await workbench.getByLabel('Group annotations').selectOption('reference');
   await expect(workbench.locator('.tabulator-group')).toHaveCount(1);
-  await expectOrder(['ANNOT001', 'ANNOT002']);
+  await expectOrder(['ANNOT002', 'ANNOT001']);
   await workbench.getByLabel('Group annotations').selectOption('none');
-  checks.push('Annotations default to document position, first to last; date header sorting compares timezone offsets and survives filtering, refresh restores position order, and grouping retains it.');
+  checks.push('Annotations default to document position; date header sorting compares timezone offsets and survives filtering, refresh, and grouping.');
 
   await execute('open-references-workbench');
   await expectOrder(['NOANNOT1', 'PARENT01', 'UNDATED1']);
@@ -165,7 +165,7 @@ export async function verifyWorkbenchSorting({ page, context, pluginID, vault, a
   });
   await refresh();
   await expectOrder(['NOANNOT1', 'PARENT01', 'UNDATED1']);
-  await expect(workbench.locator('.tabulator-col:visible:not([tabulator-field="children"]) .tabulator-col-title')).toHaveText(['Flag', 'Key', 'Authors', 'Year', 'Tags']);
+  await expect(workbench.locator('.tabulator-col:visible:not([tabulator-field="children"]) .tabulator-col-title')).toHaveText(['Flag', 'Key', 'Authors', 'Year', 'Descriptor tags']);
   await execute('open-annotations-workbench');
   await expectOrder(['ANNOT002', 'ANNOT001']);
   checks.push('Deleting the selected reference column restores newest-added sorting; it works without date columns and leaves the annotation preference unchanged.');

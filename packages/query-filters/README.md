@@ -26,6 +26,14 @@ quoted phrases, identifiers, dates, comparisons, or regexes. Evidence reports on
 successful clauses, including the actual record, field, relation path, and expanded
 word. Hosts retain their display ordering.
 
+Set `options.allEvidence` to collect literal matches from every qualifying field
+and successful Boolean or related-record alternative. Literal alternatives take
+precedence over spelling expansions. This preserves true/false/unknown results
+while allowing hosts to rank the strongest evidence independently of field or
+record iteration order. The engine supplies evidence; host code supplies field
+weights and sorting. Exclusion, existence, comparison, and regex evidence do not
+imply a text relevance score.
+
 Maintainers: `npm ci`, `npm run build`, `npm test`. The two outputs are ESM
 (`dist/query-filters.mjs`) and a classic script defining `QueryFilters`
 (`dist/query-filters.js`). Both execute the same conformance fixtures. From the

@@ -24,11 +24,12 @@ import type { SidebarResizer } from './collection-resizer';
 import { workbenchLayout, workbenchPanels } from './workbench-layout';
 import { recordPreview } from './workbench-preview';
 import { displaysImages } from '../workbench/columns';
-import { flagColumn, dateColumns, workbenchColumns } from './workbench-columns';
+import { flagColumn, dateColumns, stableSortColumn, workbenchMatchColumn, workbenchMatchData, workbenchColumns } from './workbench-columns';
 import { AnnotationImages } from './annotation-images';
 import { REFERENCE_MODES, SEARCH_ENGINES, SEARCH_SYNTAX, referenceSearchEngine, type ReferenceMode, type SearchEngine, type SearchTarget, type SearchSyntax } from '../workbench/reference-search';
 import { WORKBENCH_DEFINITIONS, WORKBENCH_ITEM_FIELDS, workbenchSearchTargets, workbenchConfiguration, type WorkbenchKind } from '../workbench/configuration';
-import { workbenchInitialSort } from '../workbench/sorting';
+import { resolveWorkbenchSorting, restoreWorkbenchSorting, type WorkbenchSortState } from '../workbench/sorting';
+import { WorkbenchSorting } from './workbench-sorting';
 import { citationNoteTargets } from '../citation-notes';
 import { referenceActionsMenu } from './reference-workbench';
 import { describeMatch } from '../workbench/text-search';
@@ -61,6 +62,8 @@ export class WorkbenchView extends ItemView {
   private expandedReferenceItems = new Set<string>();
   private search?: WorkbenchSearch;
   private table?: Tabulator;
+  private sorting?: WorkbenchSorting;
+  private sortState: WorkbenchSortState = {};
   private images?: AnnotationImages;
   private tableReady?: Promise<void>;
   private matches: string[] = [];
@@ -122,10 +125,11 @@ export class WorkbenchView extends ItemView {
   }
 
   override getState(): Record<string, unknown> {
-    return { compact: this.compact, ...(this.kind === 'references' ? { expandedReferenceItems: [...this.expandedReferenceItems], childTabs: this.embeddedWorkbenchStates.save() } : {}),
+    return { sorting: this.sortState, compact: this.compact, ...(this.kind === 'references' ? { expandedReferenceItems: [...this.expandedReferenceItems], childTabs: this.embeddedWorkbenchStates.save() } : {}),
       ...(this.flags.pool ? { pool: [...this.flags.pool] } : {}), ...(this.legacyUnflagged ? { unflagged: [...this.legacyUnflagged] } : { flagged: [...this.flags.flaggedIDs] }), flagVisibility: this.flagVisibility, actionTarget: this.actionTarget, text: this.text, searchSyntax: this.searchSyntax, searchTarget: this.searchTarget, referenceMode: this.referenceMode, searchEngine: this.searchEngine, similar: this.similar, rules: this.rules, join: this.join, group: this.group, sidebar: structuredClone(this.sidebarState), collectionWidth: this.collectionWidth, collapsedPanels: { ...this.collapsedPanels } };
   }
   override async setState(state: Record<string, unknown>, result: ViewStateResult): Promise<void> {
+    this.sortState = restoreWorkbenchSorting(state.sorting);
     this.flags = new WorkbenchFlags(Array.isArray(state.pool) ? state.pool.filter((id): id is string => typeof id === 'string') : undefined);
     this.legacyUnflagged = undefined;
     // Earlier layouts stored the exceptions to an all-flagged default. Convert once the catalog is available.
@@ -575,18 +579,18 @@ export class WorkbenchView extends ItemView {
     }), ...workbenchColumns({ configured: configuredColumns, kind: this.kind, grid: this.grid,
       renderMarkdown: snapshot.settings.renderMarkdown, renderer: this.contentRenderer, observe: element => this.contentResize?.observe(element),
       annotation: id => { const context = this.contexts.get(id); return context && 'annotation' in context ? context : undefined; }, images: () => this.images,
-    }), ...dateColumns,
-      { title: 'Match', field: 'matchReason', width: 260, minWidth: 120, formatter: 'plaintext', visible: !!this.text.trim(), tooltip: true }];
+    }), ...dateColumns, stableSortColumn, workbenchMatchColumn(!!this.text.trim() || !!this.rules.length)];
     let ready!: () => void;
     this.tableReady = new Promise(resolve => { ready = resolve; });
     this.table = new Tabulator(this.grid, { data: [], columns, index: 'id', height: '100%', ...(this.kind !== 'attachments' || configuredColumns.some(field => field.wrap || field.content === 'list' || displaysImages(field.content) || columnRendersMarkdown(field, snapshot.settings.renderMarkdown)) ? {} : { rowHeight: 36 }), layout: 'fitData', autoResize: false,
       selectableRows: true, selectableRowsRangeMode: 'click',
-      initialSort: workbenchInitialSort(configuredColumns, this.kind, workbenchConfiguration(this.owner.settings, this.kind).sort),
+      initialSort: resolveWorkbenchSorting(this.sortState, configuredColumns, this.kind, workbenchConfiguration(this.owner.settings, this.kind).sort, false),
       groupBy: this.group ? 'group' : '', groupStartOpen: true, groupToggleElement: 'header',
       groupHeader: (_value: string, count: number, data: TableRow[]) => `<button type="button" class="zaf-group-title">${escapeHTML(data[0]?.groupLabel ?? '')} <span>(${count})</span></button>`,
       placeholder: `No matching ${WORKBENCH_DEFINITIONS[this.kind].title.toLowerCase()}`,
       rowFormatter: row => { const element = row.getElement(); element.classList.toggle('zaf-match-similar', !!(row.getData() as TableRow).similar); element.tabIndex = 0; element.setAttribute('aria-label', (row.getData() as TableRow).groupLabel); this.referenceDetails?.format(row); },
     });
+    this.sorting = new WorkbenchSorting(this.table, configuredColumns, this.kind, workbenchConfiguration(this.owner.settings, this.kind).sort, this.sortState, () => { this.app.workspace.requestSaveLayout(); this.updateStatus(); });
     this.table.on('tableBuilt', ready);
     this.table.on('groupVisibilityChanged', () => this.toolbarControls?.updateExpansion());
     this.table.on('rowClick', (event, row) => {
@@ -639,8 +643,9 @@ export class WorkbenchView extends ItemView {
       const datePrefix = WORKBENCH_ITEM_FIELDS[this.kind];
       const data = matches.flatMap(id => { const row = this.rows.get(id); return row ? [{ id: row.id, group: row.group, groupLabel: row.groupLabel,
         dateAdded: row.dateAdded ?? row.fields[`${datePrefix}.dateAdded`] ?? '', dateModified: row.dateModified ?? row.fields[`${datePrefix}.dateModified`] ?? '',
-        matchReason: (this.text.trim() || this.rules.length) && result.evidence[id] ? describeMatch(result.evidence[id]) : '', similar: result.evidence[id]?.kind === 'similar',
+        ...workbenchMatchData(this.text.trim() || this.rules.length ? result.evidence[id] : undefined),
         ...Object.fromEntries(row.columns.map((value, index) => [`c${index}`, value])) }] : []; });
+      this.sorting?.update(data.some(row => row.relevance !== undefined));
       if (preserveView) await this.table?.replaceData(data);
       else await this.table?.setData(data);
       if (generation !== this.generation || this.closed) return;
@@ -648,7 +653,7 @@ export class WorkbenchView extends ItemView {
       this.matches = matches;
       this.filteredReferences = new Set(this.matches.map(id => this.rows.get(id)!.group)).size;
       this.result = result; this.valid = true; this.appliedScope = scopeKey; this.appliedText = this.text;
-      if (this.text.trim() || this.rules.length) this.table?.showColumn('matchReason'); else this.table?.hideColumn('matchReason');
+      if (this.text.trim() || this.rules.length) this.table?.showColumn('relevance'); else this.table?.hideColumn('relevance');
       this.updateStatus();
       if (this.focused) await this.showPreview(this.focused);
       // Virtual row-height estimates can change on replacement. Retain the visible row's screen position.
@@ -711,6 +716,8 @@ export class WorkbenchView extends ItemView {
       }
     }
     if (this.result?.unknownCount) this.status.createDiv({ text: `${this.result.unknownCount} rows could not be evaluated because requested data is unavailable.` });
+    const sortStatus = this.sorting?.status(!!this.text.trim() || !!this.rules.length);
+    if (sortStatus) this.status.createDiv({ text: sortStatus });
     const count = this.matches.reduce((count, id) => count + Number(this.flags.flagged(id)), 0);
     const actionCount = this.actionTarget === 'all-filtered' ? this.matches.length : this.actionTarget === 'flagged' ? count
       : this.actionTarget === 'unflagged' ? this.matches.length - count : this.mouseSelected.size;

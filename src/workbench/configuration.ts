@@ -5,6 +5,7 @@ export type WorkbenchKind = 'annotations' | 'references' | 'comments' | 'attachm
 export type WorkbenchViewKind = WorkbenchKind | 'zoteroDescriptorTags';
 export type WorkbenchTableKind = WorkbenchKind;
 export const WORKBENCH_PREFIXES = { annotations: 'annotationWorkbench', references: 'referenceWorkbench', attachments: 'attachmentWorkbench', 'comments': 'commentWorkbench' } as const;
+export const WORKBENCH_TABLE_PREFIXES = { ...WORKBENCH_PREFIXES, zoteroDescriptorTags: 'zoteroDescriptorTagWorkbench' } as const;
 export const WORKBENCH_ITEM_FIELDS = { annotations: 'annotation', references: 'reference', attachments: 'attachment', 'comments': 'comment' } as const;
 
 export function workbenchSearchTargets(kind: WorkbenchKind): Record<string, string> {
@@ -14,8 +15,8 @@ export function workbenchSearchTargets(kind: WorkbenchKind): Record<string, stri
 }
 
 /** Column layout and sorting are shared by embedded and standalone tables. */
-export function workbenchTableConfiguration(settings: Settings, kind: WorkbenchTableKind) {
-  const prefix = WORKBENCH_PREFIXES[kind];
+export function workbenchTableConfiguration(settings: Settings, kind: WorkbenchViewKind) {
+  const prefix = WORKBENCH_TABLE_PREFIXES[kind];
   return { columns: settings[`${prefix}Columns`], sort: { field: settings[`${prefix}DefaultSortField`], direction: settings[`${prefix}DefaultSortDirection`] } };
 }
 

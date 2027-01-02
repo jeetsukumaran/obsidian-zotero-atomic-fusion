@@ -47,6 +47,7 @@ export function renderSearchHelp(container: HTMLElement, options: SearchHelpOpti
   const child = ['annotations', 'comments', 'attachments'].includes(options.kind);
   const known = new Set(options.fields.map(canonical));
   container.addClass('zaf-search-guide');
+  container.createEl('p', { text: 'Click the Match column header to sort by relevance, strongest first. Click again to reverse it. Clearing the search restores the ordinary order; equal scores also use that order. Pure filters and Running Zotero results without match evidence use ordinary sorting. Select Group: None for one ranked list.' });
   if (options.syntax === 'text') {
     container.createEl('p', { text: descriptor ? 'Search the displayed descriptor tag name, original names, library, color, group, and counts. All words must match the same descriptor tag row.' : options.target === 'custom'
       ? 'Search uses custom search fields and enabled display columns.'

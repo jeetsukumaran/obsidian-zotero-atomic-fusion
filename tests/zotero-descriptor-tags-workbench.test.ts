@@ -189,12 +189,12 @@ describe('Zotero descriptor tags workbench projection', () => {
     const { catalog, settings } = taggedFixture();
     const rows = await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(catalog, settings), templates, settings, { conflate: template('{{ zoteroDescriptorTag.name | downcase }}') });
     const records = zoteroDescriptorTagSearchRecords(rows), union = rows.find(row => row.members.length === 2)!;
-    expect(searchZoteroDescriptorTags(records, 'names:/^Topic\\/A$/ references:>=2 childNotes:>0 attachments:=2 annotations:=2', 'filters')).toEqual([union.id]);
-    expect(searchZoteroDescriptorTags(records, 'name:topic/a -references:>=2', 'filters')).toEqual(rows.filter(row => row.name === 'topic/a' && row.counts.references < 2).map(row => row.id));
-    expect(searchZoteroDescriptorTags(records, 'color:Mixed OR name:unused', 'filters')).toEqual(rows.filter(row => row.color === 'Mixed' || row.name === 'unused').map(row => row.id));
-    expect(searchZoteroDescriptorTags(records, 'library:group-7 name:topic/a', 'filters')).toHaveLength(1);
-    expect(searchZoteroDescriptorTags(records, 'references:2', 'filters')).toEqual([union.id]);
-    expect(searchZoteroDescriptorTags(records, '-[color]', 'filters')).toHaveLength(1);
+    expect(searchZoteroDescriptorTags(records, 'names:/^Topic\\/A$/ references:>=2 childNotes:>0 attachments:=2 annotations:=2', 'filters').matches).toEqual([union.id]);
+    expect(searchZoteroDescriptorTags(records, 'name:topic/a -references:>=2', 'filters').matches).toEqual(rows.filter(row => row.name === 'topic/a' && row.counts.references < 2).map(row => row.id));
+    expect(searchZoteroDescriptorTags(records, 'color:Mixed OR name:unused', 'filters').matches).toEqual(rows.filter(row => row.color === 'Mixed' || row.name === 'unused').map(row => row.id));
+    expect(searchZoteroDescriptorTags(records, 'library:group-7 name:topic/a', 'filters').matches).toHaveLength(1);
+    expect(searchZoteroDescriptorTags(records, 'references:2', 'filters').matches).toEqual([union.id]);
+    expect(searchZoteroDescriptorTags(records, '-[color]', 'filters').matches).toHaveLength(1);
     expect(() => searchZoteroDescriptorTags(records, 'unknown:foo', 'filters')).toThrow('Unknown or unavailable field');
     expect(() => searchZoteroDescriptorTags(records, 'references:>=many', 'filters')).toThrow('Comparison requires');
     expect(() => searchZoteroDescriptorTags(records, 'name:/[/', 'filters')).toThrow();
@@ -204,10 +204,10 @@ describe('Zotero descriptor tags workbench projection', () => {
     const { catalog, settings } = taggedFixture();
     const rows = await projectZoteroDescriptorTags(buildZoteroDescriptorTagRecords(catalog, settings), templates, settings);
     const records = zoteroDescriptorTagSearchRecords(rows);
-    expect(searchZoteroDescriptorTags(records, 'topic "group-7"', 'text')).toHaveLength(1);
-    expect(searchZoteroDescriptorTags(records, 'unused "topic"', 'text')).toEqual([]);
-    expect(searchZoteroDescriptorTags(records, 'name:unused', 'text')).toEqual([]);
-    expect(searchZoteroDescriptorTags([], 'references:>=2', 'filters')).toEqual([]);
+    expect(searchZoteroDescriptorTags(records, 'topic "group-7"', 'text').matches).toHaveLength(1);
+    expect(searchZoteroDescriptorTags(records, 'unused "topic"', 'text').matches).toEqual([]);
+    expect(searchZoteroDescriptorTags(records, 'name:unused', 'text').matches).toEqual([]);
+    expect(searchZoteroDescriptorTags([], 'references:>=2', 'filters').matches).toEqual([]);
     expect(() => searchZoteroDescriptorTags([], 'wrong:field', 'filters')).toThrow();
   });
 

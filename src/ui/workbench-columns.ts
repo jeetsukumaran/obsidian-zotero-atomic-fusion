@@ -12,6 +12,7 @@ import { renderAnnotationContent } from './annotation-content';
 import type { AnnotationImages } from './annotation-images';
 import { timestampColumnWidth } from './timestamp-column-width';
 import { columnHeading } from './column-heading';
+import { describeMatch, type MatchEvidence } from '../workbench/text-search';
 import { columnRendersZoteroDescriptorTags, renderZoteroDescriptorTagText } from './zotero-descriptor-tag-text';
 
 export function flagColumn(flagged: (id: string) => boolean, toggle: (id: string) => void): ColumnDefinition {
@@ -31,6 +32,22 @@ export const dateColumns: ColumnDefinition[] = [
   { title: 'Date added', field: 'dateAdded', visible: false, sorter: workbenchDateSorter },
   { title: 'Date modified', field: 'dateModified', visible: false, sorter: workbenchDateSorter },
 ];
+
+export const stableSortColumn: ColumnDefinition = { title: 'ID', field: 'id', visible: false, sorter: 'string' };
+
+/** Match explanations are presentation; the numeric field supplies ordering. */
+export function workbenchMatchColumn(visible: boolean): ColumnDefinition {
+  return { title: 'Match', field: 'relevance', width: 260, minWidth: 120, visible,
+    sorter: 'number', sorterParams: { alignEmptyValues: 'bottom' }, headerSortStartingDir: 'desc',
+    headerTooltip: 'Sort by relevance. Strongest matches first.',
+    formatter: cell => { const element = createSpan(); element.textContent = (cell.getRow().getData() as { matchReason?: string }).matchReason ?? ''; return element; },
+    tooltip: (_event, cell) => (cell.getRow().getData() as { matchReason?: string }).matchReason ?? '',
+  };
+}
+
+export function workbenchMatchData(match: MatchEvidence | undefined): { relevance?: number; matchReason: string; similar: boolean } {
+  return { relevance: match?.relevance, matchReason: match ? describeMatch(match) : '', similar: match?.kind === 'similar' };
+}
 
 /** One renderer for configurable workbench columns, including embedded tables. */
 export function workbenchColumns({ configured, kind, grid, renderMarkdown, renderer, observe, annotation, images }: {

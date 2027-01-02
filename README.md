@@ -69,6 +69,23 @@ Five workbenches offer filters, search, previews, configurable columns, and acti
 
 Focus a table row and press Ctrl+A (Cmd+A on macOS) to select all rows matching the current filters, including rows outside the visible area. In an expanded record, the shortcut selects rows in the focused embedded table. Select **Mouse-selected** under **Apply to** to act on the selection; flags remain independent.
 
+During a search, click the **Match** column header to sort by relevance, strongest
+first; click again for weakest first. Cells explain the match rather than showing
+a percentage. Relevance favors identifying fields such as citation keys, titles,
+creators, and descriptor tag names, then whole-word matches and terms together in
+one field. Literal matches precede similar spellings. Repeated metadata and child
+records do not increase a score merely by repeating a term.
+
+Choose **Relevance** under a workbench's **Default sort field** to use it for new
+tabs. Header-sort choices are saved with each tab and survive refresh. Equal
+scores use the ordinary sort; clearing the search restores that order. Relevance
+resumes on the next search unless another column is selected. With grouping
+enabled, results remain grouped; select **Group: None** for one ranked list.
+Pure exclusion, existence, date/count, and regular-expression filters do not
+produce relevance scores. **Running Zotero** results also lack local match
+evidence. These searches use ordinary ordering. Expanded record tables have no
+independent search and use ordinary sorting.
+
 ### References
 
 Start with the paper, book, or other top-level Zotero item. A Reference can also be a standalone attachment or note.

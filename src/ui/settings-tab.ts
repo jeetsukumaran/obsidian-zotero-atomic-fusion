@@ -14,6 +14,7 @@ import { globalFiltersPage } from './settings/global-filters';
 import { workbenchPage } from './settings/workbench';
 import { referenceSearchEngine } from '../workbench/reference-search';
 import { normalizeWorkbenchSort } from '../workbench/sorting';
+import { WORKBENCH_TABLE_PREFIXES, type WorkbenchViewKind } from '../workbench/configuration';
 
 export class AtomicFusionSettingsTab extends PluginSettingTab {
   private readonly context: SettingsContext;
@@ -69,8 +70,10 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
         if (key === `${prefix}ReferenceMode`) values[`${prefix}SearchEngine`] = referenceSearchEngine(value as Settings['referenceWorkbenchReferenceMode'], this.owner.settings[`${prefix}SearchEngine`]);
         if (key === `${prefix}SearchEngine` && value === 'snapshot' && this.owner.settings[`${prefix}ReferenceMode`] === 'everything') values[`${prefix}ReferenceMode`] = 'titleCreatorYear';
       }
+      const sortPrefix = Object.values(WORKBENCH_TABLE_PREFIXES).find(prefix => key === `${prefix}DefaultSortField`);
+      if (sortPrefix && value === 'relevance') values[`${sortPrefix}DefaultSortDirection`] = 'desc';
       await this.patch(values);
-      if ([...CONNECTION_SETTINGS, 'annotationWorkbenchReferenceMode', 'annotationWorkbenchSearchEngine', 'referenceWorkbenchReferenceMode', 'referenceWorkbenchSearchEngine', 'commentWorkbenchReferenceMode', 'commentWorkbenchSearchEngine', 'attachmentWorkbenchReferenceMode', 'attachmentWorkbenchSearchEngine'].includes(key)) this.update();
+      if (sortPrefix || [...CONNECTION_SETTINGS, 'annotationWorkbenchReferenceMode', 'annotationWorkbenchSearchEngine', 'referenceWorkbenchReferenceMode', 'referenceWorkbenchSearchEngine', 'commentWorkbenchReferenceMode', 'commentWorkbenchSearchEngine', 'attachmentWorkbenchReferenceMode', 'attachmentWorkbenchSearchEngine'].includes(key)) this.update();
     } catch (error) {
       new Notice(`Could not save settings: ${errorMessage(error)}`);
       this.update();
@@ -79,11 +82,12 @@ export class AtomicFusionSettingsTab extends PluginSettingTab {
 
   /** Preserve queued writes and roll back only values that have not been edited again. */
   private async patch(values: Partial<Settings>): Promise<void> {
-    for (const prefix of ['annotationWorkbench', 'referenceWorkbench', 'attachmentWorkbench', 'commentWorkbench'] as const) {
+    for (const kind of Object.keys(WORKBENCH_TABLE_PREFIXES) as WorkbenchViewKind[]) {
+      const prefix = WORKBENCH_TABLE_PREFIXES[kind];
       const columns = values[`${prefix}Columns`];
       if (!columns) continue;
       const field = `${prefix}DefaultSortField` as const, direction = `${prefix}DefaultSortDirection` as const;
-      const sort = normalizeWorkbenchSort(values[field] ?? this.owner.settings[field], values[direction] ?? this.owner.settings[direction], columns);
+      const sort = normalizeWorkbenchSort(values[field] ?? this.owner.settings[field], values[direction] ?? this.owner.settings[direction], columns, kind);
       values[field] = sort.field; values[direction] = sort.direction;
     }
     const previous = Object.fromEntries(Object.keys(values).map(key => [key, this.owner.settings[key as keyof Settings]]));

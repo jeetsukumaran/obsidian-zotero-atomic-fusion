@@ -22,18 +22,18 @@ export function compileQuery(ast: QueryNode, nodes: readonly QueryRecord[], opti
     });
     if (node.kind === 'all') return { matched: true, evidence: [] };
     if (node.kind === 'and' || node.kind === 'or') {
-      const successful: MatchEvidence[] = []; let missing = false; let expanded: Evaluation | undefined;
+      const successful: Evaluation[] = []; let missing = false;
       for (const child of node.children) {
         const result = match(child, record, context);
         if (node.kind === 'and' && result.matched === false) return no();
         if (node.kind === 'or' && result.matched === true) {
-          if (!result.evidence.some(item => item.kind === 'similar')) return result;
-          expanded ??= result;
+          if (!options.allEvidence && !result.evidence.some(item => item.kind === 'similar')) return result;
         }
         missing ||= result.matched === null;
-        if (result.matched === true) successful.push(...result.evidence);
+        if (result.matched === true) successful.push(result);
       }
-      return expanded ?? (missing ? unknown() : node.kind === 'and' ? { matched: true, evidence: successful } : no());
+      if (node.kind === 'or' && successful.length) return alternatives(successful);
+      return missing ? unknown() : node.kind === 'and' ? { matched: true, evidence: successful.flatMap(result => result.evidence) } : no();
     }
     if (node.kind === 'not') {
       // Expansion must never exclude a result by broadening a negative predicate.
@@ -54,16 +54,20 @@ export function compileQuery(ast: QueryNode, nodes: readonly QueryRecord[], opti
       }
       if (Object.hasOwn(record.relations, node.field)) {
         let missing = record.unavailable?.includes(node.field) ?? false;
+        const successful: Evaluation[] = [];
         const ids = (node.field === context.itemKind || node.field === 'comment' && context.itemKind === 'note') && context.itemID !== undefined
           ? record.relations[node.field]!.filter(id => id === context.itemID) : record.relations[node.field]!;
         for (const id of ids) {
           const target = byID.get(id);
           if (!target) { missing = true; continue; }
           const result = match(node.child, target, { ...context, field: undefined, property: false, path: [...context.path, node.field] });
-          if (result.matched) return result;
+          if (result.matched) {
+            if (!options.allEvidence) return result;
+            successful.push(result);
+          }
           missing ||= result.matched === null;
         }
-        return missing ? unknown() : no();
+        return successful.length ? alternatives(successful) : missing ? unknown() : no();
       }
       return match(node.child, record, { ...context, field: node.field, property: !!node.property });
     }
@@ -86,7 +90,7 @@ export function compileQuery(ast: QueryNode, nodes: readonly QueryRecord[], opti
     }
     const comparison = context.field && node.kind === 'literal' && !node.quoted && /^(<=|>=|<|>|=)(.+)$/.exec(node.value);
     const term = normalizeText(node.value, context.caseSensitive, context.accentSensitive);
-    let expanded: Evaluation | undefined;
+    const literal: Evaluation[] = [], expanded: Evaluation[] = [];
     for (const [field, values] of entries) {
       for (const value of dates.has(field) && node.kind === 'literal' && !node.quoted ? record.dates?.[field] ?? values : values) {
         if (regex) { if (regex.test(value)) return evidence('regex', node.value, value, undefined, field); continue; }
@@ -101,14 +105,24 @@ export function compileQuery(ast: QueryNode, nodes: readonly QueryRecord[], opti
         }
         const normalized = normalizeText(value, context.caseSensitive, exact.has(field) || context.accentSensitive);
         const literalTerm = exact.has(field) ? normalizeText(node.value, context.caseSensitive, true) : term;
-        if (exact.has(field) ? normalized === literalTerm : normalized.includes(term)) return evidence('literal', node.value, value, undefined, field);
-        if (!expanded && node.kind === 'literal' && !node.quoted && !context.negative && context.similar && !exact.has(field)) {
+        if (exact.has(field) ? normalized === literalTerm : normalized.includes(term)) {
+          const result = evidence('literal', node.value, value, undefined, field);
+          if (!options.allEvidence) return result;
+          literal.push(result); continue;
+        }
+        if ((options.allEvidence || !expanded.length) && node.kind === 'literal' && !node.quoted && !context.negative && context.similar && !exact.has(field)) {
           const word = similarWord(normalized, term);
-          if (word) expanded = evidence('similar', node.value, value, word, field);
+          if (word) expanded.push(evidence('similar', node.value, value, word, field));
         }
       }
     }
-    return expanded ?? (unavailable ? unknown() : no());
+    const successful = literal.length ? literal : expanded;
+    return successful.length ? { matched: true, evidence: successful.flatMap(result => result.evidence) } : unavailable ? unknown() : no();
+  }
+  function alternatives(results: Evaluation[]): Evaluation {
+    const literal = results.filter(result => !result.evidence.some(item => item.kind === 'similar'));
+    const preferred = literal.length ? literal : results;
+    return options.allEvidence ? { matched: true, evidence: preferred.flatMap(result => result.evidence) } : preferred[0]!;
   }
   return record => match(ast, record, { path: [], similar: options.similar, ...(['annotation', 'attachment', 'note'].includes(record.kind) ? { itemID: record.id, itemKind: record.kind } : {}) });
 }

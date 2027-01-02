@@ -12,6 +12,9 @@ for (const [format, engine] of [['ESM', moduleEngine], ['Zotero script', scope.Q
     const result = JSON.parse(JSON.stringify(engine.evaluateQuery(ast, fixtures.nodes, fixture.options)));
     assert.deepEqual(result.ids, fixture.ids);
     assert.deepEqual(result.unknownIDs, fixture.unknownIDs ?? []);
+    const complete = JSON.parse(JSON.stringify(engine.evaluateQuery(ast, fixtures.nodes, { ...fixture.options, allEvidence: true })));
+    assert.deepEqual(complete.ids, result.ids);
+    assert.deepEqual(complete.unknownIDs, result.unknownIDs);
     if (fixture.evidenceKinds) assert.deepEqual(Object.values(result.evidence).flat().map(item => item.kind), fixture.evidenceKinds);
     if (fixture.evidenceQueries) assert.deepEqual(Object.values(result.evidence).flat().map(item => item.query), fixture.evidenceQueries);
   });

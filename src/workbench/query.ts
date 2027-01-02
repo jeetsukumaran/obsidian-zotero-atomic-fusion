@@ -1,7 +1,8 @@
 import { scopePredicate, type WorkbenchScope } from './scope';
 import { localDateTime } from '../date-time';
 import type { WorkbenchRow } from './model';
-import { matchText, normalizeSearch, parseSearch, type MatchEvidence } from './text-search';
+import { matchText, normalizeSearch, parseSearch, type MatchEvidence, type SearchMatches } from './text-search';
+import { matchRelevance } from './relevance';
 import { REFERENCE_MODES, type ReferenceMode, type SearchEngine, type SearchReference, type SearchTarget } from './reference-search';
 
 export const QUERY_MODES = {
@@ -21,10 +22,8 @@ export interface WorkbenchQuery extends WorkbenchScope {
   /** Authoritative top-level IDs from running Zotero; an empty array is a valid zero-result search. */
   referenceIDs?: string[];
 }
-export interface QueryResult {
+export interface QueryResult extends SearchMatches {
   unknownCount?: number;
-  matches: string[];
-  evidence: Record<string, MatchEvidence>;
   referenceMatches: string[];
   referencesWithoutAnnotations: string[];
 }
@@ -69,7 +68,11 @@ export function searchWorkbench(rows: WorkbenchRow[], references: SearchReferenc
       const key = reference.id.slice(reference.id.lastIndexOf(':') + 1);
       const metadataTerms = terms.filter(term => term.text !== key.toLowerCase());
       match = matchText(fields, metadataTerms);
-      if (match && metadataTerms.length !== terms.length) match.reasons.push(`Reference key: ${key}`);
+      if (match && metadataTerms.length !== terms.length) {
+        match.reasons.push(`Reference key: ${key}`);
+        match.details!.push({ recordID: reference.id, field: 'key', query: key, value: key, kind: 'literal', path: [] });
+        match.relevance = matchRelevance(match.details!);
+      }
     }
     // Expansion is always marked separately, even when the authoritative engine declined a local literal match.
     if (!match && query.similar) {
@@ -111,11 +114,13 @@ export function searchWorkbench(rows: WorkbenchRow[], references: SearchReferenc
     if (terms.length && target !== 'references') {
       const documents = target === 'custom' ? [row.customSearch] : row.itemSearchDocuments ?? [row.itemSearch];
       const ownMatches = documents.flatMap(fields => { const match = matchText(fields, terms, query.similar); return match ? [match] : []; });
-      const own = ownMatches.find(match => match.kind !== 'similar') ?? ownMatches[0];
-      if (own && (!match || match.kind === 'similar' && own.kind !== 'similar')) match = own;
+      const own = ownMatches.sort((a, b) => (b.relevance ?? -1) - (a.relevance ?? -1))[0];
+      if (own && (!match || match.kind === 'similar' && own.kind !== 'similar' || match.kind !== 'zotero' && (own.relevance ?? -1) > (match.relevance ?? -1))) match = own;
     }
     if (!match) continue;
-    evidence[row.id] = match;
+    // Running Zotero supplies membership without comparable scores. Local spelling
+    // additions must not outrank those authoritative matches just because they have evidence.
+    evidence[row.id] = searchesReferences && query.engine === 'zotero' ? { ...match, relevance: undefined } : match;
     (match.kind === 'similar' ? expanded : matches).push(row.id);
   }
   const annotated = new Set(rows.filter(row => row.annotationCount === undefined || row.annotationCount > 0).map(row => row.reference.id));

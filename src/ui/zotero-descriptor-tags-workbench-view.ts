@@ -20,7 +20,7 @@ import { SEARCH_SYNTAX, type SearchSyntax } from '../workbench/reference-search'
 import { renderSearchHelp } from './workbench-search-help';
 import { clearSidebarFilters, hasZoteroDescriptorTagConditions, itemZoteroDescriptorTagPredicate, qualifyingZoteroDescriptorTagIDs, scopePredicate, sidebarState, type WorkbenchSidebarState } from '../workbench/scope';
 import { TARGET_LABELS, WorkbenchFlags, flagVisibility, type FlagVisibility, type ActionTarget, type WorkbenchRow } from '../workbench/model';
-import { RECORD_WORKBENCH_DEFINITIONS, WORKBENCH_DEFINITIONS, type WorkbenchKind } from '../workbench/configuration';
+import { RECORD_WORKBENCH_DEFINITIONS, WORKBENCH_DEFINITIONS, workbenchTableConfiguration, type WorkbenchKind } from '../workbench/configuration';
 import type { WorkbenchSnapshot } from '../workbench/session';
 import type { ExportTable } from '../workbench/tabular';
 import { contextID, projectItemContexts } from '../workbench/items';
@@ -29,12 +29,15 @@ import type { SidebarResizer } from './collection-resizer';
 import { workbenchLayout, workbenchPanels } from './workbench-layout';
 import { recordPreview, zoteroDescriptorTagPreview } from './workbench-preview';
 import { columnText } from '../workbench/columns';
-import { flagColumn, workbenchColumns } from './workbench-columns';
+import { flagColumn, stableSortColumn, workbenchMatchColumn, workbenchMatchData, workbenchColumns } from './workbench-columns';
 import { RecordTabsState } from './record-tabs';
 import { ZoteroDescriptorTagDetails } from './zotero-descriptor-tag-details';
 import type { AnnotationImages } from './annotation-images';
 import { associatedNoteMenus, clipboardValueActions, workbenchMenuActions, workbenchSubmenu } from './workbench-actions';
 import { exportTable } from './export-fields';
+import { resolveWorkbenchSorting, restoreWorkbenchSorting, type WorkbenchSortState } from '../workbench/sorting';
+import { WorkbenchSorting } from './workbench-sorting';
+import type { SearchMatches } from '../workbench/text-search';
 
 const ZOTERO_DESCRIPTOR_TAG_ASSIGNMENT_LABELS = { all: 'All', manual: 'Manual', automatic: 'Automatic' };
 
@@ -48,6 +51,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   private initializing = true;
   private projection?: { snapshot: WorkbenchSnapshot; key: string; rows: ZoteroDescriptorTagRow[] };
   private table?: Tabulator;
+  private sorting?: WorkbenchSorting;
   private ready = false;
   private closed = false;
   private generation = 0;
@@ -77,7 +81,8 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   private flagVisibility: FlagVisibility = 'all';
   private width?: number;
   private collapsedPanels = workbenchPanels();
-  private sort: { column: string; dir: 'asc' | 'desc' }[] = [];
+  private sortState: WorkbenchSortState = {};
+  private searchResult: SearchMatches = { matches: [], evidence: {} };
   private columnWidths = new Map<string, number>();
   private collapsedGroups = new Set<string>();
   private valid = false;
@@ -95,7 +100,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   override getState(): Record<string, unknown> {
     return { text: this.text, searchSyntax: this.searchSyntax, grouping: this.grouping, conflation: this.conflation, target: this.target, assignment: this.assignment,
       pool: this.pool && [...this.pool], flags: [...this.flags.flaggedIDs], selected: [...this.selected], expanded: [...this.expanded], childTabs: this.embedded.save(), sidebar: this.scopeState,
-      width: this.width, collapsedPanels: { ...this.collapsedPanels }, flagVisibility: this.flagVisibility, sort: this.sort, columnWidths: Object.fromEntries(this.columnWidths), collapsedGroups: [...this.collapsedGroups] };
+      width: this.width, collapsedPanels: { ...this.collapsedPanels }, flagVisibility: this.flagVisibility, sorting: this.sortState, columnWidths: Object.fromEntries(this.columnWidths), collapsedGroups: [...this.collapsedGroups] };
   }
   override async setState(state: Record<string, unknown>, result: ViewStateResult): Promise<void> {
     this.text = typeof state.text === 'string' ? state.text : '';
@@ -111,7 +116,7 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     this.flagVisibility = flagVisibility(state.flagVisibility);
     this.collapsedPanels = workbenchPanels(state.collapsedPanels);
     this.width = typeof state.width === 'number' && Number.isFinite(state.width) ? state.width : undefined;
-    this.sort = Array.isArray(state.sort) ? state.sort.filter((value): value is { column: string; dir: 'asc' | 'desc' } => isObject(value) && typeof value.column === 'string' && (value.dir === 'asc' || value.dir === 'desc')) : [];
+    this.sortState = restoreWorkbenchSorting(state.sorting);
     this.columnWidths = new Map(Object.entries(isObject(state.columnWidths) ? state.columnWidths : {}).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= 36));
     this.collapsedGroups = new Set(strings(state.collapsedGroups));
     await super.setState(state, result);
@@ -246,10 +251,12 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
         if (!signal.aborted) this.projection = { snapshot, key, rows };
       }
       if (this.closed || generation !== this.generation || snapshot !== this.snapshot) return;
-      const matching = new Set(this.text.trim() ? await runZoteroDescriptorTagWorker({ operation: 'search', records: zoteroDescriptorTagSearchRecords(rows), text: this.text, syntax: this.searchSyntax }, signal) : rows.map(row => row.id));
+      const result = this.text.trim() ? await runZoteroDescriptorTagWorker({ operation: 'search', records: zoteroDescriptorTagSearchRecords(rows), text: this.text, syntax: this.searchSyntax }, signal) : { matches: rows.map(row => row.id), evidence: {} };
+      const matching = new Set(result.matches);
       if (this.closed || generation !== this.generation || snapshot !== this.snapshot) return;
       const visible = new Set(this.flags.visible(matching, this.flagVisibility));
       this.rows = rows.filter(row => visible.has(row.id));
+      this.searchResult = result;
       if (this.previewZoteroDescriptorTagID) {
         const previewed = this.rows.find(row => row.id === this.previewZoteroDescriptorTagID);
         if (previewed) this.zoteroDescriptorTagPreview(previewed); else this.resetPreview();
@@ -265,7 +272,9 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
   }
   private renderTable(): void {
     this.disposeTable(); this.grid.empty();
-    const configured = this.snapshot!.settings.zoteroDescriptorTagWorkbenchColumns;
+    const configuration = workbenchTableConfiguration(this.owner.settings, 'zoteroDescriptorTags');
+    const configured = configuration.columns;
+    const ranked = this.rows.some(row => this.searchResult.evidence[row.id]?.relevance !== undefined);
     const columns: ColumnDefinition[] = [
       { title: '', field: 'expand', width: 36, frozen: true, headerSort: false, formatter: cell => {
         const id = String(cell.getRow().getIndex()), button = createEl('button'); button.className = 'zaf-reference-toggle';
@@ -276,19 +285,20 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
       flagColumn(id => this.flags.flagged(id), id => { if (this.available()) { this.flags.flag([id], !this.flags.flagged(id)); this.schedule(); } }),
       ...workbenchColumns({ configured, kind: 'zoteroDescriptorTags', grid: this.grid, renderMarkdown: this.snapshot!.settings.renderMarkdown,
         renderer: this.renderer, observe: () => {} }),
+      stableSortColumn, { title: 'Name', field: 'name', visible: false, sorter: 'string' }, workbenchMatchColumn(!!this.text.trim()),
       { title: 'Library', field: 'library', width: 180, visible: new Set(this.rows.flatMap(row => row.members.map(zoteroDescriptorTag => libraryKey(zoteroDescriptorTag.library, '')))).size > 1, formatter: 'plaintext' },
     ];
     for (const column of columns) if (column.field && this.columnWidths.has(column.field)) column.width = this.columnWidths.get(column.field);
     const host = this.grid.createDiv({ cls: 'zaf-zotero-descriptor-tags-table' });
     const table = new Tabulator(host, { index: 'id', layout: 'fitData', height: '100%', selectableRows: true, selectableRowsRangeMode: 'click',
-      data: this.rows.map(row => ({ ...row, ...Object.fromEntries(row.columns.map((value, index) => [`c${index}`, value])) })), columns,
-      initialSort: this.sort.filter(sort => columns.some(column => column.field === sort.column)),
+      data: this.rows.map(row => ({ ...row, ...workbenchMatchData(this.searchResult.evidence[row.id]), ...Object.fromEntries(row.columns.map((value, index) => [`c${index}`, value])) })), columns,
+      initialSort: resolveWorkbenchSorting(this.sortState, configured, 'zoteroDescriptorTags', configuration.sort, ranked),
       groupBy: zoteroDescriptorTagExpressionActive(this.grouping) ? 'group' : '', groupStartOpen: value => !this.collapsedGroups.has(String(value)), groupToggleElement: 'header',
       groupHeader: (value, count) => { const element = createEl('button'); element.type = 'button'; element.className = 'zaf-group-title'; element.textContent = `${value} (${count} ${count === 1 ? 'row' : 'rows'})`; return element.outerHTML; },
       rowFormatter: row => { if (this.table === table && !this.closed) this.format(row); }, placeholder: 'No matching descriptor tags',
     }); this.table = table;
     table.on('tableBuilt', () => { if (this.table !== table || this.closed) { table.destroy(); return; } this.ready = true; table.selectRow([...this.selected].filter(id => this.rows.some(row => row.id === id))); this.updateStatus(); });
-    table.on('dataSorted', sorters => { if (this.ready) { this.sort = sorters.map(sort => ({ column: sort.field, dir: sort.dir })); this.save(); } });
+    this.sorting = new WorkbenchSorting(table, configured, 'zoteroDescriptorTags', configuration.sort, this.sortState, () => { this.save(); this.updateStatus(); }, ranked);
     table.on('columnResized', column => { this.columnWidths.set(column.getField(), column.getWidth()); this.save(); });
     table.on('groupVisibilityChanged', (group, visible) => { const key = String(group.getKey()); if (visible) this.collapsedGroups.delete(key); else this.collapsedGroups.add(key); this.save(); this.toolbarControls?.updateExpansion(); });
     table.on('rowSelectionChanged', data => { if (this.ready) { this.selected = new Set((data as ZoteroDescriptorTagRow[]).map(row => row.id)); this.updateStatus(); this.save(); } });
@@ -327,6 +337,8 @@ export class ZoteroDescriptorTagsWorkbenchView extends ItemView {
     const rows = this.rows;
     const actionCount = this.available() ? rows.reduce((count, row) => count + Number(this.target === 'all-filtered' || (this.target === 'mouse-selected' ? this.selected.has(row.id) : this.flags.flagged(row.id) === (this.target === 'flagged'))), 0) : 0;
     this.status.setText(`${rows.length} descriptor tag ${rows.length === 1 ? 'row' : 'rows'} · ${zoteroDescriptorTagMembers(rows).length} descriptor tags · ${this.selected.size} mouse-selected · Actions: ${actionCount} ${TARGET_LABELS[this.target].toLowerCase()}${this.pool ? ' · bounded descriptor tag subset' : ''}`);
+    const sortStatus = this.sorting?.status(!!this.text.trim());
+    if (sortStatus) this.status.createDiv({ text: sortStatus });
   }
   private fail(error: unknown): void { this.valid = false; this.status?.setText(errorMessage(error)); }
   private async applyExpression(key: 'grouping' | 'conflation', expression: ZoteroDescriptorTagViewExpression, signal: AbortSignal): Promise<void> {

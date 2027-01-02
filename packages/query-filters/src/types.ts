@@ -23,7 +23,11 @@ export interface QueryRecord {
   unavailable?: string[];
 }
 export interface FieldSchema { fields: readonly string[]; dates?: readonly string[]; exact?: readonly string[]; }
-export interface QueryOptions { similar?: boolean; target?: 'references' | 'annotations'; }
+export interface QueryOptions {
+  similar?: boolean; target?: 'references' | 'annotations';
+  /** Collect all successful fields and branches for host-side relevance ranking. */
+  allEvidence?: boolean;
+}
 export interface MatchEvidence {
   recordID: RecordID;
   field: string;
